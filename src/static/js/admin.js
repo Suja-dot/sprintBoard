@@ -1,21 +1,12 @@
 // 관리자: 사용자 관리(관리자 지정·사용 중지·비밀번호 초기화), 프로젝트 방 만들기·담당자 지정.
 
-import { api, el, initTopbar, showError, toast } from "./api.js";
+import { act, api, byId, el, initTopbar, showError, wireDialogCloses } from "./api.js";
 
-const $ = (id) => document.getElementById(id);
+const $ = byId;
 const state = { users: [], projects: [], editing: null, resetting: null };
 
-async function act(action, message, errorTarget = $("admin-error")) {
-  errorTarget.textContent = "";
-  try {
-    await action();
-    if (message) toast(message);
-    await load();
-    return true;
-  } catch (error) {
-    showError(errorTarget, error);
-    return false;
-  }
+function run(action, message, errorTarget = $("admin-error")) {
+  return act(action, { message, errorTarget, reload: load });
 }
 
 function userOptions(selectedIds) {
@@ -30,7 +21,7 @@ function selectedIds(select) {
 function toggle(user, field, label) {
   return el("label", { class: "check" }, el("input", { type: "checkbox", checked: user[field],
     "aria-label": `${user.name} ${label}`,
-    onchange: (event) => act(() => api(`/api/admin/users/${user.id}`, { method: "PATCH",
+    onchange: (event) => run(() => api(`/api/admin/users/${user.id}`, { method: "PATCH",
       body: { [field]: event.target.checked } }), "바꿨어요.") }));
 }
 
@@ -82,25 +73,24 @@ async function load() {
 }
 
 function wire() {
-  document.querySelectorAll("dialog [data-close]").forEach((button) =>
-    button.addEventListener("click", () => button.closest("dialog").close()));
+  wireDialogCloses();
   $("project-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const done = await act(() => api("/api/admin/projects", { method: "POST", body: {
+    const done = await run(() => api("/api/admin/projects", { method: "POST", body: {
       name: $("project-name").value, room_theme: $("project-theme").value,
       owner_ids: selectedIds($("project-owners")) } }), "방을 만들었어요.");
     if (done) event.target.reset();
   });
   $("owner-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const done = await act(() => api(`/api/admin/projects/${state.editing.id}`, { method: "PATCH", body: {
+    const done = await run(() => api(`/api/admin/projects/${state.editing.id}`, { method: "PATCH", body: {
       name: $("edit-name").value, room_theme: $("edit-theme").value,
       owner_ids: selectedIds($("edit-owners")) } }), "저장했어요.", $("owner-error"));
     if (done) $("owner-dialog").close();
   });
   $("reset-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const done = await act(() => api(`/api/admin/users/${state.resetting.id}`, { method: "PATCH",
+    const done = await run(() => api(`/api/admin/users/${state.resetting.id}`, { method: "PATCH",
       body: { new_password: $("reset-password").value } }), "비밀번호를 바꿨어요.", $("reset-error"));
     if (done) $("reset-dialog").close();
   });

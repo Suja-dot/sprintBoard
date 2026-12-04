@@ -1,5 +1,6 @@
 """B3 accounts: 가입·로그인·비밀번호·관리자 사용자 관리·로그인 실패 잠금."""
 
+import hashlib
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ MAX_PASSWORD_LEN = 128
 MAX_NAME_LEN = 20
 MAX_FAILURES = 5
 LOCK_MINUTES = 5
+SESSION_TOKEN_LEN = 16
 LOGIN_FAILED_MSG = "아이디 또는 비밀번호가 맞지 않아요."
 # 없는 아이디도 같은 시간만큼 해시를 검사해 아이디 존재 여부가 응답 시간으로 드러나지 않게 한다.
 _DUMMY_HASH = generate_password_hash("sprintboard-dummy-password")
@@ -136,11 +138,15 @@ def next_failure_state(count: int, now: datetime) -> tuple[int, str | None]:
 
 
 def _record_failure(conn: sqlite3.Connection, login_id: str, now: datetime) -> None:
-    row = conn.execute(
-        "SELECT count FROM login_failures WHERE login_id = ?", (login_id,)
-    ).fetchone()
-    count, locked_until = next_failure_state(row["count"] if row else 0, now)
+    # 아이디 형식이 아닌 값은 기록하지 않는다(아무 문자열로 표를 키우지 못하게).
+    if not LOGIN_ID_PATTERN.match(login_id or ""):
+        return
+    # 읽고 계산하고 쓰는 것을 한 트랜잭션으로 묶어 동시 요청에서 횟수가 사라지지 않게 한다.
     with transaction(conn):
+        row = conn.execute(
+            "SELECT count FROM login_failures WHERE login_id = ?", (login_id,)
+        ).fetchone()
+        count, locked_until = next_failure_state(row["count"] if row else 0, now)
         conn.execute(
             "INSERT INTO login_failures (login_id, count, locked_until) VALUES (?, ?, ?)"
             " ON CONFLICT(login_id) DO UPDATE SET count = excluded.count,"
@@ -166,6 +172,14 @@ def authenticate(conn: sqlite3.Connection, login_id: str, password: str, now: da
     with transaction(conn):
         conn.execute("DELETE FROM login_failures WHERE login_id = ?", (login_id,))
     return _to_user(row)
+
+
+def session_token(conn: sqlite3.Connection, user_id: int) -> str:
+    """세션에 함께 넣는 값. 비밀번호가 바뀌면 달라져 예전 세션 쿠키가 모두 끊긴다."""
+    row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None:
+        raise NotFound("사용자를 찾을 수 없어요.")
+    return hashlib.sha256(row["password_hash"].encode("utf-8")).hexdigest()[:SESSION_TOKEN_LEN]
 
 
 def change_password(conn: sqlite3.Connection, user_id: int, old: str, new: str) -> None:

@@ -1,9 +1,9 @@
 // 담당자 관리: 참여 요청 승인·거절, 참여자 내보내기, 스프린트 만들기·종료일 바꾸기.
 
-import { api, el, initTopbar, showError, toast } from "./api.js";
+import { act, api, byId, el, initTopbar, showError } from "./api.js";
 
 const projectId = Number(document.body.dataset.projectId);
-const $ = (id) => document.getElementById(id);
+const $ = byId;
 const errorBox = () => $("manage-error");
 
 function nextDay(isoDate) {
@@ -12,19 +12,12 @@ function nextDay(isoDate) {
   return date.toLocaleDateString("sv-SE");
 }
 
-async function act(action, message) {
-  errorBox().textContent = "";
-  try {
-    await action();
-    if (message) toast(message);
-    await load();
-  } catch (error) {
-    showError(errorBox(), error);
-  }
+function run(action, message) {
+  return act(action, { message, errorTarget: errorBox(), reload: load });
 }
 
 function decide(member, decision, message) {
-  return act(() => api(`/api/projects/${projectId}/members`, { method: "POST",
+  return run(() => api(`/api/projects/${projectId}/members`, { method: "POST",
     body: { user_id: member.id, decision } }), message);
 }
 
@@ -57,7 +50,7 @@ function sprintItem(sprint) {
     const input = el("input", { type: "date", value: sprint.end_date, "aria-label": "종료일 바꾸기",
       min: sprint.start_date });
     item.append(input, el("button", { class: "btn btn-small", type: "button", text: "종료일 저장",
-      onclick: () => act(() => api(`/api/sprints/${sprint.id}`, { method: "PATCH",
+      onclick: () => run(() => api(`/api/sprints/${sprint.id}`, { method: "PATCH",
         body: { end_date: input.value } }), "종료일을 바꿨어요.") }));
   }
   return item;
@@ -93,7 +86,7 @@ $("sprint-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const body = { end_date: $("sprint-end").value, carry_over: $("sprint-carry").checked };
   if (!$("start-field").hidden) body.start_date = $("sprint-start").value;
-  act(() => api(`/api/projects/${projectId}/sprints`, { method: "POST", body }), "새 스프린트를 만들었어요.");
+  run(() => api(`/api/projects/${projectId}/sprints`, { method: "POST", body }), "새 스프린트를 만들었어요.");
 });
 
 initTopbar();

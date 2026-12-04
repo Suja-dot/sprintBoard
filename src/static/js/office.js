@@ -1,6 +1,6 @@
 // 사무실 화면: 보드 불러오기·그리기, 캐릭터 자리, 3초 폴링, 포스트잇 옮기기·상세·완료·버리기, 메모판.
 
-import { api, ApiError, el, formatTime, initTopbar, showError, toast } from "./api.js";
+import { api, ApiError, byId, el, formatTime, initTopbar, showError, toast, wireDialogCloses } from "./api.js";
 import { findTask, PRIORITY_LABELS, renderColumns, STATUS_LABELS } from "./board.js";
 import { drawCharacter, miniAvatar } from "./character.js";
 import { enableDrag } from "./drag.js";
@@ -8,12 +8,11 @@ import { initMinutes } from "./minutes.js";
 
 const POLL_MS = 3000;
 const MEMO_COLORS = ["yellow", "pink", "mint", "sky", "lavender"];
-const MEMO_SWATCH = { yellow: "#fff4b8", pink: "#ffd6e0", mint: "#d3f5e6", sky: "#d6e9ff", lavender: "#e7dcfb" };
 const ACTION_LABELS = { create: "붙임", edit: "고침", move: "옮김", discard: "버림", restore: "되살림", carry: "이월" };
 const DESK_DECOS = ["☕", "🪴", "📚", "🧸", "🍩"];
 
 const projectId = Number(document.body.dataset.projectId);
-const $ = (id) => document.getElementById(id);
+const $ = byId;
 // followLatest: 지난 스프린트를 직접 고르지 않았으면 새 스프린트가 생길 때 따라간다.
 const state = { data: null, sprintId: null, version: null, openTaskId: null, pending: null, followLatest: true };
 
@@ -376,7 +375,7 @@ function openMemoDialog() {
   $("memo-error").textContent = "";
   $("memo-colors").replaceChildren(...MEMO_COLORS.map((color, index) => {
     const swatch = el("span");
-    swatch.style.setProperty("background", MEMO_SWATCH[color]);
+    swatch.style.setProperty("background", `var(--memo-${color})`);
     return el("label", {}, el("input", { type: "radio", name: "memo-color", value: color, checked: index === 0,
       "aria-label": color }), swatch);
   }));
@@ -408,8 +407,7 @@ async function removeMemo(memo) {
 
 // --- 연결 -----------------------------------------------------------------------------------
 function wireDialogs() {
-  document.querySelectorAll("dialog [data-close]").forEach((button) =>
-    button.addEventListener("click", () => button.closest("dialog").close()));
+  wireDialogCloses();
   $("done-form").addEventListener("submit", submitDone);
   $("discard-form").addEventListener("submit", submitDiscard);
   $("new-task-form").addEventListener("submit", submitNewTask);

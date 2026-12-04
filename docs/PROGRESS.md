@@ -5,7 +5,7 @@
 ## 현재 상태
 - 단계: 완료 — 실사용 전 (외부 터널 접속은 아직 확인 못 함) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-04
-- 요약: 설계(재승인 bf3c17eb1c94d346)대로 B1~B11 구현, 게이트(환경변수·ruff·중복·Unit 85·Block 90) 통과, 헤드리스 Chromium 으로 화면 확인
+- 요약: 설계(재승인 bf3c17eb1c94d346)대로 B1~B11 구현, 코드 리뷰 반영, 게이트(환경변수·ruff·중복·Unit 90·Block 102) 통과, 헤드리스 Chromium 으로 화면 확인
 
 ## 기능 진행
 | ID | 기능 | 상태 | 비고 |
@@ -34,8 +34,8 @@
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
 | 게이트 | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit·block 모두 PASS | 2026-12-04 |
-| Unit | `.venv/bin/python -m pytest tests/unit` | 85 passed | 2026-12-04 |
-| Block | `.venv/bin/python -m pytest tests/block` | 90 passed | 2026-12-04 |
+| Unit | `.venv/bin/python -m pytest tests/unit` | 90 passed | 2026-12-04 |
+| Block | `.venv/bin/python -m pytest tests/block` | 102 passed | 2026-12-04 |
 | 화면 | 스크래치 스크립트(Playwright + headless Chromium, 임시 DB·waitress) | 로그인·로비·사무실(1440·390px)·드래그(해야할일→다른 사람 진행중 줄, 검증중→완료+결과 창)·상세·회의록·메모·쓰레기통·내 캐릭터·담당자 관리·관리자 화면, JS 오류 없음 | 2026-12-04 |
 
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
@@ -54,16 +54,30 @@
   - `create_sprint` 는 종료일이 오늘보다 이전이면 거부 (`today` 인자의 쓰임)
   - 라우트 파일: 설계의 pages·api·admin_api 에 `routes/account_api.py`(계정·내 캐릭터·아바타)와 `routes/common.py`(공용) 추가, JS 는 `auth·lobby·me·admin.js` 추가
 - 화면 확인 중 고친 것: `[hidden]` 이 `.btn`·`.badge` 의 display 규칙에 지던 문제(전역 `[hidden]{display:none!important}`), 이름표 아바타 크기, 책상 아래로 이름표 이동, 좁은 화면 머리 막대 줄바꿈
+- 2026-12-04 code-reviewer 리뷰 반영 (권한 우회·XSS·익명 메모 노출은 문제 없음으로 확인됨):
+  - 🔴 이동 위치에 `Infinity`/`1e400`/`NaN` 이 들어가면 보드 응답 JSON 이 깨져 그 방이 안 열리던 문제 → 경계(`get_float`)와 규칙(`check_position`) 두 곳에서 유한한 값만 받음
+  - 완료 칸 안에서 순서만 바꾸면 400 이던 문제 → 결과·완료자·완료 시각 유지
+  - 설명만 고쳐도 "제목 수정"으로 남던 이력 → 실제로 바뀐 필드만 저장·기록("제목·설명 수정"), 바뀐 게 없으면 거부
+  - 로그인 실패 기록: 아이디 형식이 아니면 기록 안 함, 읽기·쓰기를 한 트랜잭션으로
+  - 업로드 그림: 픽셀 상한 2500만 → 1600만, JPEG draft·thumbnail 로 먼저 줄여 메모리 절약
+  - 비밀번호가 바뀌면(본인 변경·관리자 초기화) 다른 세션이 끊기게 세션에 비밀번호 해시 표시값(`accounts.session_token`)을 함께 넣음
+  - `carry_over` 가 같은 방·지금 스프린트·권한을 직접 확인, 읽기도 트랜잭션 안에서
+  - `get_board`·`empty_board` 공통 조립을 `_board_payload` 로 합침, JS 공용 도우미(`byId`·`wireDialogCloses`·`act`)를 api.js 로 모음, 메모 색은 CSS 토큰 사용
+  - 좁은 화면에서 포스트잇·메모 본문 14px 유지, HTTPS(쿠키 Secure) 일 때 HSTS 헤더
+  - 시험 추가: 다른 방 사용자의 할 일·쓰레기통·이력·메모·회의록·버전 경로 403, 다른 방 스프린트 400, 무한대 위치 400, 비밀번호 초기화 후 세션 끊김, 사진 빼기, HSTS
 - 개발 도구: `.venv` 에 pytest·ruff·pylint·fonttools·brotli(글꼴 줄이기)·playwright(화면 확인) 설치. requirements.txt 에는 실행 의존성만.
 
 ## 다음에 할 일
 - [ ] 사용자: `.env` 에 `FLASK_SECRET_KEY` 넣기, (선택) `ANTHROPIC_API_KEY`·`CLOUDFLARE_TUNNEL_TOKEN`, 외부 공개 시 `SPRINTBOARD_COOKIE_SECURE=true`
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인
+- [ ] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token`) 적고 재승인 받기
+- [ ] 사용자 결정 필요: 회의록 LLM 호출 횟수 제한 여부, 아이디별 로그인 잠금을 남이 악용(5분마다 5번 틀리기)할 위험을 받아들일지
 - [ ] (선택) 서비스로 상시 실행하려면 systemd 유닛 — 범위 밖이라 필요하면 요청
 
 ## 알려진 문제·주의사항
 - 임시 터널 주소(trycloudflare.com)는 켤 때마다 바뀐다. 고정 주소는 Cloudflare 에 연결된 도메인이 필요하다.
 - `SPRINTBOARD_COOKIE_SECURE=true` 이면 http://localhost 로는 로그인 쿠키가 안 남는다 (터널 HTTPS 주소로 접속).
 - 메모 익명성: 화면·API 에는 작성자가 없지만 DB(`memos.author_id`)에는 남는다 (FEATURES 미정 8, 떼기 권한 때문).
+- 휴대폰 끌기는 `touchmove` 기본 동작을 막아 스크롤과 겹치지 않게 했지만 실제 기기(특히 Android Chrome 의 pointercancel)에서는 확인 못 함.
 - 폴링은 3초마다 버전만 묻고, 바뀌었을 때만 보드 전체를 받는다.

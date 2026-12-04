@@ -11,7 +11,9 @@ from src.db import transaction, utc_now_iso
 from src.errors import ValidationError
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
-MAX_PIXELS = 25_000_000
+MAX_PIXELS = 16_000_000
+# 얼굴은 256px 이면 되므로 먼저 이 크기로 줄여 큰 그림을 다룰 때의 메모리를 줄인다.
+WORKING_SIZE = (1024, 1024)
 AVATAR_SIZE = 256
 ALLOWED_FORMATS = ("PNG", "JPEG", "WEBP")
 COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -114,6 +116,8 @@ def process_image(data: bytes) -> bytes:
                 raise ValidationError("그림이 너무 커요. 더 작은 그림으로 올려 주세요.")
             probe.verify()
         with Image.open(io.BytesIO(data)) as image:
+            image.draft("RGB", WORKING_SIZE)  # JPEG 은 줄인 크기로 바로 풀린다
+            image.thumbnail(WORKING_SIZE)
             upright = ImageOps.exif_transpose(image).convert("RGBA")
             square = ImageOps.fit(upright, (AVATAR_SIZE, AVATAR_SIZE))
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as err:

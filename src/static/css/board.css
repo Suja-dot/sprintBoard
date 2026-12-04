@@ -509,4 +509,10 @@
   .note {
     max-width: none;
   }
+
+  /* 좁은 화면에서 기준 글자가 14px 로 줄어도 포스트잇·메모 본문은 14px 아래로 내려가지 않게 */
+  .note,
+  .memo {
+    font-size: var(--fs-3);
+  }
 }

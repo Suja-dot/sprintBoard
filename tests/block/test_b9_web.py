@@ -213,3 +213,90 @@ def test_owner_creates_next_sprint_via_api(app):
         json={"end_date": "2027-01-31"},
     )
     assert denied.status_code == 403
+
+
+def _other_room_task(app):
+    """member 가 자기 방에 만든 할 일 하나와 메모 하나."""
+    client = login(app.test_client(), "member")
+    task = client.post(f"/api/sprints/{ids(app)['sprint']}/tasks", headers=HEADERS,
+                       json={"title": "남의 방 일", "priority": 2}).get_json()["task"]
+    memo = client.post(f"/api/projects/{ids(app)['project']}/memos", headers=HEADERS,
+                       json={"text": "남의 방 메모"}).get_json()["memo"]
+    return task, memo
+
+
+def test_outsider_blocked_on_every_task_route(app):
+    task, memo = _other_room_task(app)
+    outsider = login(app.test_client(), "outsider")
+    body = {"to_status": "doing", "version": task["version"]}
+    attempts = [
+        outsider.post(f"/api/tasks/{task['id']}/move", headers=HEADERS, json=body),
+        outsider.post(f"/api/tasks/{task['id']}/discard", headers=HEADERS,
+                      json={"version": task["version"]}),
+        outsider.post(f"/api/tasks/{task['id']}/restore", headers=HEADERS, json={}),
+        outsider.patch(f"/api/tasks/{task['id']}", headers=HEADERS,
+                       json={"title": "x", "version": task["version"]}),
+        outsider.get(f"/api/tasks/{task['id']}/history"),
+        outsider.get(f"/api/sprints/{ids(app)['sprint']}/trash"),
+        outsider.delete(f"/api/memos/{memo['id']}", headers=HEADERS),
+        outsider.post(f"/api/sprints/{ids(app)['sprint']}/minutes/parse", headers=HEADERS,
+                      json={"text": "- [ ] 몰래"}),
+        outsider.get(f"/api/projects/{ids(app)['project']}/board/version"),
+    ]
+    assert [response.status_code for response in attempts] == [403] * len(attempts)
+
+
+def test_sprint_of_other_room_rejected(app):
+    admin = login(app.test_client(), "admin")
+    users = admin.get("/api/admin/users").get_json()["users"]
+    owner_id = next(user["id"] for user in users if user["login_id"] == "owner")
+    other = admin.post("/api/admin/projects", headers=HEADERS, json={
+        "name": "옆방", "room_theme": "office", "owner_ids": [owner_id]}).get_json()["project"]
+    response = admin.get(f"/api/projects/{other['id']}/board?sprint={ids(app)['sprint']}")
+    assert response.status_code == 400
+
+
+def test_non_finite_position_rejected(app):
+    client = login(app.test_client(), "member")
+    task = client.post(f"/api/sprints/{ids(app)['sprint']}/tasks", headers=HEADERS,
+                       json={"title": "위치", "priority": 2}).get_json()["task"]
+    raw = f'{{"to_status": "todo", "position": 1e400, "version": {task["version"]}}}'
+    response = client.post(f"/api/tasks/{task['id']}/move", headers=HEADERS, data=raw,
+                           content_type="application/json")
+    assert response.status_code == 400
+    board = client.get(f"/api/projects/{ids(app)['project']}/board")
+    assert "Infinity" not in board.get_data(as_text=True)
+
+
+def test_admin_password_reset_ends_old_sessions(app):
+    member = login(app.test_client(), "member")
+    assert member.get("/api/me").status_code == 200
+    admin = login(app.test_client(), "admin")
+    users = admin.get("/api/admin/users").get_json()["users"]
+    member_id = next(user["id"] for user in users if user["login_id"] == "member")
+    admin.patch(f"/api/admin/users/{member_id}", headers=HEADERS,
+                json={"new_password": "reset-pass-9"})
+    assert member.get("/api/me").status_code == 401
+
+
+def test_own_password_change_keeps_current_session(app):
+    member = login(app.test_client(), "member")
+    response = member.put("/api/me/password", headers=HEADERS,
+                          json={"old": PASSWORD, "new": "changed-pass-1"})
+    assert response.status_code == 200
+    assert member.get("/api/me").status_code == 200
+
+
+def test_remove_photo(app):
+    member = login(app.test_client(), "member")
+    member.post("/api/me/character/image", headers=HEADERS,
+                data={"image": (io.BytesIO(image_bytes()), "me.png")},
+                content_type="multipart/form-data")
+    removed = member.delete("/api/me/character/image", headers=HEADERS)
+    assert removed.get_json()["character"]["has_photo"] is False
+    assert member.get(f"/avatars/{ids(app)['member']}.png").status_code == 403
+
+
+def test_hsts_only_when_cookie_secure(app, secure_app):
+    assert "Strict-Transport-Security" not in app.test_client().get("/login").headers
+    assert "max-age" in secure_app.test_client().get("/login").headers["Strict-Transport-Security"]

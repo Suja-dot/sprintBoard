@@ -1,5 +1,6 @@
 """B6 보드의 순수 규칙: 입력 다듬기, 상태 전이, 진행률."""
 
+import math
 from collections.abc import Iterable
 
 from src.errors import ValidationError
@@ -62,9 +63,31 @@ def _doing_assignee(task: dict, req: MoveRequest, actor_id: int, member_ids: set
     return assignee
 
 
+def check_position(position: float | None) -> float | None:
+    """놓은 자리 값. 무한대·NaN 이 들어가면 그 방 보드 응답이 깨지므로 막는다."""
+    if position is not None and not math.isfinite(position):
+        raise ValidationError("놓은 위치 값이 올바르지 않아요.")
+    return position
+
+
+def _done_fields(task: dict, req: MoveRequest, actor_id: int) -> dict:
+    result = clean_optional_text(req.result, MAX_RESULT, "결과")
+    if task["status"] == STATUS_DONE and not result:
+        # 완료 칸 안에서 순서만 바꾸면 결과·완료자·완료 시각을 그대로 둔다.
+        return {"result": task["result"], "completed_by": task["completed_by"],
+                "completed_at": task["completed_at"]}
+    if not result:
+        raise ValidationError("완료하려면 결과를 한 줄이라도 적어 주세요.")
+    return {"result": result, "completed_by": actor_id, "completed_at": None}
+
+
 def resolve_move(task: dict, req: MoveRequest, actor_id: int, member_ids: set[int]) -> dict:
-    """옮긴 뒤 바뀔 열 값들. 완료 결과·담당자 같은 규칙을 여기서 강제한다."""
+    """옮긴 뒤 바뀔 열 값들. 완료 결과·담당자 같은 규칙을 여기서 강제한다.
+
+    completed_at 이 None 이면 호출한 쪽이 지금 시각을 넣는다(새로 완료한 경우).
+    """
     to_status = check_status(req.to_status)
+    check_position(req.position)
     priority = check_priority(req.priority if req.priority is not None else task["priority"])
     updates: dict = {
         "status": to_status,
@@ -80,10 +103,7 @@ def resolve_move(task: dict, req: MoveRequest, actor_id: int, member_ids: set[in
     else:
         updates["assignee_id"] = task["assignee_id"] or actor_id
     if to_status == STATUS_DONE:
-        result = clean_optional_text(req.result, MAX_RESULT, "결과")
-        if not result:
-            raise ValidationError("완료하려면 결과를 한 줄이라도 적어 주세요.")
-        updates.update(result=result, completed_by=actor_id)
+        updates.update(_done_fields(task, req, actor_id))
     return updates
 
 

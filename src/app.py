@@ -5,7 +5,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import timedelta
 
-from flask import Flask, g, jsonify, render_template, request
+from flask import Flask, current_app, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -20,6 +20,7 @@ from src.routes.pages import bp as pages
 # 업로드 상한(그림 2MB, 회의록 200KB)보다 조금 크게 둬서 블록이 더 구체적인 메시지를 내게 한다.
 MAX_REQUEST_BYTES = 3 * 1024 * 1024
 SESSION_DAYS = 14
+HSTS_VALUE = "max-age=31536000"
 CSRF_HEADER = "X-Requested-With"
 CSRF_VALUE = "sprintboard"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
@@ -62,6 +63,9 @@ def _check_csrf():
 
 
 def _add_security_headers(response):
+    if current_app.config["SESSION_COOKIE_SECURE"]:
+        # HTTPS(터널)로만 열 때는 브라우저가 http 로 내려가지 않게 한다.
+        response.headers.setdefault("Strict-Transport-Security", HSTS_VALUE)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     return response

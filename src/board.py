@@ -178,33 +178,37 @@ def _update_task(conn: sqlite3.Connection, task_id: int, updates: dict) -> None:
     )
 
 
+EDIT_LABELS = {"title": "제목", "description": "설명"}
+
+
+def _changed_text(task: dict, edit: TaskEdit) -> dict:
+    """실제로 바뀐 글만. 화면은 저장할 때 제목·설명을 함께 보내므로 같은 값은 뺀다."""
+    candidates = {}
+    if edit.title is not None:
+        candidates["title"] = rules.clean_title(edit.title)
+    if edit.description is not None:
+        candidates["description"] = rules.clean_optional_text(
+            edit.description, rules.MAX_DESCRIPTION, "설명")
+    return {field: value for field, value in candidates.items() if value != task[field]}
+
+
 def edit_task(conn: sqlite3.Connection, actor_id: int, task_id: int, edit: TaskEdit) -> dict:
     with transaction(conn):
         task = _require_live_task(conn, actor_id, task_id, edit.version)
-        updates = {}
-        if edit.title is not None:
-            updates["title"] = rules.clean_title(edit.title)
-        if edit.description is not None:
-            updates["description"] = rules.clean_optional_text(
-                edit.description, rules.MAX_DESCRIPTION, "설명"
-            )
+        updates = _changed_text(task, edit)
         if not updates:
-            raise ValidationError("바꿀 내용이 없어요.")
+            raise ValidationError("바뀐 내용이 없어요.")
         _update_task(conn, task_id, updates)
-        _record(
-            conn,
-            task_id,
-            actor_id,
-            "edit",
-            {"detail": "제목 수정" if "title" in updates else "설명 수정"},
-        )
+        detail = "·".join(EDIT_LABELS[field] for field in updates) + " 수정"
+        _record(conn, task_id, actor_id, "edit", {"detail": detail})
         bump_version(conn, task["project_id"])
     return task_view(_load_task(conn, task_id))
 
 
 def _move_detail(task: dict, updates: dict) -> str | None:
     if updates["status"] == rules.STATUS_DONE:
-        return updates["result"]
+        # 완료 칸 안에서 순서만 바꾼 경우는 결과를 다시 적지 않는다.
+        return None if updates["result"] == task["result"] else updates["result"]
     if task["status"] == rules.STATUS_DONE and task["result"]:
         return f"이전 결과: {task['result']}"
     return None
@@ -218,7 +222,7 @@ def move_task(
         updates = rules.resolve_move(
             task, req, actor_id, approved_member_ids(conn, task["project_id"])
         )
-        if updates["status"] == rules.STATUS_DONE:
+        if updates["status"] == rules.STATUS_DONE and updates["completed_at"] is None:
             updates["completed_at"] = utc_now_iso()
         updates["position"] = (
             req.position if req.position is not None else _next_position(conn, task["sprint_id"])
@@ -321,13 +325,16 @@ def carry_over(
     conn: sqlite3.Connection, actor_id: int, from_sprint_id: int, to_sprint_id: int
 ) -> int:
     """끝나지 않은 일을 새 스프린트에 복사하고 원래 일에 이어진 곳을 남긴다. 옮긴 수를 돌려준다."""
-    rows = conn.execute(
-        "SELECT * FROM tasks WHERE sprint_id = ? AND status != ? AND discarded_at IS NULL"
-        " AND carried_to_id IS NULL ORDER BY position",
-        (from_sprint_id, rules.STATUS_DONE),
-    ).fetchall()
-    to_number = get_sprint(conn, to_sprint_id)["number"]
     with transaction(conn):
+        target = _require_editable_sprint(conn, actor_id, to_sprint_id)
+        if get_sprint(conn, from_sprint_id)["project_id"] != target["project_id"]:
+            raise ValidationError("같은 방의 스프린트끼리만 넘길 수 있어요.")
+        rows = conn.execute(
+            "SELECT * FROM tasks WHERE sprint_id = ? AND status != ? AND discarded_at IS NULL"
+            " AND carried_to_id IS NULL ORDER BY position",
+            (from_sprint_id, rules.STATUS_DONE),
+        ).fetchall()
+        to_number = target["number"]
         for row in rows:
             task = dict(row)
             new_id = _insert_task(
@@ -430,22 +437,18 @@ def _members(conn: sqlite3.Connection, project_id: int, tasks: list[dict]) -> li
     ]
 
 
-def get_board(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today: date) -> dict:
-    sprint = get_sprint(conn, sprint_id)
-    role = require_member(conn, actor_id, sprint["project_id"])
-    project = get_project(conn, sprint["project_id"])
-    sprints = list_sprints(conn, project["id"])
-    all_tasks = _sprint_tasks(conn, sprint_id)
+def _board_payload(conn: sqlite3.Connection, actor_id: int, project_id: int,
+                   all_tasks: list[dict]) -> dict:
+    """보드 응답의 공통 부분. 스프린트가 있으면 get_board 가 sprint 정보를 덧붙인다."""
+    role = require_member(conn, actor_id, project_id)
+    project = get_project(conn, project_id)
     live = [task for task in all_tasks if not task["discarded_at"]]
-    members = _members(conn, project["id"], live)
+    members = _members(conn, project_id, live)
     return {
-        "project": {
-            "id": project["id"],
-            "name": project["name"],
-            "room_theme": project["room_theme"],
-        },
-        "sprint": sprint_json(sprint, sprints, today),
-        "sprints": [sprint_json(item, sprints, today) for item in sprints],
+        "project": {"id": project["id"], "name": project["name"],
+                    "room_theme": project["room_theme"]},
+        "sprint": None,
+        "sprints": [],
         "version": project["board_version"],
         "me": {"id": actor_id, "role": role},
         "members": members,
@@ -453,6 +456,16 @@ def get_board(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today: da
         "progress": rules.progress(live),
         "trash_count": len(all_tasks) - len(live),
     }
+
+
+def get_board(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today: date) -> dict:
+    sprint = get_sprint(conn, sprint_id)
+    require_member(conn, actor_id, sprint["project_id"])
+    payload = _board_payload(conn, actor_id, sprint["project_id"], _sprint_tasks(conn, sprint_id))
+    sprints = list_sprints(conn, sprint["project_id"])
+    payload["sprint"] = sprint_json(sprint, sprints, today)
+    payload["sprints"] = [sprint_json(item, sprints, today) for item in sprints]
+    return payload
 
 
 def board_version(conn: sqlite3.Connection, actor_id: int, project_id: int) -> int:
@@ -473,14 +486,4 @@ def list_trash(conn: sqlite3.Connection, actor_id: int, sprint_id: int) -> list[
 
 def empty_board(conn: sqlite3.Connection, actor_id: int, project_id: int) -> dict:
     """아직 스프린트가 없는 방. 캐릭터와 메모판은 보이고 화이트보드는 비어 있다."""
-    role = require_member(conn, actor_id, project_id)
-    project = get_project(conn, project_id)
-    members = _members(conn, project_id, [])
-    return {
-        "project": {"id": project["id"], "name": project["name"],
-                    "room_theme": project["room_theme"]},
-        "sprint": None, "sprints": [], "version": project["board_version"],
-        "me": {"id": actor_id, "role": role}, "members": members,
-        "columns": group_columns([], [member["id"] for member in members]),
-        "progress": rules.progress([]), "trash_count": 0,
-    }
+    return _board_payload(conn, actor_id, project_id, [])

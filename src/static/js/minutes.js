@@ -1,9 +1,9 @@
 // 회의록 대화상자: 올리기(파일·붙여넣기) → 후보 미리보기(고치기·빼기) → 보드에 붙이기(요청자 ALL).
 
-import { api, el, showError, toast } from "./api.js";
+import { api, byId, el, showError, toast } from "./api.js";
 import { PRIORITY_LABELS } from "./board.js";
 
-const $ = (id) => document.getElementById(id);
+const $ = byId;
 let parsed = null;
 
 function showStep(review) {

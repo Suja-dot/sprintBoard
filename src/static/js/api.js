@@ -89,3 +89,25 @@ export function initTopbar() {
 export function showError(target, error) {
   target.textContent = error instanceof ApiError ? error.message : "문제가 생겼어요.";
 }
+
+export const byId = (id) => document.getElementById(id);
+
+// 대화상자 안의 [data-close] 단추는 그 대화상자를 닫는다.
+export function wireDialogCloses() {
+  document.querySelectorAll("dialog [data-close]").forEach((button) =>
+    button.addEventListener("click", () => button.closest("dialog").close()));
+}
+
+// 서버 요청 하나를 하고, 성공하면 알림과 다시 불러오기, 실패하면 errorTarget 에 메시지. 성공 여부를 돌려준다.
+export async function act(action, { message, errorTarget, reload }) {
+  errorTarget.textContent = "";
+  try {
+    await action();
+    if (message) toast(message);
+    if (reload) await reload();
+    return true;
+  } catch (error) {
+    showError(errorTarget, error);
+    return false;
+  }
+}

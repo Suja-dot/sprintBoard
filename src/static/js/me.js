@@ -1,9 +1,9 @@
 // 내 캐릭터 꾸미기(프리셋·색·소품·사진)와 비밀번호 바꾸기.
 
-import { api, el, initTopbar, showError, toast } from "./api.js";
+import { api, byId, el, initTopbar, showError, toast } from "./api.js";
 import { drawCharacter } from "./character.js";
 
-const $ = (id) => document.getElementById(id);
+const $ = byId;
 const COLOR_FIELDS = ["skin", "hair", "outfit"];
 const state = { catalog: null, character: null };
 

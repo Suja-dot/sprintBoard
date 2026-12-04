@@ -92,3 +92,15 @@ def test_change_password_needs_old(conn, people):
 def test_get_unknown_user(conn):
     with pytest.raises(NotFound):
         accounts.get_user(conn, 12345)
+
+
+def test_malformed_login_id_not_recorded(conn):
+    with pytest.raises(ValidationError):
+        accounts.authenticate(conn, "x" * 5000, PASSWORD, NOW)
+    assert conn.execute("SELECT COUNT(*) FROM login_failures").fetchone()[0] == 0
+
+
+def test_session_token_changes_with_password(conn, people):
+    before = accounts.session_token(conn, people["member"].id)
+    accounts.change_password(conn, people["member"].id, PASSWORD, NEW_PASSWORD)
+    assert accounts.session_token(conn, people["member"].id) != before
