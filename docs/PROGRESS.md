@@ -3,7 +3,7 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 — F23 이름은 올렸을 때만 (F1~F22 완료, 실사용 전, 외부 터널 접속은 아직 확인 못 함) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 완료 — F1~F23 (F23 승인 7cf7951cfa052600), 실사용 전 (외부 터널 접속은 아직 확인 못 함) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-04
 - 요약: 설계(재승인 bf3c17eb1c94d346)대로 B1~B11 구현, 코드 리뷰 반영, 게이트(환경변수·ruff·중복·Unit 90·Block 102) 통과, 헤드리스 Chromium 으로 화면 확인
 
@@ -28,7 +28,7 @@
 | F16 | 함께 쓰기 | 완료 | 3초 버전 폴링, 탭이 안 보이면 멈춤 |
 | F17 | 외부 접속 | 구현 완료·실접속 미확인 | `tunnel.sh` (토큰 있으면 고정, 없으면 임시 주소) |
 | F18 | 귀여운 화면 | 완료 | 1440px·390px 확인 |
-| F23 | 이름은 올렸을 때만 | 승인 대기 | 화면만 |
+| F23 | 이름은 올렸을 때만 | 완료 | `office.js` nameBubble·wireNameBubbles, office.css `.name-bubble` |
 | F22 | 일 가져오는 모션 | 완료 | `office.js` pickups·playPickup, `character.js` carrying 자세, character.css 걷기·날기 |
 | F21 | 8비트 도트 화면 | 완료 | Galmuri 글꼴, 16×22 픽셀 캐릭터(character.js), 픽셀 테두리 토큰, 픽셀 SVG |
 | F20 | 스프린트 정리 (프린터기) | 완료 | `src/report.py`·`report_llm.py`, `/p/<id>/sprints/<sid>/report`, A4 1장(PDF 확인) |
@@ -39,7 +39,8 @@
 |---|---|---|---|
 | 게이트 | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit·block 모두 PASS | 2026-12-04 |
 | Unit | `.venv/bin/python -m pytest tests/unit` | 115 passed | 2026-12-04 |
-| Block | `.venv/bin/python -m pytest tests/block` | 119 passed | 2026-12-04 |
+| Block | `.venv/bin/python -m pytest tests/block` | 120 passed | 2026-12-04 |
+| 화면 (F23) | 스크래치 names_check.py: 1440px 기본 숨김·올리면 보임·떼면 숨김·Tab 초점이면 보임, 390px 터치 누르면 보임·바깥 누르면 숨김 | 통과, JS 오류 없음 (ui_smoke 회귀도 통과) | 2026-12-04 |
 | 화면 (F22) | ui_smoke.py(1440px): 서 있던 하나 줄로 끌기 → `.pickup-walker` 보였다가 1.5초 뒤 사라지고 숨은 자리 0 / 일하던 민수 줄로 끌기 → `.pickup-note` / 상세 창 상태 단추로 도현에게 진행중 → 걷기, 걷는 도중 다른 사용자가 메모를 붙여 폴링으로 다시 그림 → 남은 층 0·숨은 자리 0·새 메모 보임·도현 책상 있음 / 390px 상태 단추로 진행중 → 걷기 뒤 층 0 | 통과, JS 오류 없음 | 2026-12-04 |
 | 보고서 최대 분량 | 스크래치 report_stress.py (분류 4×8 긴 제목·결과, 남은 일 12, 참여자 13 → A4 PDF) | 1쪽 (처음엔 2쪽 → 한 항목 한 줄로 고침) | 2026-12-04 |
 | 화면 (F20·F21) | 같은 스크립트 + 프린터기 클릭 → 새 탭 보고서, `page.pdf(A4)` | 도트 화면 1440·390px, 보고서 PDF 1쪽, JS 오류 없음. 고친 것: 좁은 화면에서 진행중 줄이 줄어 포스트잇이 다음 줄 이름을 덮던 것(`flex: 1 0 auto`), 안경이 선글라스처럼 보이던 것, 머리·몸 테두리가 겹쳐 굵던 것 | 2026-12-04 |
@@ -90,7 +91,7 @@
 - 개발 도구: `.venv` 에 pytest·ruff·pylint·fonttools·brotli(글꼴 줄이기)·playwright(화면 확인) 설치. requirements.txt 에는 실행 의존성만.
 
 ## 다음에 할 일
-- [ ] F23 승인 후 구현·시험·화면 확인
+- [x] F23 구현·시험·화면 확인
 - [x] F22 구현·시험·화면 확인
 - [x] F20·F21 구현·시험·화면 확인
 - [x] F20·F21 코드 리뷰 반영

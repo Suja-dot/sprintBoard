@@ -122,11 +122,19 @@ function nameTag(member) {
   return el("span", { class: "name-tag" }, miniAvatar(member.character, member.name), member.name);
 }
 
+// 이름은 평소 숨긴 말풍선(F23): 마우스 올리기·키보드 초점·터치 누르기로 보인다
+function nameBubble(member, ...extra) {
+  return el("div", { class: "name-bubble" }, nameTag(member), ...extra);
+}
+
 function personNode(member, pose) {
   const label = pose === "sitting" ? `${member.name}, 일하는 중` : `${member.name}, 보드를 보는 중`;
   const person = el("div", { class: "person", dataset: { memberId: member.id } },
     drawCharacter(member.character, pose, label));
-  if (pose === "standing") person.append(nameTag(member));
+  if (pose === "standing") {
+    person.tabIndex = 0;
+    person.append(nameBubble(member));
+  }
   return person;
 }
 
@@ -134,13 +142,12 @@ function renderScene(data) {
   const idle = data.members.filter((member) => !member.working);
   const busy = data.members.filter((member) => member.working);
   $("board-front").replaceChildren(...idle.map((member) => personNode(member, "standing")));
-  const desks = busy.map((member) => el("div", { class: "desk", dataset: { memberId: member.id } },
+  const desks = busy.map((member) => el("div", { class: "desk", tabindex: 0, dataset: { memberId: member.id } },
     personNode(member, "sitting"),
     el("div", { class: "desk-top" }, el("span", { class: "desk-deco", "aria-hidden": "true",
       text: DESK_DECOS[member.id % DESK_DECOS.length] })),
     el("div", { class: "desk-legs" }),
-    nameTag(member),
-    el("span", { class: "busy", text: `할 일 ${member.doing_count}개 진행 중` })));
+    nameBubble(member, el("span", { class: "busy", text: `할 일 ${member.doing_count}개 진행 중` }))));
   $("floor").replaceChildren(printerDesk, ...(desks.length ? desks
     : [el("p", { class: "floor-empty", text: "지금 자리에서 일하는 사람이 없어요." })]));
   printerDesk.querySelector(".printer").disabled = !data.sprint;
@@ -541,6 +548,19 @@ function wireDialogs() {
   });
 }
 
+// 마우스가 없는 기기(터치)에서는 캐릭터를 누르면 이름을 보이고, 다른 곳을 누르면 숨긴다
+const touchOnly = window.matchMedia("(hover: none)");
+
+function wireNameBubbles() {
+  document.addEventListener("click", (event) => {
+    const holder = event.target.closest("#board-front .person, #floor .desk");
+    document.querySelectorAll(".show-name").forEach((node) => {
+      if (node !== holder) node.classList.remove("show-name");
+    });
+    if (holder && touchOnly.matches) holder.classList.toggle("show-name");
+  });
+}
+
 function wireBoard() {
   $("columns").addEventListener("click", (event) => {
     const note = event.target.closest(".note");
@@ -568,6 +588,7 @@ function wireBoard() {
 }
 
 initTopbar();
+wireNameBubbles();
 wireDialogs();
 wireBoard();
 initMinutes({ getState: () => state, onCommitted: loadBoard });

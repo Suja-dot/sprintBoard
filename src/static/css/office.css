@@ -143,6 +143,7 @@
 }
 
 .person {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -200,8 +201,44 @@
   border-right: calc(var(--px) * 2) solid var(--ink);
 }
 
-.desk .name-tag {
-  margin-top: var(--space-1);
+/* 이름 말풍선 (F23): 평소 숨기고, 캐릭터에 마우스를 올리거나 초점이 오거나(.show-name: 터치) 보인다 */
+.name-bubble {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* 말풍선 꼬리: 도트 두 칸 */
+.name-bubble::after {
+  content: "";
+  width: calc(var(--px) * 2);
+  height: calc(var(--px) * 2);
+  margin-top: calc(var(--px) * -1);
+  background: var(--ink);
+}
+
+.person:hover > .name-bubble,
+.person:focus-within > .name-bubble,
+.person.show-name > .name-bubble,
+.desk:hover > .name-bubble,
+.desk:focus-within > .name-bubble,
+.desk.show-name > .name-bubble {
+  visibility: visible;
+}
+
+.person:focus-visible,
+.desk:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
 }
 
 .desk .busy {
@@ -209,7 +246,7 @@
   color: var(--ink);
   background: var(--paper);
   padding: 0 0.4em;
-  margin-top: var(--space-1);
+  box-shadow: var(--pixel-outline);
 }
 
 .desk-deco {

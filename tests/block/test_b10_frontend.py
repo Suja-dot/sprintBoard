@@ -149,3 +149,19 @@ def test_pickup_motion_pieces_present():
     assert "prefers-reduced-motion: reduce" in office_js
     assert ".char-carrying .char-frame-a" in character_css
     assert ".pickup-walker" in character_css
+
+
+def test_name_bubbles_hidden_until_hover_or_focus():
+    """F23: 이름 말풍선은 기본 숨김, 올리기·초점·터치(.show-name)로 보임, 캐릭터·책상에 tabindex."""
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    bubble_rule = office_css[office_css.index(".name-bubble {") :]
+    assert "visibility: hidden" in bubble_rule[: bubble_rule.index("}")]
+    for selector in (
+        ".person:hover > .name-bubble",
+        ".person:focus-within > .name-bubble",
+        ".desk.show-name > .name-bubble",
+    ):
+        assert selector in office_css
+    assert "person.tabIndex = 0" in office_js
+    assert 'class: "desk", tabindex: 0' in office_js
