@@ -38,7 +38,8 @@ B9 web (Flask app factory, 라우트, 인증·권한 데코레이터, CSRF 헤�
    ├─ B3 accounts ─┐
    ├─ B4 projects ─┤
    ├─ B5 sprints ──┼─▶ B2 db (sqlite3 연결·스키마) ─▶ instance/sprintboard.db
-   ├─ B6 board ────┘
+   ├─ B6 board ────┤
+   ├─ B11 memos ───┘ (메모판)
    ├─ B7 minutes (규칙 파서 / LLM 파서) ─▶ (선택) Anthropic API
    └─ B8 characters (프리셋 목록·이미지 처리)
 B1 config ← 모든 블록이 설정을 여기서만 받음
@@ -171,6 +172,22 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 색은 `#rrggbb` 만, 소품은 정해진 목록(안경·리본·모자·헤드셋·없음)만.
 - 의존: B2, Pillow
 
+### B11. memos
+- 책임: 프로젝트 메모판의 메모 붙이기·떼기·목록, 익명 처리(응답에서 작성자 정보 제거)
+- 위치: `src/memos.py`
+- 공개 인터페이스:
+  ```
+  post_memo(conn, actor_id, project_id, text, *, anonymous=True, color=None) -> MemoView
+      # 1~200자(앞뒤 공백 제거 후), 색은 정해진 파스텔 5색 중(없으면 무작위), 프로젝트당 50장 넘으면 ValidationError
+  remove_memo(conn, actor_id, memo_id) -> None      # 쓴 사람·담당자·관리자만, 아니면 PermissionDenied
+  list_memos(conn, actor_id, project_id) -> list[MemoView]   # 최신순
+  MemoView = {id, text, color, created_at, author: None | {"name"}, mine: bool, removable: bool}
+      # anonymous 면 author=None — 작성자 id·이름은 만들 때부터 MemoView 에 넣지 않는다
+  ```
+- 변경마다 같은 트랜잭션에서 `projects.board_version+1` (폴링으로 다른 사람 화면에 반영)
+- 뗀 메모는 지우지 않고 `removed_at`·`removed_by` 를 채워 목록에서 뺀다(누가 뗐는지 추적, 화면에는 안 보임)
+- 의존: B2, B4(require_member·require_owner)
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`, `src/routes/admin_api.py`, `run.py`
@@ -184,13 +201,14 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/api/projects/<id>/board?sprint=<sid>` · GET `/api/projects/<id>/board/version` | 보드·폴링 |
   | POST `/api/sprints/<sid>/tasks` · PATCH `/api/tasks/<tid>` · POST `/api/tasks/<tid>/move` · `/discard` · `/restore` · GET `/api/tasks/<tid>/history` | 포스트잇 |
   | GET `/api/sprints/<sid>/trash` | 쓰레기통 |
+  | POST `/api/projects/<id>/memos` · DELETE `/api/memos/<mid>` | 메모판 (목록은 보드 응답의 `memos`) |
   | POST `/api/sprints/<sid>/minutes/parse` · POST `/api/sprints/<sid>/minutes/commit` | 회의록 |
   | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
   | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
-- 의존: B1~B8
+- 의존: B1~B8, B11
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -204,12 +222,14 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   │ │ ─보통─────    │ ─🐻 민수─────   │          │ ✔ 완료자      │ │
   │ │ ─낮음─────    │                 │          │          🗑   │ │
   │ └───────────────────────────────────────────────────────────┘ │
+  │   ↑ 화이트보드 오른쪽 벽에 세로로 긴 코르크 메모판(📌 메모, [+메모])   │
   │  (보드 앞) 일이 없는 캐릭터들이 서서 보드를 바라봄               │
   │  (바닥) 책상 줄: 진행중 일이 있는 캐릭터가 앉아서 타자           │
   └ 방 테마: 사무실(나무 바닥·화분·커피) / 교실(칠판 틀·교탁·창문) ┘
   ```
 - 캐릭터: 인라인 SVG 부품(머리·귀·몸·팔·소품)을 색 변수로 칠함. 자세 2개(서서 뒤로 살짝 돈 3/4 모습, 앉아서 노트북). 업로드면 머리 동그라미 안에 얼굴 그림. 움직임은 CSS 애니메이션(숨쉬기·타자), `prefers-reduced-motion` 이면 멈춤.
 - 드래그: Pointer Events 로 직접 구현(마우스·터치 같음). 놓은 곳(칸·줄·쓰레기통)에 따라 move/discard API. 완료 칸에 놓으면 결과 입력 창, 취소하면 원래 자리. 실패(409 등)면 원래 자리로 되돌리고 안내 후 보드 다시 받기.
+- 메모판: 화이트보드 오른쪽 벽의 코르크판에 작은 포스트잇(압정)으로 붙음. [+메모] 창에 글·색·"익명" 체크(기본 켬). 익명이면 서명 자리에 "익명의 동료", 아니면 이름. 내 메모·떼기 권한이 있으면 ✕ 단추. 좁은 화면에서는 보드 아래로 내려가고 접을 수 있다. 할 일 포스트잇과 섞이지 않게 모양(작은 정사각·압정)과 판을 따로 둔다.
 - 클릭: 포스트잇 상세 창 — 내용·요청자(ALL 또는 이름)·담당자·결과·이력, 상태 버튼(해야할일/진행중/검증중/완료/버리기), 담당자 고르기.
 - 폴링: 3초마다 `board/version`, 바뀌었을 때만 보드 전체를 다시 받음. 탭이 안 보이면 멈춤.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
@@ -235,6 +255,7 @@ tasks(id PK, sprint_id→sprints, title, description, status 'todo'|'doing'|'rev
       carried_from_id, carried_to_id, minutes_id→minutes, version)
 task_history(id PK, task_id, actor_id, action 'create'|'edit'|'move'|'discard'|'restore'|'carry',
              from_status, to_status, from_priority, to_priority, from_assignee, to_assignee, detail, at)
+memos(id PK, project_id→projects, author_id→users, anonymous, text, color, created_at, removed_by, removed_at)
 minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', created_at)
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
@@ -248,7 +269,8 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
    "columns": {"todo": {"1": [task], "2": [...], "3": [...]}, "doing": {"<user_id>": [...]},
                "review": [...], "done": [...]},
    "progress": {"todo": 5, "doing": 3, "review": 1, "done": 6, "total": 15, "percent": 40},
-   "trash_count": 2}
+   "trash_count": 2,
+   "memos": [{"id", "text", "color", "created_at", "author": null, "mine": true, "removable": true}]}
   ```
   task 는 `{id, title, description, status, priority, requester: {"kind": "all"} | {"kind": "user", "name"}, assignee, result, completed_by, completed_at, version, carried_to}`.
 
@@ -285,6 +307,7 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | F16 함께 쓰기 | B6(version), B10(폴링) |
 | F17 외부 접속 | B1, B9(ProxyFix·쿠키), tunnel.sh |
 | F18 귀여운 화면 | B10 |
+| F19 메모판 | B11, B9, B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -305,6 +328,7 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | Block | B6 board | `tests/block/test_b6_board.py` | 등록 requester, 이동마다 이력·이동자, version 충돌 409, done 결과·완료자, 버리기·되살리기, 지난 스프린트 수정 거부, 보드 묶음·working·progress |
 | Block | B7 minutes | `tests/block/test_b7_minutes.py` | 파싱→등록 시 requester ALL·원문 저장·올린 사람, LLM 실패 대체 |
 | Block | B8 characters | `tests/block/test_b8_characters.py` | 프리셋 저장·색 검증, 업로드 저장·조회 |
+| Block | B11 memos | `tests/block/test_b11_memos.py` | 익명 메모 응답에 author_id·이름 없음(직렬화 결과 문자열 검사), 실명 메모는 이름, `mine`·`removable` 판정, 남의 메모 떼기는 담당자·관리자만, 미승인·다른 프로젝트 403, 빈·200자 초과·51장째 거부, 변경 시 board_version 증가, 뗀 메모는 목록에서 빠지고 removed_by 기록 |
 | Block | B9 web | `tests/block/test_b9_web.py` | Flask test client: 로그인 흐름, 미승인 403, CSRF 헤더 없으면 403, 예외→상태코드, 업로드 413, 아바타 권한, 페이지 렌더 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | 페이지 HTML 에 보드 뼈대·스크립트·토큰 CSS 가 실리고 `|safe` 없음(템플릿 검사). 드래그·애니메이션은 아래 수동 확인 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
@@ -317,6 +341,8 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 - **드래그 라이브러리(SortableJS)**: 칸·줄·쓰레기통·완료 창 같은 판정이 많아 결국 직접 다뤄야 하고, 외부 파일 하나가 는다.
 - **스프린트 마감 때 보드 전체를 JSON 사진으로 저장**: 이력과 따로 놀고 사진 형식이 바뀌면 지난 보드를 못 그린다. 일 자체를 남기고 이월은 복사·연결로 처리.
 - **이미지 원본 그대로 저장**: 메타데이터(위치 정보)·악성 파일 위험. 다시 그려 PNG 로 저장.
+- **메모를 완전 익명(작성자 id 를 DB 에도 안 남김)**: "내 메모 떼기"가 안 되고 악용 시 추적도 못 한다. 화면·API 에는 작성자를 내보내지 않는 것으로 익명성을 지키고, DB 의 작성자 id 는 권한 판정에만 쓴다 (FEATURES 미정 8에서 확인).
+- **메모를 할 일 포스트잇과 같은 표(tasks)에**: 상태·스프린트·이력 규칙이 모두 달라 조건문만 늘어난다. 따로 둔다.
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
