@@ -1,0 +1,76 @@
+"""공용 시험 준비물. 실제 환경변수 파일 대신 임시 DB 와 직접 만든 Settings 를 쓴다."""
+
+import io
+from datetime import date
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from PIL import Image
+
+from src.accounts import User, create_admin, signup
+from src.config import Settings
+from src.db import connect, init_schema
+from src.models import SprintPlan
+from src.projects import create_project, decide_member, request_join
+from src.sprints import create_sprint
+
+TODAY = date(2026, 12, 4)
+PASSWORD = "password123"  # noqa: S105 - 시험용 임시 DB 에만 쓰는 값
+
+
+@pytest.fixture
+def conn(tmp_path: Path):
+    connection = connect(tmp_path / "test.db")
+    init_schema(connection)
+    yield connection
+    connection.close()
+
+
+def make_settings(tmp_path: Path, api_key: str | None = None) -> Settings:
+    return Settings(
+        secret_key="test-secret",  # noqa: S106 - 시험용 값
+        db_path=tmp_path / "web.db",
+        tz=ZoneInfo("Asia/Seoul"),
+        cookie_secure=False,
+        anthropic_api_key=api_key,
+        llm_model="test-model",
+        port=5006,
+    )
+
+
+def make_user(conn, login_id: str, name: str, *, admin: bool = False) -> User:
+    if admin:
+        return create_admin(conn, login_id, PASSWORD, name)
+    return signup(conn, login_id, PASSWORD, name)
+
+
+@pytest.fixture
+def people(conn) -> dict[str, User]:
+    return {
+        "admin": make_user(conn, "admin", "관리자", admin=True),
+        "owner": make_user(conn, "owner", "담당"),
+        "member": make_user(conn, "member", "참여"),
+        "outsider": make_user(conn, "outsider", "바깥"),
+    }
+
+
+@pytest.fixture
+def room(conn, people) -> dict:
+    """담당자 owner, 승인된 참여자 member 가 있는 방."""
+    project = create_project(conn, people["admin"].id, "우리방", "office", (people["owner"].id,))
+    request_join(conn, people["member"].id, project["id"])
+    decide_member(conn, people["owner"].id, project["id"], people["member"].id, "approve")
+    return project
+
+
+@pytest.fixture
+def sprint(conn, people, room) -> dict:
+    plan = SprintPlan(end_date=date(2026, 12, 12), start_date=date(2026, 12, 1))
+    return create_sprint(conn, people["owner"].id, room["id"], plan, TODAY)
+
+
+def image_bytes(fmt: str = "PNG", size: tuple[int, int] = (40, 30)) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", size, (255, 200, 150)).save(output, format=fmt)
+    return output.getvalue()

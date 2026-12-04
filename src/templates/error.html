@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}앗!{% endblock %}
+{% block content %}
+<main class="page narrow">
+  <div class="card">
+    <h1>앗! ({{ status }})</h1>
+    <p>{{ message }}</p>
+    <a class="btn btn-primary" href="{{ url_for('pages.lobby') }}">로비로 가기</a>
+  </div>
+</main>
+{% endblock %}

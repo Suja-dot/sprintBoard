@@ -1,0 +1,154 @@
+/* 캐릭터 움직임: 서 있을 때 숨쉬기, 앉아서 일할 때 타자 */
+
+.char-standing .char-body-group {
+  transform-origin: 50% 100%;
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+.char-standing .char-head-group {
+  transform-origin: 50% 70%;
+  animation: look 6s ease-in-out infinite;
+}
+
+.char-sitting .char-arm-left {
+  animation: type 0.5s ease-in-out infinite alternate;
+}
+
+.char-sitting .char-arm-right {
+  animation: type 0.5s ease-in-out 0.25s infinite alternate;
+}
+
+.char-sitting .char-head-group {
+  transform-origin: 50% 80%;
+  animation: nod 4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  50% {
+    transform: scaleY(1.025);
+  }
+}
+
+@keyframes look {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  30% {
+    transform: rotate(-4deg);
+  }
+
+  60% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes type {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes nod {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+/* 캐릭터 꾸미기 화면 */
+.char-editor {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  gap: var(--space-5);
+}
+
+.char-preview {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--wall-office);
+  border-radius: var(--radius);
+  border: 2px solid var(--line);
+}
+
+.char-preview svg {
+  width: 6rem;
+  height: auto;
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.preset-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  min-height: var(--tap);
+  padding: 0.4em;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-small);
+  background: #fff;
+  font: inherit;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+
+.preset-grid button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--lemon);
+}
+
+.preset-grid svg {
+  width: 3.5em;
+  height: auto;
+}
+
+.color-row {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.color-row input[type="color"] {
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 0.4em;
+  background: #fff;
+}
+
+@media (max-width: 768px) {
+  .char-editor {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* SVG 안의 그룹이 자기 상자를 기준으로 돌고 늘어나게 한다 */
+.char-head-group,
+.char-body-group,
+.char-arm-left,
+.char-arm-right {
+  transform-box: fill-box;
+}

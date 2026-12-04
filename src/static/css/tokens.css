@@ -1,0 +1,78 @@
+/* 디자인 토큰. 크기 규칙은 CLAUDE.md "UI 비율과 타이포그래피":
+   글자·레이아웃 간격은 rem, 요소에 딸린 크기는 em, px 는 테두리와 기준 글자에만. */
+
+@font-face {
+  font-family: "Jua";
+  src: url("../fonts/Jua-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Gowun Dodum";
+  src: url("../fonts/GowunDodum-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --font-base: 16px;
+  /* 1.25배 스케일: 12 · 14 · 16 · 20 · 25 · 31px */
+  --fs-1: 0.75rem;
+  --fs-2: 0.875rem;
+  --fs-3: 1rem;
+  --fs-4: 1.25rem;
+  --fs-5: 1.5625rem;
+  --fs-6: 1.9375rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --font-title: "Jua", "Gowun Dodum", system-ui, sans-serif;
+  --font-body: "Gowun Dodum", system-ui, sans-serif;
+
+  /* 파스텔 색 */
+  --ink: #4a3f35;
+  --ink-soft: #7d6e60;
+  --paper: #fffaf3;
+  --cream: #fff3e2;
+  --line: #e8d8c4;
+  --accent: #ff8fab;
+  --accent-deep: #e5627f;
+  --mint: #8fd3c1;
+  --sky: #9cc9ff;
+  --lemon: #ffe58f;
+  --lavender: #cdb4f5;
+  --danger: #e5627f;
+
+  /* 포스트잇: 우선순위별 */
+  --note-high: #ffc8d6;
+  --note-normal: #fff1a8;
+  --note-low: #c9f0dd;
+  --note-shadow: rgb(74 63 53 / 18%);
+
+  /* 메모판 메모 색 */
+  --memo-yellow: #fff4b8;
+  --memo-pink: #ffd6e0;
+  --memo-mint: #d3f5e6;
+  --memo-sky: #d6e9ff;
+  --memo-lavender: #e7dcfb;
+
+  /* 방 테마 */
+  --wall-office: #fdf1e2;
+  --floor-office: #e7c9a5;
+  --wall-classroom: #e9f6ea;
+  --floor-classroom: #d8c3a5;
+
+  --radius: 0.75em;
+  --radius-small: 0.4em;
+  --tap: 44px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --font-base: 14px;
+  }
+}

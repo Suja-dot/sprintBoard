@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block body_attrs %}data-project-id="{{ project.id }}"{% endblock %}
+{% block content %}
+<main>
+  <section class="office-head">
+    <h1>
+      <img class="room-icon" src="{{ url_for('static', filename='img/' ~ project.room_theme ~ '.svg') }}" alt="">
+      <span id="room-name">{{ project.name }}</span>
+    </h1>
+    <div class="sprint-picker">
+      <label class="sr-only" for="sprint-select">스프린트</label>
+      <select id="sprint-select"></select>
+    </div>
+    <div class="progress" id="progress" aria-live="polite">
+      <div class="progress-bar" id="progress-bar" role="img" aria-label="진행률"></div>
+      <div class="progress-label" id="progress-label"></div>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary" id="new-task" type="button">+ 할 일</button>
+      <button class="btn btn-sky" id="open-minutes" type="button">회의록</button>
+      <a class="btn btn-lemon" id="manage-link" href="{{ url_for('pages.manage', project_id=project.id) }}" hidden>담당자 관리</a>
+    </div>
+  </section>
+
+  <section class="room theme-{{ project.room_theme }}" id="room">
+    <div class="wall">
+      <div class="whiteboard" id="whiteboard">
+        <span class="wb-readonly badge" id="readonly-badge" hidden>지난 스프린트 · 볼 수만 있어요</span>
+        <div class="wb-dday" id="dday"></div>
+        <div class="wb-columns" id="columns"></div>
+        <div class="wb-empty" id="wb-empty" hidden></div>
+        <button class="trash" id="trash" type="button" data-drop="trash" aria-label="쓰레기통 열기">
+          <img src="{{ url_for('static', filename='img/trash.svg') }}" alt="" width="48" height="48">
+          <span id="trash-count">0</span>
+        </button>
+      </div>
+      <aside class="memo-board" aria-labelledby="memo-title">
+        <div class="memo-head">
+          <h2 id="memo-title">메모판</h2>
+          <button class="btn btn-small btn-lemon" id="new-memo" type="button">+ 메모</button>
+        </div>
+        <ul class="memo-list" id="memo-list"></ul>
+      </aside>
+    </div>
+    <div class="board-front" id="board-front" aria-label="보드를 보고 있는 사람들"></div>
+    <div class="floor" id="floor" aria-label="자리에서 일하는 사람들"></div>
+  </section>
+</main>
+
+<dialog id="task-dialog" aria-labelledby="task-dialog-title">
+  <h2 id="task-dialog-title"></h2>
+  <dl class="detail-meta" id="task-meta"></dl>
+  <div class="field" id="task-edit-fields">
+    <label for="task-edit-title">제목</label>
+    <input id="task-edit-title" type="text" maxlength="100">
+    <label for="task-edit-desc">설명</label>
+    <textarea id="task-edit-desc" maxlength="1000"></textarea>
+    <div class="row"><button class="btn btn-small" id="task-save" type="button">글 고치기 저장</button></div>
+  </div>
+  <div class="field" id="task-move-fields">
+    <label>상태 바꾸기</label>
+    <div class="row">
+      <label class="sr-only" for="task-priority">우선순위</label>
+      <select id="task-priority">
+        <option value="1">높음</option><option value="2">보통</option><option value="3">낮음</option>
+      </select>
+      <label class="sr-only" for="task-assignee">담당자</label>
+      <select id="task-assignee"></select>
+    </div>
+    <div class="status-buttons" id="status-buttons"></div>
+  </div>
+  <h3>이력</h3>
+  <ul class="history" id="task-history"></ul>
+  <p class="error-text" id="task-error" role="alert"></p>
+  <div class="dialog-actions">
+    <button class="btn btn-danger" id="task-discard" type="button">쓰레기통에 버리기</button>
+    <button class="btn" type="button" data-close>닫기</button>
+  </div>
+</dialog>
+
+<dialog id="new-task-dialog" aria-labelledby="new-task-title">
+  <h2 id="new-task-title">할 일 붙이기</h2>
+  <form id="new-task-form" method="dialog" novalidate>
+    <div class="field">
+      <label for="new-task-name">제목</label>
+      <input id="new-task-name" type="text" maxlength="100" required>
+    </div>
+    <div class="field">
+      <label for="new-task-desc">설명 (선택)</label>
+      <textarea id="new-task-desc" maxlength="1000"></textarea>
+    </div>
+    <div class="field">
+      <label for="new-task-priority">우선순위</label>
+      <select id="new-task-priority">
+        <option value="1">높음</option><option value="2" selected>보통</option><option value="3">낮음</option>
+      </select>
+    </div>
+    <p class="error-text" id="new-task-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-primary" type="submit">붙이기</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="done-dialog" aria-labelledby="done-title">
+  <h2 id="done-title">완료! 결과를 남겨 주세요</h2>
+  <form id="done-form" method="dialog" novalidate>
+    <p class="hint" id="done-task-name"></p>
+    <div class="field">
+      <label for="done-result">결과 (한 줄이라도 꼭)</label>
+      <textarea id="done-result" maxlength="500" required></textarea>
+    </div>
+    <p class="error-text" id="done-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-mint" type="submit">완료하기</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="discard-dialog" aria-labelledby="discard-title">
+  <h2 id="discard-title">쓰레기통에 버릴까요?</h2>
+  <form id="discard-form" method="dialog" novalidate>
+    <p class="hint" id="discard-task-name"></p>
+    <div class="field">
+      <label for="discard-reason">이유 (선택)</label>
+      <input id="discard-reason" type="text" maxlength="200">
+    </div>
+    <p class="error-text" id="discard-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-danger" type="submit">버리기</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="trash-dialog" aria-labelledby="trash-title">
+  <h2 id="trash-title">쓰레기통</h2>
+  <ul class="trash-list" id="trash-list"></ul>
+  <p class="error-text" id="trash-error" role="alert"></p>
+  <div class="dialog-actions"><button class="btn" type="button" data-close>닫기</button></div>
+</dialog>
+
+<dialog id="memo-dialog" aria-labelledby="memo-dialog-title">
+  <h2 id="memo-dialog-title">메모 붙이기</h2>
+  <form id="memo-form" method="dialog" novalidate>
+    <div class="field">
+      <label for="memo-text">메모 (200자까지)</label>
+      <textarea id="memo-text" maxlength="200" required></textarea>
+    </div>
+    <fieldset class="field">
+      <legend class="hint">색</legend>
+      <div class="color-picks" id="memo-colors"></div>
+    </fieldset>
+    <label class="check"><input id="memo-anonymous" type="checkbox" checked> 익명으로 붙이기</label>
+    <p class="hint">익명이면 누구에게도(관리자 포함) 쓴 사람이 보이지 않아요.</p>
+    <p class="error-text" id="memo-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-lemon" type="submit">붙이기</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="minutes-dialog" aria-labelledby="minutes-title">
+  <h2 id="minutes-title">회의록에서 할 일 뽑기</h2>
+  <div id="minutes-step-input">
+    <div class="field">
+      <label for="minutes-file">.txt · .md 파일</label>
+      <input id="minutes-file" type="file" accept=".txt,.md,text/plain,text/markdown">
+    </div>
+    <div class="field">
+      <label for="minutes-text">또는 붙여넣기</label>
+      <textarea id="minutes-text" placeholder="- [ ] 로그인 화면 다듬기 (높음)&#10;TODO: 배포 스크립트 정리"></textarea>
+    </div>
+    <label class="check"><input id="minutes-llm" type="checkbox"> LLM 으로 뽑기 (형식이 자유로운 회의록)</label>
+    <p class="hint" id="minutes-llm-hint"></p>
+  </div>
+  <div id="minutes-step-review" hidden>
+    <p class="hint" id="minutes-summary"></p>
+    <ul class="candidate-list" id="minutes-candidates"></ul>
+  </div>
+  <p class="error-text" id="minutes-error" role="alert"></p>
+  <div class="dialog-actions">
+    <button class="btn" type="button" data-close>닫기</button>
+    <button class="btn" id="minutes-back" type="button" hidden>다시 고르기</button>
+    <button class="btn btn-sky" id="minutes-parse" type="button">뽑기</button>
+    <button class="btn btn-primary" id="minutes-commit" type="button" hidden>보드에 붙이기 (요청자 ALL)</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/office.js') }}"></script>{% endblock %}

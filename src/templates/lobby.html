@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}로비{% endblock %}
+{% block content %}
+<main class="page">
+  <div class="row lobby-head">
+    <h1>복도</h1>
+    <p class="hint">문을 골라 방에 들어가요. 처음 가는 방은 담당자 승인이 필요해요.</p>
+  </div>
+  <p class="error-text" id="lobby-message" role="status"></p>
+  <ul class="doors" id="doors" aria-label="프로젝트 방 목록"></ul>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/lobby.js') }}"></script>{% endblock %}

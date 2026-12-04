@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}관리자{% endblock %}
+{% block content %}
+<main class="page">
+  <h1>관리자</h1>
+  <p class="error-text" id="admin-error" role="alert"></p>
+  <div class="manage-grid">
+    <section class="card">
+      <h2>새 프로젝트 방</h2>
+      <form id="project-form" novalidate>
+        <div class="field"><label for="project-name">이름</label><input id="project-name" type="text" maxlength="30" required></div>
+        <div class="field">
+          <label for="project-theme">방 테마</label>
+          <select id="project-theme"><option value="office">사무실</option><option value="classroom">교실</option></select>
+        </div>
+        <div class="field">
+          <label for="project-owners">담당자 (여러 명 고르기: Ctrl/⌘ + 클릭)</label>
+          <select id="project-owners" multiple size="5"></select>
+        </div>
+        <button class="btn btn-primary" type="submit">방 만들기</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>프로젝트 방</h2>
+      <ul class="plain-list" id="project-list"></ul>
+    </section>
+  </div>
+  <section class="card">
+    <h2>사용자</h2>
+    <table>
+      <thead><tr><th>이름</th><th>아이디</th><th>관리자</th><th>사용</th><th>비밀번호</th></tr></thead>
+      <tbody id="user-rows"></tbody>
+    </table>
+  </section>
+</main>
+
+<dialog id="owner-dialog" aria-labelledby="owner-title">
+  <h2 id="owner-title">방 설정</h2>
+  <form id="owner-form" method="dialog" novalidate>
+    <div class="field"><label for="edit-name">이름</label><input id="edit-name" type="text" maxlength="30"></div>
+    <div class="field">
+      <label for="edit-theme">방 테마</label>
+      <select id="edit-theme"><option value="office">사무실</option><option value="classroom">교실</option></select>
+    </div>
+    <div class="field"><label for="edit-owners">담당자</label><select id="edit-owners" multiple size="6"></select></div>
+    <p class="error-text" id="owner-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-primary" type="submit">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="reset-dialog" aria-labelledby="reset-title">
+  <h2 id="reset-title">비밀번호 초기화</h2>
+  <form id="reset-form" method="dialog" novalidate>
+    <p class="hint" id="reset-who"></p>
+    <div class="field"><label for="reset-password">새 비밀번호 (8자 이상)</label><input id="reset-password" type="text" autocomplete="off"></div>
+    <p class="error-text" id="reset-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-primary" type="submit">바꾸기</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin.js') }}"></script>{% endblock %}

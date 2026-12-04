@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} 관리{% endblock %}
+{% block body_attrs %}data-project-id="{{ project.id }}"{% endblock %}
+{% block content %}
+<main class="page">
+  <div class="row">
+    <h1>{{ project.name }} · 담당자 관리</h1>
+    <span class="spacer"></span>
+    <a class="btn" href="{{ url_for('pages.office', project_id=project.id) }}">방으로 돌아가기</a>
+  </div>
+  <p class="error-text" id="manage-error" role="alert"></p>
+  <div class="manage-grid">
+    <section class="card">
+      <h2>참여 요청</h2>
+      <ul class="plain-list" id="pending-list"></ul>
+    </section>
+    <section class="card">
+      <h2>참여자</h2>
+      <ul class="plain-list" id="member-list"></ul>
+    </section>
+    <section class="card">
+      <h2>스프린트</h2>
+      <ul class="plain-list" id="sprint-list"></ul>
+      <h3>새 스프린트</h3>
+      <form id="sprint-form" novalidate>
+        <div class="field" id="start-field">
+          <label for="sprint-start">시작일</label>
+          <input id="sprint-start" type="date">
+        </div>
+        <p class="hint" id="start-auto" hidden></p>
+        <div class="field">
+          <label for="sprint-end">종료일</label>
+          <input id="sprint-end" type="date" required>
+        </div>
+        <label class="check" id="carry-field"><input id="sprint-carry" type="checkbox" checked> 끝나지 않은 일을 새 스프린트로 넘기기</label>
+        <button class="btn btn-primary" type="submit">스프린트 만들기</button>
+      </form>
+    </section>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/manage.js') }}"></script>{% endblock %}

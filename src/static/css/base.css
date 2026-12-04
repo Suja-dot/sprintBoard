@@ -1,0 +1,374 @@
+/* 공통 화면: 머리 막대, 버튼, 폼, 대화상자, 알림 */
+
+* {
+  box-sizing: border-box;
+}
+
+/* hidden 속성이 .btn·.badge 같은 display 규칙에 지지 않게 한다 */
+[hidden] {
+  display: none !important;
+}
+
+html {
+  font-size: var(--font-base);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--fs-3);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-title);
+  font-weight: 400;
+  line-height: 1.25;
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--fs-5);
+}
+
+h2 {
+  font-size: var(--fs-4);
+}
+
+h3 {
+  font-size: var(--fs-3);
+}
+
+a {
+  color: var(--accent-deep);
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  background: var(--cream);
+  border-bottom: 2px dashed var(--line);
+}
+
+.topbar .logo {
+  font-family: var(--font-title);
+  font-size: var(--fs-4);
+  color: var(--ink);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.topbar .logo-mark {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.topbar nav {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.topbar nav a,
+.topbar nav button {
+  font-size: var(--fs-2);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0.5em 0.9em;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-title);
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 0.15em 0 var(--ink);
+  transition: transform 0.1s ease;
+}
+
+.btn:hover {
+  transform: translateY(-0.08em);
+}
+
+.btn:active {
+  transform: translateY(0.1em);
+  box-shadow: 0 0.05em 0 var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+}
+
+.btn-mint {
+  background: var(--mint);
+}
+
+.btn-sky {
+  background: var(--sky);
+}
+
+.btn-lemon {
+  background: var(--lemon);
+}
+
+.btn-ghost {
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+}
+
+.btn-danger {
+  background: var(--note-high);
+  border-color: var(--danger);
+  box-shadow: 0 0.15em 0 var(--danger);
+}
+
+.btn-small {
+  font-size: var(--fs-2);
+}
+
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.125em;
+  flex: none;
+}
+
+label {
+  display: block;
+  font-size: var(--fs-2);
+  color: var(--ink-soft);
+  margin-bottom: var(--space-1);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="date"],
+textarea,
+select {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.5em 0.75em;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-small);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.btn:focus-visible,
+.note:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+}
+
+textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.field {
+  margin-bottom: var(--space-4);
+}
+
+.field > * + label {
+  margin-top: var(--space-3);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--fs-3);
+  min-height: var(--tap);
+}
+
+.check input {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.hint {
+  font-size: var(--fs-2);
+  color: var(--ink-soft);
+}
+
+.error-text {
+  color: var(--danger);
+  font-size: var(--fs-2);
+  min-height: 1.5em;
+}
+
+.card {
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+}
+
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+
+.narrow {
+  max-width: 26rem;
+  margin: var(--space-6) auto;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+dialog {
+  width: min(34rem, 94vw);
+  max-height: 90vh;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 0.5rem 0 var(--line);
+}
+
+dialog::backdrop {
+  background: rgb(74 63 53 / 35%);
+}
+
+dialog h2 {
+  margin-bottom: var(--space-4);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: min(30rem, 90vw);
+  padding: 0.6em 1.1em;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--lemon);
+  font-family: var(--font-title);
+  box-shadow: 0 0.2em 0 var(--ink);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.15em 0.6em;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+th {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: var(--fs-2);
+  color: var(--ink-soft);
+}
+
+.auth-hero {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.auth-hero svg {
+  width: 4.5rem;
+}
+
+@media (max-width: 768px) {
+  .topbar {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .topbar nav {
+    gap: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

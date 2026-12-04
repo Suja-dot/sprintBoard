@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TeamOffice{% endblock %} · TeamOffice</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/character.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/office.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/board.css') }}">
+</head>
+<body data-page="{{ page }}" {% block body_attrs %}{% endblock %}>
+  <header class="topbar">
+    <a class="logo" href="{{ url_for('pages.lobby') }}">
+      <img class="logo-mark" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
+      TeamOffice
+    </a>
+    {% if user %}
+    <nav aria-label="주 메뉴">
+      <a class="btn btn-ghost" href="{{ url_for('pages.lobby') }}">로비</a>
+      <a class="btn btn-ghost" href="{{ url_for('pages.my_page') }}">내 캐릭터</a>
+      {% if user.is_admin %}<a class="btn btn-ghost" href="{{ url_for('pages.admin') }}">관리자</a>{% endif %}
+      <span class="badge">{{ user.display_name }}</span>
+      <button class="btn btn-small" id="logout" type="button">나가기</button>
+    </nav>
+    {% endif %}
+  </header>
+  {% block content %}{% endblock %}
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
