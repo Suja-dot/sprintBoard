@@ -210,29 +210,46 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
+  max-width: calc(100vw - 1rem);
   transform: translateX(-50%);
   white-space: nowrap;
   pointer-events: none;
   visibility: hidden;
 }
 
-/* 말풍선 꼬리: 도트 두 칸 */
+/* 긴 이름(최대 20자)이 좁은 화면 가장자리에서 잘려 나가지 않게 말줄임 */
+.name-bubble .name-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name-bubble .busy {
+  margin-top: 0.3em;
+}
+
+/* 말풍선 꼬리: 도트 두 칸, 몸통에 붙여서 */
 .name-bubble::after {
   content: "";
   width: calc(var(--px) * 2);
   height: calc(var(--px) * 2);
-  margin-top: calc(var(--px) * -1);
   background: var(--ink);
 }
 
-.person:hover > .name-bubble,
-.person:focus-within > .name-bubble,
+/* 키보드는 초점이 보일 때(:focus-visible), 터치는 누를 때(.show-name) */
+.person:focus-visible > .name-bubble,
 .person.show-name > .name-bubble,
-.desk:hover > .name-bubble,
-.desk:focus-within > .name-bubble,
+.desk:focus-visible > .name-bubble,
 .desk.show-name > .name-bubble {
   visibility: visible;
+}
+
+/* 마우스는 올렸을 때. 터치 화면은 누른 뒤 :hover 가 남아 다시 눌러도 안 꺼지므로 hover 기기에서만 */
+@media (hover: hover) {
+  .person:hover > .name-bubble,
+  .desk:hover > .name-bubble {
+    visibility: visible;
+  }
 }
 
 .person:focus-visible,
@@ -242,7 +259,7 @@
 }
 
 .desk .busy {
-  font-size: var(--fs-1);
+  font-size: var(--fs-2);
   color: var(--ink);
   background: var(--paper);
   padding: 0 0.4em;

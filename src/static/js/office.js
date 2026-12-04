@@ -123,12 +123,14 @@ function nameTag(member) {
 }
 
 // 이름은 평소 숨긴 말풍선(F23): 마우스 올리기·키보드 초점·터치 누르기로 보인다
+// 화면 읽기 도구는 캐릭터 SVG 의 라벨(이름·진행 수)을 읽으므로 말풍선은 읽지 않게 숨긴다(이중 읽기 방지)
 function nameBubble(member, ...extra) {
-  return el("div", { class: "name-bubble" }, nameTag(member), ...extra);
+  return el("div", { class: "name-bubble", "aria-hidden": "true" }, nameTag(member), ...extra);
 }
 
 function personNode(member, pose) {
-  const label = pose === "sitting" ? `${member.name}, 일하는 중` : `${member.name}, 보드를 보는 중`;
+  const label = pose === "sitting" ? `${member.name}, 할 일 ${member.doing_count}개 진행 중`
+    : `${member.name}, 보드를 보는 중`;
   const person = el("div", { class: "person", dataset: { memberId: member.id } },
     drawCharacter(member.character, pose, label));
   if (pose === "standing") {
@@ -138,7 +140,27 @@ function personNode(member, pose) {
   return person;
 }
 
+// 3초마다 다시 그려도 키보드 초점과 터치로 켠 이름이 사라지지 않게 기억했다가 되살린다
+const SCENE_HOLDERS = "#board-front .person, #floor .desk";
+
+function holderSelector(node) {
+  const area = node.classList.contains("desk") ? "#floor .desk" : "#board-front .person";
+  return `${area}[data-member-id="${node.dataset.memberId}"]`;
+}
+
+function sceneState() {
+  const focused = document.activeElement?.closest?.(SCENE_HOLDERS);
+  return { focused: focused ? holderSelector(focused) : null,
+    shown: [...document.querySelectorAll(".show-name")].map(holderSelector) };
+}
+
+function restoreScene(saved) {
+  saved.shown.forEach((selector) => document.querySelector(selector)?.classList.add("show-name"));
+  if (saved.focused) document.querySelector(saved.focused)?.focus({ preventScroll: true });
+}
+
 function renderScene(data) {
+  const saved = sceneState();
   const idle = data.members.filter((member) => !member.working);
   const busy = data.members.filter((member) => member.working);
   $("board-front").replaceChildren(...idle.map((member) => personNode(member, "standing")));
@@ -151,6 +173,7 @@ function renderScene(data) {
   $("floor").replaceChildren(printerDesk, ...(desks.length ? desks
     : [el("p", { class: "floor-empty", text: "지금 자리에서 일하는 사람이 없어요." })]));
   printerDesk.querySelector(".printer").disabled = !data.sprint;
+  restoreScene(saved);
 }
 
 function memoNode(memo) {
@@ -548,16 +571,15 @@ function wireDialogs() {
   });
 }
 
-// 마우스가 없는 기기(터치)에서는 캐릭터를 누르면 이름을 보이고, 다른 곳을 누르면 숨긴다
-const touchOnly = window.matchMedia("(hover: none)");
-
+// 손가락으로 누르면(터치·혼합 기기 모두) 이름을 켜고 끄고, 다른 곳을 누르면 숨긴다.
+// 마우스는 올리기, 키보드는 :focus-visible 이 맡는다.
 function wireNameBubbles() {
-  document.addEventListener("click", (event) => {
-    const holder = event.target.closest("#board-front .person, #floor .desk");
+  document.addEventListener("pointerup", (event) => {
+    const holder = event.target.closest(SCENE_HOLDERS);
     document.querySelectorAll(".show-name").forEach((node) => {
       if (node !== holder) node.classList.remove("show-name");
     });
-    if (holder && touchOnly.matches) holder.classList.toggle("show-name");
+    if (holder && event.pointerType === "touch") holder.classList.toggle("show-name");
   });
 }
 

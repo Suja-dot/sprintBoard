@@ -159,7 +159,7 @@ def test_name_bubbles_hidden_until_hover_or_focus():
     assert "visibility: hidden" in bubble_rule[: bubble_rule.index("}")]
     for selector in (
         ".person:hover > .name-bubble",
-        ".person:focus-within > .name-bubble",
+        ".person:focus-visible > .name-bubble",
         ".desk.show-name > .name-bubble",
     ):
         assert selector in office_css
