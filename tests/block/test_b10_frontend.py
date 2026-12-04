@@ -72,7 +72,11 @@ def test_static_assets_served(app):
         "js/drag.js",
         "js/character.js",
         "css/board.css",
-        "fonts/Jua-Regular.woff2",
+        "fonts/Galmuri11.woff2",
+        "fonts/Galmuri14.woff2",
+        "img/printer.svg",
+        "css/report.css",
+        "js/report.js",
         "img/trash.svg",
     ):
         assert client.get(f"/static/{asset}").status_code == 200, asset
@@ -88,3 +92,48 @@ def test_css_uses_design_tokens():
     tokens = (SRC / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
     for token in ("--font-base: 16px", "--fs-6", "--space-6", "--tap: 44px"):
         assert token in tokens
+
+
+CSS_DIR = SRC / "static" / "css"
+
+
+def test_pixel_style_tokens_and_no_rounded_corners():
+    tokens = (CSS_DIR / "tokens.css").read_text(encoding="utf-8")
+    assert "Galmuri11" in tokens
+    assert "--px:" in tokens
+    assert "--pixel-outline" in tokens
+    for sheet in CSS_DIR.glob("*.css"):
+        text = sheet.read_text(encoding="utf-8")
+        assert "border-radius" not in text.replace("border-radius: 0", ""), sheet.name
+
+
+def test_characters_and_images_render_crisp():
+    character_css = (CSS_DIR / "character.css").read_text(encoding="utf-8")
+    assert "shape-rendering: crispEdges" in character_css
+    assert "image-rendering: pixelated" in character_css
+    for image in (SRC / "static" / "img").glob("*.svg"):
+        assert 'shape-rendering="crispEdges"' in image.read_text(encoding="utf-8"), image.name
+
+
+def test_photo_pixelation_uses_data_url_allowed_by_csp(app):
+    script = (SRC / "static" / "js" / "character.js").read_text(encoding="utf-8")
+    assert 'toDataURL("image/png")' in script
+    page = login(app.test_client(), "member").get("/")
+    assert "img-src 'self' data:" in page.headers["Content-Security-Policy"]
+
+
+def test_office_has_printer(app):
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    assert 'id="printer-template"' in html
+    assert 'id="printer"' in html
+    assert "img/printer.svg" in html
+
+
+def test_report_template_is_a4_and_script_free():
+    css = (CSS_DIR / "report.css").read_text(encoding="utf-8")
+    assert "size: A4" in css
+    assert "@media print" in css
+    template = (SRC / "templates" / "report.html").read_text(encoding="utf-8")
+    assert not re.search(r"<script(?![^>]*\bsrc=)", template)

@@ -41,9 +41,17 @@ class ParseError(Exception):
     """LLM 응답을 할 일 목록으로 쓸 수 없을 때. 호출한 쪽이 규칙 파서로 대신한다."""
 
 
+def response_json(response: Any) -> dict:
+    """구조화 출력 응답의 첫 글 조각을 JSON 으로. 거절·잘림·형식 오류는 ParseError (B12 도 쓴다)."""
+    try:
+        return json.loads(_response_text(response))
+    except json.JSONDecodeError as err:
+        raise ParseError("LLM 응답이 JSON 이 아니에요") from err
+
+
 def _response_text(response: Any) -> str:
     if response.stop_reason == "refusal":
-        raise ParseError("LLM 이 이 회의록 처리를 거절했어요")
+        raise ParseError("LLM 이 이 요청 처리를 거절했어요")
     if response.stop_reason == "max_tokens":
         raise ParseError("LLM 응답이 너무 길어 잘렸어요")
     texts = [block.text for block in response.content if block.type == "text"]
@@ -75,8 +83,4 @@ def parse_llm(text: str, client: Any, model: str) -> list[Candidate]:
         # 단순 추출이라 생각 깊이를 낮춰 빠르고 싸게 한다.
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
     )
-    try:
-        payload = json.loads(_response_text(response))
-    except json.JSONDecodeError as err:
-        raise ParseError("LLM 응답이 JSON 이 아니에요") from err
-    return to_candidates(payload)
+    return to_candidates(response_json(response))

@@ -3,7 +3,7 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 — F20 스프린트 정리(프린터기)·F21 8비트 도트 화면 설계 추가 (F1~F19 는 완료, 외부 터널 접속은 아직 확인 못 함) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 구현 완료·리뷰 중 — F20 스프린트 정리(프린터기)·F21 8비트 도트 화면 (승인 20c48e798253697b). 외부 터널 접속은 아직 확인 못 함 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-04
 - 요약: 설계(재승인 bf3c17eb1c94d346)대로 B1~B11 구현, 코드 리뷰 반영, 게이트(환경변수·ruff·중복·Unit 90·Block 102) 통과, 헤드리스 Chromium 으로 화면 확인
 
@@ -28,16 +28,17 @@
 | F16 | 함께 쓰기 | 완료 | 3초 버전 폴링, 탭이 안 보이면 멈춤 |
 | F17 | 외부 접속 | 구현 완료·실접속 미확인 | `tunnel.sh` (토큰 있으면 고정, 없으면 임시 주소) |
 | F18 | 귀여운 화면 | 완료 | 1440px·390px 확인 |
-| F21 | 8비트 도트 화면 | 승인 대기 | 전체 화면, 픽셀 캐릭터·도트 글꼴 |
-| F20 | 스프린트 정리 (프린터기) | 승인 대기 | B12 report, A4 한 장 보고서 |
+| F21 | 8비트 도트 화면 | 완료 | Galmuri 글꼴, 16×22 픽셀 캐릭터(character.js), 픽셀 테두리 토큰, 픽셀 SVG |
+| F20 | 스프린트 정리 (프린터기) | 완료 | `src/report.py`·`report_llm.py`, `/p/<id>/sprints/<sid>/report`, A4 1장(PDF 확인) |
 | F19 | 메모판 | 완료 | 익명 기본, 쓴 사람·담당자·관리자만 떼기, 50장 상한 |
 
 ## 테스트 결과 (최근)
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
 | 게이트 | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit·block 모두 PASS | 2026-12-04 |
-| Unit | `.venv/bin/python -m pytest tests/unit` | 90 passed | 2026-12-04 |
-| Block | `.venv/bin/python -m pytest tests/block` | 102 passed | 2026-12-04 |
+| Unit | `.venv/bin/python -m pytest tests/unit` | 109 passed | 2026-12-04 |
+| Block | `.venv/bin/python -m pytest tests/block` | 113 passed | 2026-12-04 |
+| 화면 (F20·F21) | 같은 스크립트 + 프린터기 클릭 → 새 탭 보고서, `page.pdf(A4)` | 도트 화면 1440·390px, 보고서 PDF 1쪽, JS 오류 없음. 고친 것: 좁은 화면에서 진행중 줄이 줄어 포스트잇이 다음 줄 이름을 덮던 것(`flex: 1 0 auto`), 안경이 선글라스처럼 보이던 것, 머리·몸 테두리가 겹쳐 굵던 것 | 2026-12-04 |
 | 화면 | 스크래치 스크립트(Playwright + headless Chromium, 임시 DB·waitress) | 로그인·로비·사무실(1440·390px)·드래그(해야할일→다른 사람 진행중 줄, 검증중→완료+결과 창)·상세·회의록·메모·쓰레기통·내 캐릭터·담당자 관리·관리자 화면, JS 오류 없음 | 2026-12-04 |
 
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
@@ -70,11 +71,13 @@
 - 2026-12-04 사용자 결정: 회의록 LLM 호출은 횟수 제한을 두지 않는다. 아이디별 로그인 잠금(남이 5번 틀려 5분 잠글 수 있음)도 지금대로 둔다.
 - 2026-12-04 사용자 추가 요청: 스프린트를 이전 대비 무엇이 들어가고 개선됐는지 A4 한 장으로 정리, 사무실 프린터기를 누르면 보이게 → F20·B12 설계, 미정 10~12(분류 방식·LLM 총평·저장 방식) 기본값으로 적고 승인 대기
 - 2026-12-04 사용자 추가 요청: 페이지 컨셉을 8비트 도트로, 범위는 전체 화면(질문에 대한 사용자 선택) → F21, 미정 13(도트 글꼴 Galmuri)·14(사진 얼굴 16×16) 기본값으로 적음. F20 과 함께 승인 대기
+- 2026-12-04 F20·F21 구현: 보고서는 서버 렌더링(`report.html`), 인쇄는 브라우저 `window.print`(PDF 저장). LLM 연결을 회의록과 함께 쓰려고 B7 에 `llm_parser.response_json`·`service.run_llm` 을 공개(설계서엔 B12 가 `make_client` 만 쓴다고 적혀 있어 설계 보완 필요), `board.sprint_tasks` 공개(설계에 적힘). 글꼴은 Galmuri v2.40.4(OFL, 예약 이름 없음)로 바꾸고 Jua·Gowun Dodum 삭제. 픽셀 그림은 스크래치 스크립트(pixel_art.py)로 만든 SVG 만 저장
 - 개발 도구: `.venv` 에 pytest·ruff·pylint·fonttools·brotli(글꼴 줄이기)·playwright(화면 확인) 설치. requirements.txt 에는 실행 의존성만.
 
 ## 다음에 할 일
-- [ ] F21 승인 후 구현: 도트 토큰·글꼴 → 픽셀 캐릭터(character.js) → 픽셀 그림(img) → 화면별 CSS → 시험·1440/390px 확인
-- [ ] F20 승인 후 구현: B12 report(규칙·데이터) → report_llm → 보고서 페이지·report.css → 사무실 프린터기 → 시험·화면 확인
+- [x] F20·F21 구현·시험·화면 확인
+- [ ] F20·F21 코드 리뷰 반영
+- [ ] 설계서 B7 에 `response_json`·`run_llm` 적고 재승인
 - [ ] 사용자: `.env` 에 `FLASK_SECRET_KEY` 넣기, (선택) `ANTHROPIC_API_KEY`·`CLOUDFLARE_TUNNEL_TOKEN`, 외부 공개 시 `SPRINTBOARD_COOKIE_SECURE=true`
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인

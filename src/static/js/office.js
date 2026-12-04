@@ -132,8 +132,9 @@ function renderScene(data) {
     el("div", { class: "desk-legs" }),
     nameTag(member),
     el("span", { class: "busy", text: `할 일 ${member.doing_count}개 진행 중` })));
-  $("floor").replaceChildren(...(desks.length ? desks
+  $("floor").replaceChildren(printerDesk, ...(desks.length ? desks
     : [el("p", { class: "floor-empty", text: "지금 자리에서 일하는 사람이 없어요." })]));
+  printerDesk.querySelector(".printer").disabled = !data.sprint;
 }
 
 function memoNode(memo) {
@@ -153,6 +154,21 @@ function renderMemos(data) {
   list.replaceChildren(...(data.memos.length ? data.memos.map(memoNode)
     : [el("li", { class: "memo-empty", text: "아직 메모가 없어요. 첫 메모를 붙여 보세요!" })]));
 }
+
+// --- 프린터기 (F20) ----------------------------------------------------------------------------
+const PRINT_ANIMATION_MS = 900;
+const printerDesk = $("printer-template").content.firstElementChild.cloneNode(true);
+
+function printReport() {
+  if (!state.sprintId) return;
+  const button = printerDesk.querySelector(".printer");
+  // 팝업 차단을 피하려고 누른 순간 바로 새 탭을 열고, 종이 나오는 움직임은 함께 보여 준다.
+  window.open(`/p/${projectId}/sprints/${state.sprintId}/report`, "_blank", "noopener");
+  button.classList.add("printing");
+  setTimeout(() => button.classList.remove("printing"), PRINT_ANIMATION_MS);
+}
+
+printerDesk.querySelector(".printer").addEventListener("click", printReport);
 
 // --- 포스트잇 옮기기 ------------------------------------------------------------------------------
 async function sendMove(task, body) {

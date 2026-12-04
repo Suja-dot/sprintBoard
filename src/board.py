@@ -390,7 +390,7 @@ def task_history(conn: sqlite3.Connection, actor_id: int, task_id: int) -> list[
     ]
 
 
-def _sprint_tasks(conn: sqlite3.Connection, sprint_id: int) -> list[dict]:
+def sprint_tasks(conn: sqlite3.Connection, sprint_id: int) -> list[dict]:
     rows = conn.execute(
         f"{TASK_SELECT} WHERE t.sprint_id = ? ORDER BY t.position",  # noqa: S608
         (sprint_id,),
@@ -461,7 +461,7 @@ def _board_payload(conn: sqlite3.Connection, actor_id: int, project_id: int,
 def get_board(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today: date) -> dict:
     sprint = get_sprint(conn, sprint_id)
     require_member(conn, actor_id, sprint["project_id"])
-    payload = _board_payload(conn, actor_id, sprint["project_id"], _sprint_tasks(conn, sprint_id))
+    payload = _board_payload(conn, actor_id, sprint["project_id"], sprint_tasks(conn, sprint_id))
     sprints = list_sprints(conn, sprint["project_id"])
     payload["sprint"] = sprint_json(sprint, sprints, today)
     payload["sprints"] = [sprint_json(item, sprints, today) for item in sprints]

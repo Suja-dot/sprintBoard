@@ -1,15 +1,15 @@
-/* 디자인 토큰. 크기 규칙은 CLAUDE.md "UI 비율과 타이포그래피":
-   글자·레이아웃 간격은 rem, 요소에 딸린 크기는 em, px 는 테두리와 기준 글자에만. */
+/* 8비트 도트 디자인 토큰 (F21). 크기 규칙은 CLAUDE.md "UI 비율과 타이포그래피":
+   글자·레이아웃 간격은 rem, 요소에 딸린 크기는 em, px 는 테두리(픽셀 한 칸)와 기준 글자에만. */
 
 @font-face {
-  font-family: "Jua";
-  src: url("../fonts/Jua-Regular.woff2") format("woff2");
+  font-family: "Galmuri11";
+  src: url("../fonts/Galmuri11.woff2") format("woff2");
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Gowun Dodum";
-  src: url("../fonts/GowunDodum-Regular.woff2") format("woff2");
+  font-family: "Galmuri14";
+  src: url("../fonts/Galmuri14.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -30,28 +30,33 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
 
-  --font-title: "Jua", "Gowun Dodum", system-ui, sans-serif;
-  --font-body: "Gowun Dodum", system-ui, sans-serif;
+  --font-title: "Galmuri14", "Galmuri11", monospace;
+  --font-body: "Galmuri11", "Galmuri14", monospace;
 
-  /* 파스텔 색 */
-  --ink: #4a3f35;
-  --ink-soft: #7d6e60;
-  --paper: #fffaf3;
-  --cream: #fff3e2;
-  --line: #e8d8c4;
+  /* 16색 안팎의 따뜻한 파스텔 도트 팔레트 */
+  --ink: #3b2f3a;
+  --ink-soft: #7a6672;
+  --paper: #fff6e8;
+  --cream: #ffe9c7;
+  --line: #e3c9a8;
+  --white: #ffffff;
   --accent: #ff8fab;
-  --accent-deep: #e5627f;
-  --mint: #8fd3c1;
-  --sky: #9cc9ff;
-  --lemon: #ffe58f;
-  --lavender: #cdb4f5;
-  --danger: #e5627f;
+  --accent-deep: #d8577a;
+  --mint: #7fd1b9;
+  --sky: #8fc7ff;
+  --lemon: #ffe27a;
+  --lavender: #c7b0f5;
+  --wood: #c98b55;
+  --wood-dark: #8e5a33;
+  --steel: #9aa8b8;
+  --chalk: #3e7a57;
+  --danger: #d8577a;
 
   /* 포스트잇: 우선순위별 */
-  --note-high: #ffc8d6;
-  --note-normal: #fff1a8;
-  --note-low: #c9f0dd;
-  --note-shadow: rgb(74 63 53 / 18%);
+  --note-high: #ffc2d1;
+  --note-normal: #fff0a0;
+  --note-low: #c4efd9;
+  --note-done: #e3f6ee;
 
   /* 메모판 메모 색 */
   --memo-yellow: #fff4b8;
@@ -61,18 +66,28 @@
   --memo-lavender: #e7dcfb;
 
   /* 방 테마 */
-  --wall-office: #fdf1e2;
-  --floor-office: #e7c9a5;
-  --wall-classroom: #e9f6ea;
-  --floor-classroom: #d8c3a5;
+  --wall-office: #fdeedd;
+  --floor-office: #e2b98d;
+  --floor-office-dark: #d4a473;
+  --wall-classroom: #e6f4e4;
+  --floor-classroom: #d6bb93;
+  --floor-classroom-dark: #c7a77b;
 
-  --radius: 0.75em;
-  --radius-small: 0.4em;
+  /* 픽셀 한 칸. 테두리·그림자는 이 칸 단위로 계단처럼 그린다. */
+  --px: 3px;
+  --pixel-outline:
+    0 calc(var(--px) * -1) 0 0 var(--ink),
+    0 var(--px) 0 0 var(--ink),
+    calc(var(--px) * -1) 0 0 0 var(--ink),
+    var(--px) 0 0 0 var(--ink);
+  --pixel-drop: calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 25%);
+  --pixel-box: var(--pixel-outline), var(--pixel-drop);
   --tap: 44px;
 }
 
 @media (max-width: 768px) {
   :root {
     --font-base: 14px;
+    --px: 2px;
   }
 }

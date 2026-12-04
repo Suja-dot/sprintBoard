@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% set sprint = report.sprint %}
+{% block title %}스프린트 {{ sprint.number }} 정리{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/report.css') }}">{% endblock %}
+{% block content %}
+<main class="report-wrap">
+  <div class="report-actions">
+    <button class="btn btn-primary" id="print-report" type="button">인쇄 · PDF 저장</button>
+    {% if llm_available %}
+    <a class="btn btn-sky" href="?ai=1">AI 총평 넣기</a>
+    <span class="hint">AI 총평을 넣으면 할 일 제목·결과가 Anthropic 으로 보내져요.</span>
+    {% endif %}
+    <span class="spacer"></span>
+    <a class="btn" href="{{ url_for('pages.office', project_id=report.project.id) }}">방으로</a>
+  </div>
+  {% if ai_reason %}<p class="error-text report-notice" role="status">{{ ai_reason }}</p>{% endif %}
+
+  <article class="sheet" aria-labelledby="sheet-title">
+    <header class="sheet-head">
+      <p class="sheet-kicker">★ SPRINT {{ sprint.number }} REPORT ★</p>
+      <h1 id="sheet-title">{{ report.project.name }} · 스프린트 {{ sprint.number }} 정리</h1>
+      <p class="sheet-meta">
+        {{ sprint.start_date }} ~ {{ sprint.end_date }}
+        · {% if sprint.in_progress %}중간 정리 ({{ sprint.dday }}){% else %}마감{% endif %}
+        · 뽑은 날 {{ today }}
+        {% if report.previous %}· 비교: 스프린트 {{ report.previous.number }}{% else %}· 첫 스프린트라 비교 없음{% endif %}
+      </p>
+    </header>
+
+    {% if report.summary %}
+    <section class="sheet-section sheet-summary">
+      <h2>총평 <span class="tag">AI</span></h2>
+      <p class="headline">{{ report.summary.headline }}</p>
+      <ul>{% for line in report.summary.highlights %}<li>{{ line }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section class="sheet-section">
+      <h2>숫자로 보기</h2>
+      <table class="stats">
+        <thead><tr><th>항목</th><th>이번</th><th>지난번</th><th>변화</th></tr></thead>
+        <tbody>
+        {% for row in report.stats %}
+          <tr>
+            <td>{{ row.label }}</td>
+            <td class="num">{{ row.now }}</td>
+            <td class="num">{{ row.before if row.before is not none else '—' }}</td>
+            <td class="num">
+              {% if row.delta is none %}—
+              {% elif row.delta > 0 %}<span class="up">▲ {{ row.delta }}</span>
+              {% elif row.delta < 0 %}<span class="down">▼ {{ -row.delta }}</span>
+              {% else %}={% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="sheet-section">
+      <h2>이번에 들어간 것</h2>
+      {% if report.groups %}
+      <div class="groups">
+        {% for group in report.groups %}
+        <div class="group group-{{ group.key }}">
+          <h3>{{ group.label }} <span class="count">{{ group['items']|length + group.more }}</span></h3>
+          <ul>
+            {% for task in group['items'] %}
+            <li><strong>{{ task.title }}</strong>{% if task.result %} — {{ task.result }}{% endif %}
+              {% if task.completed_by %}<span class="who">✔ {{ task.completed_by }}</span>{% endif %}</li>
+            {% endfor %}
+            {% if group.more %}<li class="more">외 {{ group.more }}건</li>{% endif %}
+          </ul>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="empty">아직 완료한 일이 없어요.</p>
+      {% endif %}
+    </section>
+
+    <div class="sheet-columns">
+      <section class="sheet-section">
+        <h2>다음으로 넘어갈 일</h2>
+        {% if report.unfinished['items'] %}
+        <ul class="unfinished">
+          {% for task in report.unfinished['items'] %}
+          <li>{{ task.title }}{% if task.assignee %} <span class="who">({{ task.assignee }})</span>{% endif %}</li>
+          {% endfor %}
+          {% if report.unfinished.more %}<li class="more">외 {{ report.unfinished.more }}건</li>{% endif %}
+        </ul>
+        {% else %}
+        <p class="empty">남은 일이 없어요. 짝짝짝!</p>
+        {% endif %}
+      </section>
+      <section class="sheet-section">
+        <h2>함께한 사람</h2>
+        <ul class="members">
+          {% for member in report.members %}
+          <li><span>{{ member.name }}</span><span class="stars">{{ '★' * [member.done_count, 10]|min }}</span><span class="num">{{ member.done_count }}</span></li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+
+    <footer class="sheet-foot">TeamOffice · sprintBoard</footer>
+  </article>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/report.js') }}"></script>{% endblock %}

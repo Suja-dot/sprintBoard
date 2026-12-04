@@ -1,73 +1,54 @@
-/* 캐릭터 움직임: 서 있을 때 숨쉬기, 앉아서 일할 때 타자 */
+/* 도트 캐릭터 (F21): 픽셀 경계를 그대로, 움직임은 steps() 로 뚝뚝 끊어지게 */
 
-.char-standing .char-body-group {
-  transform-origin: 50% 100%;
-  animation: breathe 3.2s ease-in-out infinite;
+.char {
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
 }
 
-.char-standing .char-head-group {
-  transform-origin: 50% 70%;
-  animation: look 6s ease-in-out infinite;
+.char-photo {
+  image-rendering: pixelated;
 }
 
-.char-sitting .char-arm-left {
-  animation: type 0.5s ease-in-out infinite alternate;
+/* 서 있을 때: 머리가 한 칸씩 위아래로 (보드를 올려다보는 숨쉬기) */
+.char-standing .char-head {
+  animation: pixel-bob 1.6s steps(1) infinite;
 }
 
-.char-sitting .char-arm-right {
-  animation: type 0.5s ease-in-out 0.25s infinite alternate;
+@keyframes pixel-bob {
+  50% {
+    transform: translateY(-1px);
+  }
 }
 
-.char-sitting .char-head-group {
-  transform-origin: 50% 80%;
-  animation: nod 4s ease-in-out infinite;
+/* 앉아서 일할 때: 두 손 프레임을 번갈아 보여 타자 치는 모습 */
+.char-sitting .char-frame-a {
+  animation: frame-a 0.5s steps(1) infinite;
 }
 
-@keyframes breathe {
-  0%,
-  100% {
-    transform: scaleY(1);
+.char-sitting .char-frame-b {
+  animation: frame-b 0.5s steps(1) infinite;
+}
+
+@keyframes frame-a {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes frame-b {
+  0% {
+    opacity: 0;
   }
 
   50% {
-    transform: scaleY(1.025);
+    opacity: 1;
   }
 }
 
-@keyframes look {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-
-  30% {
-    transform: rotate(-4deg);
-  }
-
-  60% {
-    transform: rotate(3deg);
-  }
-}
-
-@keyframes type {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    transform: translateY(-2px);
-  }
-}
-
-@keyframes nod {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-
-  50% {
-    transform: rotate(2deg);
-  }
+/* 꾸미기 화면이나 미리보기처럼 정지된 곳에서는 한 프레임만 */
+.char-face .char-frame-b,
+.preset-grid .char-frame-b {
+  display: none;
 }
 
 /* 캐릭터 꾸미기 화면 */
@@ -81,11 +62,12 @@
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--wall-office);
-  border-radius: var(--radius);
-  border: 2px solid var(--line);
+  gap: var(--space-5);
+  margin: var(--px);
+  padding: var(--space-5) var(--space-4);
+  background:
+    linear-gradient(var(--wall-office) 70%, var(--floor-office) 70%);
+  box-shadow: var(--pixel-box);
 }
 
 .char-preview svg {
@@ -96,7 +78,7 @@
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .preset-grid button {
@@ -105,18 +87,19 @@
   align-items: center;
   gap: 0.2em;
   min-height: var(--tap);
+  margin: var(--px);
   padding: 0.4em;
-  border: 2px solid var(--line);
-  border-radius: var(--radius-small);
-  background: #fff;
+  border: none;
+  background: var(--white);
   font: inherit;
   font-size: var(--fs-2);
   cursor: pointer;
+  box-shadow: var(--pixel-outline);
 }
 
 .preset-grid button[aria-pressed="true"] {
-  border-color: var(--ink);
   background: var(--lemon);
+  box-shadow: var(--pixel-outline), 0 calc(var(--px) * 2) 0 0 var(--accent-deep);
 }
 
 .preset-grid svg {
@@ -133,22 +116,15 @@
 .color-row input[type="color"] {
   width: var(--tap);
   height: var(--tap);
+  margin: var(--px);
   padding: 0;
-  border: 2px solid var(--line);
-  border-radius: 0.4em;
-  background: #fff;
+  border: none;
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
 }
 
 @media (max-width: 768px) {
   .char-editor {
     grid-template-columns: 1fr;
   }
-}
-
-/* SVG 안의 그룹이 자기 상자를 기준으로 돌고 늘어나게 한다 */
-.char-head-group,
-.char-body-group,
-.char-arm-left,
-.char-arm-right {
-  transform-box: fill-box;
 }

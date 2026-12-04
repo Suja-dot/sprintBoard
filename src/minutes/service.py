@@ -2,7 +2,9 @@
 
 import logging
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any, TypeVar
 
 import anthropic
 
@@ -22,6 +24,7 @@ MAX_COMMIT_ITEMS = 100
 TEXT_ENCODINGS = ("utf-8-sig", "cp949")
 PARSERS = ("rule", "llm")
 log = logging.getLogger(__name__)
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -52,11 +55,17 @@ def make_client(api_key: str) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=api_key)
 
 
-def _try_llm(text: str, settings: Settings) -> tuple[list[Candidate] | None, str | None]:
+def run_llm(
+    settings: Settings, call: Callable[[Any], T], purpose: str
+) -> tuple[T | None, str | None]:
+    """call(client) 을 부른다. 키가 없거나 실패하면 (None, 이유). 회의록·보고서(B12)가 함께 쓴다.
+
+    purpose 는 로그에 남길 용도 이름 — 내용(회의록·할 일)은 로그에 남기지 않고 실패 종류만 남긴다.
+    """
     if not settings.anthropic_api_key:
-        return None, "LLM 키가 없어 규칙으로 뽑았어요."
+        return None, "LLM 키가 없어요"
     try:
-        return parse_llm(text, make_client(settings.anthropic_api_key), settings.llm_model), None
+        return call(make_client(settings.anthropic_api_key)), None
     except ParseError as err:
         reason = str(err)
     except anthropic.RateLimitError:
@@ -65,9 +74,16 @@ def _try_llm(text: str, settings: Settings) -> tuple[list[Candidate] | None, str
         reason = f"LLM 서버 오류({err.status_code})"
     except anthropic.APIConnectionError:
         reason = "LLM 서버에 연결하지 못했어요"
-    # 회의록 내용은 로그에 남기지 않고 실패 종류만 남긴다.
-    log.warning("회의록 LLM 파싱 실패: %s", reason)
-    return None, f"{reason}. 규칙으로 대신 뽑았어요."
+    log.warning("%s LLM 실패: %s", purpose, reason)
+    return None, reason
+
+
+def _try_llm(text: str, settings: Settings) -> tuple[list[Candidate] | None, str | None]:
+    candidates, reason = run_llm(
+        settings, lambda client: parse_llm(text, client, settings.llm_model), "회의록")
+    if candidates is None:
+        return None, f"{reason}. 규칙으로 대신 뽑았어요."
+    return candidates, None
 
 
 def extract_candidates(text: str, settings: Settings, use_llm: bool) -> ParseResult:

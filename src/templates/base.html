@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/character.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/office.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/board.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body data-page="{{ page }}" {% block body_attrs %}{% endblock %}>
   <header class="topbar">

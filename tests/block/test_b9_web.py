@@ -300,3 +300,27 @@ def test_remove_photo(app):
 def test_hsts_only_when_cookie_secure(app, secure_app):
     assert "Strict-Transport-Security" not in app.test_client().get("/login").headers
     assert "max-age" in secure_app.test_client().get("/login").headers["Strict-Transport-Security"]
+
+
+def test_report_page_for_member_only(app):
+    url = f"/p/{ids(app)['project']}/sprints/{ids(app)['sprint']}/report"
+    member = login(app.test_client(), "member")
+    member.post(f"/api/sprints/{ids(app)['sprint']}/tasks", headers=HEADERS,
+                json={"title": "보고서에 나올 일", "priority": 2})
+    html = member.get(url).get_data(as_text=True)
+    assert "스프린트 1 정리" in html
+    assert "보고서에 나올 일" in html
+    assert "첫 스프린트라 비교 없음" in html
+    assert "AI 총평 넣기" not in html  # 키가 없으면 단추를 보이지 않는다
+    assert login(app.test_client(), "outsider").get(url).status_code == 403
+
+
+def test_report_ai_without_key_shows_reason(app):
+    url = f"/p/{ids(app)['project']}/sprints/{ids(app)['sprint']}/report?ai=1"
+    html = login(app.test_client(), "member").get(url).get_data(as_text=True)
+    assert "LLM 키가 없어요" in html
+
+
+def test_report_sprint_must_belong_to_room(app):
+    response = login(app.test_client(), "member").get(f"/p/999/sprints/{ids(app)['sprint']}/report")
+    assert response.status_code == 404

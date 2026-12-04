@@ -46,6 +46,17 @@
     <div class="board-front" id="board-front" aria-label="보드를 보고 있는 사람들"></div>
     <div class="floor" id="floor" aria-label="자리에서 일하는 사람들"></div>
   </section>
+  <template id="printer-template">
+    <div class="printer-desk">
+      <button class="printer" id="printer" type="button" aria-label="지금 스프린트 정리 보고서 인쇄하기">
+        <span class="printer-paper" aria-hidden="true"></span>
+        <img src="{{ url_for('static', filename='img/printer.svg') }}" alt="" width="72" height="72">
+        <span class="printer-label">스프린트 정리</span>
+      </button>
+      <div class="desk-top"></div>
+      <div class="desk-legs"></div>
+    </div>
+  </template>
 </main>
 
 <dialog id="task-dialog" aria-labelledby="task-dialog-title">

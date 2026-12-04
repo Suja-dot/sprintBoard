@@ -1,10 +1,12 @@
 """HTML 페이지. 화면 데이터는 각 페이지의 JS 가 API 로 받는다."""
 
-from flask import Blueprint, redirect, render_template, url_for
+from flask import Blueprint, redirect, render_template, request, url_for
 
-from src import accounts, projects
-from src.errors import PermissionDenied
-from src.routes.common import conn, current_user, login_page, me
+from src import accounts, projects, sprints
+from src.errors import NotFound, PermissionDenied
+from src.report import build_report
+from src.report_llm import with_llm
+from src.routes.common import conn, current_user, login_page, me, settings
 
 bp = Blueprint("pages", __name__)
 
@@ -61,3 +63,21 @@ def admin():
 @login_page
 def my_page():
     return render_template("me.html", page="me", user=me())
+
+
+@bp.get("/p/<int:project_id>/sprints/<int:sprint_id>/report")
+@login_page
+def sprint_report(project_id: int, sprint_id: int):
+    """A4 한 장 스프린트 정리 (F20).
+
+    ?ai=1 이면 LLM 총평을 시도한다(키가 있을 때만, 실패하면 낱말 규칙 분류).
+    """
+    if sprints.get_sprint(conn(), sprint_id)["project_id"] != project_id:
+        raise NotFound("이 방의 스프린트가 아니에요.")
+    report = build_report(conn(), me().id, sprint_id, settings().today())
+    ai_reason = None
+    if request.args.get("ai") == "1":
+        report, ai_reason = with_llm(report, settings())
+    return render_template("report.html", page="report", user=me(), report=report,
+                           ai_reason=ai_reason, today=settings().today().isoformat(),
+                           llm_available=bool(settings().anthropic_api_key))

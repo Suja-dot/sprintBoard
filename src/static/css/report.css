@@ -1,0 +1,232 @@
+/* 스프린트 정리 보고서 (F20): 화면에서는 도트풍 A4 종이 한 장, 인쇄하면 배경색 없이 선만 */
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+.report-wrap {
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.report-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
+.report-notice {
+  margin: 0 0 var(--space-3);
+}
+
+/* A4 비율 종이 */
+.sheet {
+  aspect-ratio: 210 / 297;
+  margin: var(--px);
+  padding: var(--space-6);
+  background: var(--white);
+  box-shadow: var(--pixel-outline), calc(var(--px) * 3) calc(var(--px) * 3) 0 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: var(--fs-2);
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+.sheet-head {
+  padding-bottom: var(--space-3);
+  border-bottom: var(--px) solid var(--ink);
+}
+
+.sheet-kicker {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-title);
+  color: var(--accent-deep);
+  letter-spacing: 0.1em;
+}
+
+.sheet-head h1 {
+  font-size: var(--fs-5);
+}
+
+.sheet-meta {
+  margin: var(--space-1) 0 0;
+  color: var(--ink-soft);
+}
+
+.sheet-section h2 {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  padding: 0 0.4em;
+  font-size: var(--fs-3);
+  background: var(--lemon);
+  box-shadow: var(--pixel-outline);
+}
+
+.sheet-section h2 .tag {
+  font-size: var(--fs-1);
+  color: var(--accent-deep);
+}
+
+.sheet-summary .headline {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-title);
+  font-size: var(--fs-3);
+}
+
+.sheet-summary ul,
+.group ul,
+.unfinished,
+.members {
+  margin: 0;
+  padding-left: 1.2em;
+  list-style: square;
+}
+
+.stats th,
+.stats td {
+  padding: var(--space-1) var(--space-2);
+}
+
+.stats .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats .up {
+  color: #2f8a5f;
+}
+
+.stats .down {
+  color: var(--accent-deep);
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+}
+
+.group h3 {
+  margin-bottom: var(--space-1);
+  padding-left: 0.4em;
+  border-left: calc(var(--px) * 2) solid var(--ink);
+}
+
+.group-feature h3 {
+  border-left-color: var(--mint);
+}
+
+.group-improve h3 {
+  border-left-color: var(--sky);
+}
+
+.group-fix h3 {
+  border-left-color: var(--accent);
+}
+
+.group .count {
+  font-size: var(--fs-1);
+  color: var(--ink-soft);
+}
+
+.group li,
+.unfinished li {
+  overflow-wrap: anywhere;
+}
+
+.who {
+  color: var(--ink-soft);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+.more,
+.empty {
+  color: var(--ink-soft);
+}
+
+.sheet-columns {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--space-5);
+}
+
+.members {
+  list-style: none;
+  padding: 0;
+}
+
+.members li {
+  display: grid;
+  grid-template-columns: 1fr auto 2em;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.members .stars {
+  color: #e8a400;
+  letter-spacing: -0.05em;
+}
+
+.members .num {
+  text-align: right;
+}
+
+.sheet-foot {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: var(--px) dotted var(--line);
+  font-size: var(--fs-1);
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+@media (max-width: 768px) {
+  .sheet {
+    aspect-ratio: auto;
+    padding: var(--space-4);
+  }
+
+  .groups,
+  .sheet-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 인쇄: 머리 막대·단추를 숨기고 종이만, 배경색은 빼고 선만 */
+@media print {
+  body {
+    background: none;
+  }
+
+  .topbar,
+  .report-actions,
+  .report-notice,
+  .toast {
+    display: none !important;
+  }
+
+  .report-wrap {
+    max-width: none;
+    padding: 0;
+  }
+
+  .sheet {
+    aspect-ratio: auto;
+    height: 273mm;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    font-size: 10pt;
+  }
+
+  .sheet-section h2 {
+    background: none;
+  }
+}
