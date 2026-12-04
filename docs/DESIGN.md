@@ -165,6 +165,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   parse_llm(text: str, client, model) -> list[Candidate]   # 구조화 JSON 응답, 형식 틀리면 ParseError
   extract_candidates(text, settings, use_llm: bool) -> ParseResult(candidates, parser_used, fallback_reason)
   commit_minutes(conn, actor_id, sprint_id, upload: MinutesUpload) -> list[Task]  # requester="all"
+  run_llm(settings, call, purpose) -> (result | None, reason | None)  # 키 없음·거절·잘림·한도·서버·연결 실패를 이유 문장으로 (B12 도 씀)
+  llm_parser.response_json(response) -> dict   # 구조화 출력 응답의 JSON, 거절·잘림·형식 오류는 ParseError (B12 도 씀)
       # MinutesUpload(filename, text, candidates, parser)
   ```
 - 규칙 파서 인식: `- [ ] …`, `* [ ] …`, `TODO:`·`할 일:`·`할일:`·`AI:` 로 시작하는 줄, `## 액션 아이템`·`## Action Items`·`## 할 일` 제목 아래 글머리표. 우선순위 표시 `[높음]·[보통]·[낮음]`, `(P1)·(P2)·(P3)`, 끝의 `!!`(높음)·`!`(보통 위) → 없으면 보통. 표시는 제목에서 뺀다. 같은 제목은 하나로.
@@ -212,14 +214,17 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   compare(current: Stats, previous: Stats | None) -> dict   # 항목별 {now, before, delta}, 이전이 없으면 before·delta 는 None
   build_report(conn, actor_id, sprint_id, today) -> SprintReport
       # SprintReport: project, sprint(번호·기간·D-day·진행 중 여부), previous(번호·기간) | None,
-      #   stats_compare, groups{fix|improve|feature|other: [{title, result, completed_by}]} (분류마다 최대 6개 + more 수),
-      #   unfinished(다음으로 넘어갈 일, 최대 8개 + more), members[{name, done_count}], generated_at
+      #   stats_compare, groups{fix|improve|feature|other: [{title(40자), result(60자), completed_by}]} (분류마다 최대 6개 + more 수),
+      #   unfinished(다음으로 넘어갈 일, 최대 8개 + more), carried_count(이미 넘긴 일 수),
+      #   members{items[{name, done_count, stars}] 최대 10명 + more} (사람 id 로 셈), generated_at
       # 이월된 원래 일·버린 일은 완료·미완료 목록과 숫자에서 뺀다. 권한: require_member
   summarize(report, client, model) -> Summary   # Summary(headline, highlights[≤3], categories{task_id: 분류}), 형식 틀리면 ParseError
   with_llm(report, settings) -> (SprintReport, str | None)  # 성공하면 LLM 분류·총평으로 바꾼 보고서, 실패·키 없음이면 원래 보고서 + 사유
   ```
-- 증감 항목: 완료한 일 수, 완료율(%), 이 스프린트에 새로 붙인 일, 다음으로 넘긴(미완료) 일, 버린 일
-- 의존: B2, B4(require_member), B5(get_sprint·list_sprints·dday_label), B6(task 조회 — `board.sprint_tasks` 를 공개해 재사용), B7 의 LLM client 생성(`minutes.service.make_client`), (선택) anthropic
+- 증감 항목: 완료한 일 수, 완료율(%), 이 스프린트에 새로 붙인 일, 다음으로 넘긴·남은 일, 버린 일. 완료 수·완료율은 보드 진행률과 같은 기준(`board_rules.is_counted`·`progress`, 버린 일·넘긴 원래 일 제외), '다음으로 넘긴·남은 일' = 남은 일 + 이미 넘긴 원래 일
+- 분류 낱말: 한글은 낱말 안에서, 영문은 단어 경계(`\b`)로 찾는다
+- LLM 총평 프롬프트는 할 일 제목·결과를 `<sprint_facts>` 데이터로만 다루라고 적는다(지시처럼 보이는 글 무시)
+- 의존: B2, B4(require_member), B5(get_sprint·list_sprints·dday_label), B6(task 조회 `board.sprint_tasks`, 셈 기준 `board_rules.is_counted`·`progress`), B7 의 LLM 호출·실패 처리(`minutes.service.run_llm`, `llm_parser.response_json`), (선택) anthropic
 
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
@@ -239,7 +244,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
   | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
   | DELETE `/api/me/character/image` | 사진 얼굴 빼기 |
-  | GET `/p/<id>/sprints/<sid>/report[?ai=1]` | 스프린트 정리 보고서 페이지(A4 인쇄용, 서버에서 그림). ai=1 이면 LLM 총평 시도 |
+  | GET `/p/<id>/sprints/<sid>/report[?ai=1]` | 스프린트 정리 보고서 페이지(A4 인쇄용, 서버에서 그림). ai=1 이면 LLM 총평 시도 — `Sec-Fetch-Site` 가 cross-site·same-site 면 무시(다른 사이트 링크로 호출 유도 방지) |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
@@ -262,11 +267,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   │  (바닥) 책상 줄: 진행중 일이 있는 캐릭터가 앉아서 타자           │
   └ 방 테마: 사무실(나무 바닥·화분·커피) / 교실(칠판 틀·교탁·창문) ┘
   ```
-- 캐릭터(F21 도트): 16×20 칸 픽셀 스프라이트를 SVG `<rect>` 격자로 그린다(`shape-rendering: crispEdges`). 프리셋(종·머리 모양)·색 3가지·소품은 지금 데이터 그대로 쓰고, 부품별 픽셀 지도(문자열 격자)를 겹쳐 칠한다. 자세 2개(서서 보드를 보는 뒷모습, 앉아서 노트북 치는 앞모습) + 얼굴만(이름표). 움직임은 2프레임을 `steps()` 애니메이션으로 번갈아(숨쉬기·타자), `prefers-reduced-motion` 이면 멈춤. 올린 사진은 canvas 로 16×16 으로 줄인 뒤 확대(`image-rendering: pixelated`)해 머리 칸에 넣는다.
+- 캐릭터(F21 도트): 16×22 칸 픽셀 스프라이트(위 두 줄은 토끼 귀·똥머리 자리)를 SVG `<rect>` 격자로 그린다(`shape-rendering: crispEdges`). 프리셋(종·머리 모양)·색 3가지·소품은 지금 데이터 그대로 쓰고, 부품별 픽셀 지도(문자열 격자)를 겹쳐 칠한다. 자세 2개(서서 보드를 보는 뒷모습, 앉아서 노트북 치는 앞모습) + 얼굴만(이름표). 움직임은 2프레임을 `steps()` 애니메이션으로 번갈아(숨쉬기·타자), `prefers-reduced-motion` 이면 멈춤. 올린 사진은 canvas 로 16×16 으로 줄인 뒤 확대(`image-rendering: pixelated`)해 머리 칸에 넣는다.
 - 드래그: Pointer Events 로 직접 구현(마우스·터치 같음). 놓은 곳(칸·줄·쓰레기통)에 따라 move/discard API. 완료 칸에 놓으면 결과 입력 창, 취소하면 원래 자리. 실패(409 등)면 원래 자리로 되돌리고 안내 후 보드 다시 받기.
 - 메모판: 화이트보드 오른쪽 벽의 코르크판에 작은 포스트잇(압정)으로 붙음. [+메모] 창에 글·색·"익명" 체크(기본 켬). 익명이면 서명 자리에 "익명의 동료", 아니면 이름. 내 메모·떼기 권한이 있으면 ✕ 단추. 좁은 화면에서는 보드 아래로 내려가고 접을 수 있다. 할 일 포스트잇과 섞이지 않게 모양(작은 정사각·압정)과 판을 따로 둔다.
 - 프린터기(F20): 사무실 바닥 왼쪽에 작은 책상 위 프린터(SVG). 누르면 종이가 나오는 짧은 움직임 뒤 지금 보고 있는 스프린트의 보고서를 새 탭으로 연다. 스프린트가 없으면 흐리게.
-- 보고서 페이지: `@page { size: A4; margin: 12mm }`, 화면에서는 A4 비율 종이 한 장처럼 보이고 위쪽에 '인쇄·PDF 저장'(window.print)·'AI 총평 넣기'(키 있을 때만, 외부 전송 안내) 단추, 인쇄할 때는 단추를 숨긴다. 구성: 머리(방·스프린트 번호·기간·진행 중이면 '중간 정리' 표시) → 숫자 비교 표(이전 대비 ▲▼) → 분류별 완료 목록 → 넘어갈 일 → 참여자별 완료 수 → (AI 총평이면) 총평·핵심 3줄. 귀여운 톤은 유지하되 인쇄용이라 색을 옅게.
+- 보고서 페이지: 목록은 한 항목 한 줄(넘치면 …), 종이는 높이를 고정하지 않고 min-height(넘쳐도 잘라 버리지 않음) — 분량 상한(분류 6·남은 일 8·사람 10)으로 한 장에 들어가게. `@page { size: A4; margin: 12mm }`, 화면에서는 A4 비율 종이 한 장처럼 보이고 위쪽에 '인쇄·PDF 저장'(window.print)·'AI 총평 넣기'(키 있을 때만, 외부 전송 안내) 단추, 인쇄할 때는 단추를 숨긴다. 구성: 머리(방·스프린트 번호·기간·진행 중이면 '중간 정리' 표시) → 숫자 비교 표(이전 대비 ▲▼) → 분류별 완료 목록 → 넘어갈 일 → 참여자별 완료 수 → (AI 총평이면) 총평·핵심 3줄. 귀여운 톤은 유지하되 인쇄용이라 색을 옅게.
 - 클릭: 포스트잇 상세 창 — 내용·요청자(ALL 또는 이름)·담당자·결과·이력, 상태 버튼(해야할일/진행중/검증중/완료/버리기), 담당자 고르기.
 - 폴링: 3초마다 `board/version`, 바뀌었을 때만 보드 전체를 다시 받음. 탭이 안 보이면 멈춤.
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.

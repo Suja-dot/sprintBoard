@@ -85,7 +85,7 @@
 ## 다음에 할 일
 - [x] F20·F21 구현·시험·화면 확인
 - [x] F20·F21 코드 리뷰 반영
-- [ ] 설계서 보완(B7 `response_json`·`run_llm`, 캐릭터 16×22, 보고서 숫자 정의·한 줄 목록·사람 10명·`?ai=1` 같은 사이트만) 재승인
+- [x] 설계서 보완(B7 `response_json`·`run_llm`, 캐릭터 16×22, 보고서 숫자 정의·한 줄 목록·사람 10명·`?ai=1` 같은 사이트만) 적음 → [ ] 재승인 (코드는 이미 이대로)
 - [ ] 사용자: `.env` 에 `FLASK_SECRET_KEY` 넣기, (선택) `ANTHROPIC_API_KEY`·`CLOUDFLARE_TUNNEL_TOKEN`, 외부 공개 시 `SPRINTBOARD_COOKIE_SECURE=true`
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인
