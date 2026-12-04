@@ -89,6 +89,8 @@
           {% endfor %}
           {% if report.unfinished.more %}<li class="more">외 {{ report.unfinished.more }}건</li>{% endif %}
         </ul>
+        {% elif report.carried_count %}
+        <p class="empty">끝나지 않은 {{ report.carried_count }}건은 모두 다음 스프린트로 넘어갔어요.</p>
         {% else %}
         <p class="empty">남은 일이 없어요. 짝짝짝!</p>
         {% endif %}
@@ -96,9 +98,10 @@
       <section class="sheet-section">
         <h2>함께한 사람</h2>
         <ul class="members">
-          {% for member in report.members %}
-          <li><span>{{ member.name }}</span><span class="stars">{{ '★' * [member.done_count, 10]|min }}</span><span class="num">{{ member.done_count }}</span></li>
+          {% for member in report.members['items'] %}
+          <li><span>{{ member.name }}</span><span class="stars">{{ '★' * member.stars }}</span><span class="num">{{ member.done_count }}</span></li>
           {% endfor %}
+          {% if report.members.more %}<li class="more">외 {{ report.members.more }}명</li>{% endif %}
         </ul>
       </section>
     </div>

@@ -181,24 +181,45 @@ def test_empty_board_for_room_without_sprint(conn, people, room):
 
 def test_edit_history_names_changed_fields_only(conn, people, sprint):
     task = create(conn, people["member"], sprint, "제목")
-    task = board.edit_task(conn, people["owner"].id, task["id"],
-                           TaskEdit(version=task["version"], title="제목", description="새 설명"))
+    task = board.edit_task(
+        conn,
+        people["owner"].id,
+        task["id"],
+        TaskEdit(version=task["version"], title="제목", description="새 설명"),
+    )
     with pytest.raises(ValidationError, match="바뀐 내용"):
-        board.edit_task(conn, people["owner"].id, task["id"],
-                        TaskEdit(version=task["version"], title="제목", description="새 설명"))
-    board.edit_task(conn, people["owner"].id, task["id"],
-                    TaskEdit(version=task["version"], title="새 제목", description="또 설명"))
-    details = [h["detail"] for h in board.task_history(conn, people["member"].id, task["id"])
-               if h["action"] == "edit"]
+        board.edit_task(
+            conn,
+            people["owner"].id,
+            task["id"],
+            TaskEdit(version=task["version"], title="제목", description="새 설명"),
+        )
+    board.edit_task(
+        conn,
+        people["owner"].id,
+        task["id"],
+        TaskEdit(version=task["version"], title="새 제목", description="또 설명"),
+    )
+    details = [
+        h["detail"]
+        for h in board.task_history(conn, people["member"].id, task["id"])
+        if h["action"] == "edit"
+    ]
     assert details == ["설명 수정", "제목·설명 수정"]
 
 
 def test_reorder_inside_done_keeps_completion(conn, people, sprint):
     task = create(conn, people["member"], sprint)
-    done = board.move_task(conn, people["member"].id, task["id"],
-                           MoveRequest("done", result="처음 결과"), task["version"])
-    moved = board.move_task(conn, people["owner"].id, task["id"],
-                            MoveRequest("done", position=0.1), done["version"])
+    done = board.move_task(
+        conn,
+        people["member"].id,
+        task["id"],
+        MoveRequest("done", result="처음 결과"),
+        task["version"],
+    )
+    moved = board.move_task(
+        conn, people["owner"].id, task["id"], MoveRequest("done", position=0.1), done["version"]
+    )
     assert moved["result"] == "처음 결과"
     assert moved["completed_by"]["name"] == "참여"
     assert moved["completed_at"] == done["completed_at"]
@@ -206,9 +227,11 @@ def test_reorder_inside_done_keeps_completion(conn, people, sprint):
 
 
 def test_carry_over_rejects_other_room(conn, people, room, sprint):
-    other = projects.create_project(conn, people["admin"].id, "옆방", "office",
-                                    (people["owner"].id,))
-    other_sprint = sprints.create_sprint(conn, people["owner"].id, other["id"],
-                                         SprintPlan(end_date=TODAY, start_date=TODAY), TODAY)
+    other = projects.create_project(
+        conn, people["admin"].id, "옆방", "office", (people["owner"].id,)
+    )
+    other_sprint = sprints.create_sprint(
+        conn, people["owner"].id, other["id"], SprintPlan(end_date=TODAY, start_date=TODAY), TODAY
+    )
     with pytest.raises(ValidationError, match="같은 방"):
         board.carry_over(conn, people["owner"].id, sprint["id"], other_sprint["id"])

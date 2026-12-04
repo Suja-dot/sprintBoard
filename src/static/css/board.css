@@ -79,7 +79,7 @@
 .col > h2 {
   text-align: center;
   padding-bottom: var(--space-2);
-  color: #3c5a80;
+  color: var(--board-ink);
 }
 
 .col-count {
@@ -89,7 +89,7 @@
   padding: 0 0.3em;
   font-size: var(--fs-2);
   color: var(--white);
-  background: #3c5a80;
+  background: var(--board-ink);
 }
 
 .lane {
@@ -118,7 +118,7 @@
   gap: 0.35em;
   font-size: var(--fs-1);
   font-family: var(--font-title);
-  color: #5a6f86;
+  color: var(--board-ink-soft);
 }
 
 .lane-label .avatar-mini {
@@ -137,7 +137,7 @@
 
 .lane-empty {
   font-size: var(--fs-1);
-  color: #a5b2c0;
+  color: var(--steel);
   align-self: center;
 }
 
@@ -284,7 +284,7 @@
   background:
     conic-gradient(rgb(142 90 51 / 35%) 25%, transparent 0 50%, rgb(142 90 51 / 35%) 0 75%, transparent 0)
       0 0 / calc(var(--px) * 4) calc(var(--px) * 4),
-    #d9a86c;
+    var(--cork);
   box-shadow:
     0 0 0 var(--px) var(--ink),
     0 0 0 calc(var(--px) * 3) var(--wood-dark),
@@ -340,7 +340,7 @@
   width: 0.55em;
   height: 0.55em;
   margin-left: -0.28em;
-  background: #4f8fd6;
+  background: var(--pin-blue);
   box-shadow: 0 0 0 var(--px) var(--ink);
 }
 

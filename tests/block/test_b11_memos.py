@@ -17,8 +17,15 @@ def test_anonymous_memo_hides_author_everywhere(conn, people, room):
         assert listed[0]["author"] is None
         assert "참여" not in serialized  # 작성자 이름
         assert "author_id" not in serialized
-        assert set(listed[0]) == {"id", "text", "color", "created_at", "author", "mine",
-                                  "removable"}
+        assert set(listed[0]) == {
+            "id",
+            "text",
+            "color",
+            "created_at",
+            "author",
+            "mine",
+            "removable",
+        }
 
 
 def test_named_memo_shows_author(conn, people, room):

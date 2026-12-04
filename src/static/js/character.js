@@ -8,7 +8,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const GRID_W = 16;
 const GRID_H = 22;
 const FACE_ROWS = 12;
-const PHOTO_CELLS = 12;
+const PHOTO_CELLS = 16;
 const FIXED_COLORS = {
   O: "#3b2f3a", E: "#2b2230", B: "#ff9fb2", P: "#5b4a5e", L: "#dfe6ee", K: "#a9b4c2",
   R: "#ff6f91", A: "#e5627f", D: "#6b7280", W: "#ffffff",
@@ -178,9 +178,9 @@ function palette(character) {
 }
 
 // 같은 줄에서 같은 색이 이어진 칸을 rect 하나로 합친다(요소 수를 줄여 가볍게)
-function gridRects(grid, colors, maxRow = GRID_H) {
+function gridRects(grid, colors) {
   const rects = [];
-  for (let y = 0; y < maxRow; y += 1) {
+  for (let y = 0; y < GRID_H; y += 1) {
     let x = 0;
     while (x < GRID_W) {
       const cell = grid[y][x];
@@ -223,7 +223,7 @@ function headGrid(character, back) {
 }
 
 // 올린 사진을 PHOTO_CELLS 칸으로 줄여 도트처럼 만든다 (같은 주소면 한 번만)
-export function pixelatedPhoto(url) {
+function pixelatedPhoto(url) {
   if (!photoCache.has(url)) {
     photoCache.set(url, new Promise((resolve) => {
       const image = new Image();
@@ -247,6 +247,7 @@ function photoFace(character) {
   pixelatedPhoto(character.photo_url).then((src) => image.setAttribute("href", src));
   const outline = blankGrid();
   paint(outline, HEAD_OUTLINE);
+  paint(outline, (EARS[character.species] || {}).front);  // 강아지 처진 귀는 사진 위에 다시
   paint(outline, (ACCESSORY[character.accessory] || {}).front);
   return [image, ...gridRects(outline, palette(character))];
 }

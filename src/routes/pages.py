@@ -65,6 +65,17 @@ def my_page():
     return render_template("me.html", page="me", user=me())
 
 
+CROSS_SITE_VALUES = ("cross-site", "same-site")
+
+
+def _same_site_request() -> bool:
+    """다른 사이트에서 넘어온 이동이면 False.
+
+    Sec-Fetch-Site 를 보내지 않는 옛 브라우저는 허용한다.
+    """
+    return request.headers.get("Sec-Fetch-Site") not in CROSS_SITE_VALUES
+
+
 @bp.get("/p/<int:project_id>/sprints/<int:sprint_id>/report")
 @login_page
 def sprint_report(project_id: int, sprint_id: int):
@@ -76,7 +87,7 @@ def sprint_report(project_id: int, sprint_id: int):
         raise NotFound("이 방의 스프린트가 아니에요.")
     report = build_report(conn(), me().id, sprint_id, settings().today())
     ai_reason = None
-    if request.args.get("ai") == "1":
+    if request.args.get("ai") == "1" and _same_site_request():
         report, ai_reason = with_llm(report, settings())
     return render_template("report.html", page="report", user=me(), report=report,
                            ai_reason=ai_reason, today=settings().today().isoformat(),

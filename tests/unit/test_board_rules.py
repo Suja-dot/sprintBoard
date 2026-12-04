@@ -107,8 +107,11 @@ def test_non_finite_position_rejected(bad):
 
 
 def test_reorder_inside_done_keeps_result_and_completer():
-    done = {**task("done", assignee=OTHER, result="끝냄"), "completed_by": OTHER,
-            "completed_at": "2026-12-03T10:00:00+00:00"}
+    done = {
+        **task("done", assignee=OTHER, result="끝냄"),
+        "completed_by": OTHER,
+        "completed_at": "2026-12-03T10:00:00+00:00",
+    }
     updates = rules.resolve_move(done, MoveRequest("done", position=0.5), ACTOR, MEMBERS)
     assert updates["result"] == "끝냄"
     assert updates["completed_by"] == OTHER
@@ -116,6 +119,7 @@ def test_reorder_inside_done_keeps_result_and_completer():
 
 
 def test_new_completion_leaves_time_for_caller():
-    updates = rules.resolve_move(task("review", assignee=OTHER), MoveRequest("done", result="r"),
-                                 ACTOR, MEMBERS)
+    updates = rules.resolve_move(
+        task("review", assignee=OTHER), MoveRequest("done", result="r"), ACTOR, MEMBERS
+    )
     assert updates["completed_at"] is None

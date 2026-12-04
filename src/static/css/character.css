@@ -21,6 +21,11 @@
 }
 
 /* 앉아서 일할 때: 두 손 프레임을 번갈아 보여 타자 치는 모습 */
+/* 움직임을 줄인 설정(animation: none)에서도 손이 한 벌만 보이게 기본은 두 번째 프레임을 숨긴다 */
+.char-frame-b {
+  opacity: 0;
+}
+
 .char-sitting .char-frame-a {
   animation: frame-a 0.5s steps(1) infinite;
 }
@@ -43,12 +48,6 @@
   50% {
     opacity: 1;
   }
-}
-
-/* 꾸미기 화면이나 미리보기처럼 정지된 곳에서는 한 프레임만 */
-.char-face .char-frame-b,
-.preset-grid .char-frame-b {
-  display: none;
 }
 
 /* 캐릭터 꾸미기 화면 */

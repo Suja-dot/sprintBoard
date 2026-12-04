@@ -1,10 +1,15 @@
-"""B12 report: 스프린트 정리 보고서 데이터 (이전 스프린트 비교·분류·남은 일·참여자별 완료 수)."""
+"""B12 report: 스프린트 정리 보고서 데이터 (이전 스프린트 비교·분류·남은 일·참여자별 완료 수).
 
+셈 기준은 보드 진행률(board_rules.is_counted)과 같다: 버린 일과 다음 스프린트로 넘긴 원래 일은
+완료·미완료 목록과 완료율에서 빼고, 넘긴 일은 "다음으로 넘긴 일" 숫자로 따로 센다.
+"""
+
+import re
 import sqlite3
 from datetime import date
 
 from src.board import sprint_tasks
-from src.board_rules import PERCENT, STATUS_DONE
+from src.board_rules import STATUS_DONE, is_counted, progress
 from src.db import utc_now_iso
 from src.projects import get_project, list_members, require_member
 from src.sprints import dday_label, get_sprint, list_sprints
@@ -12,23 +17,12 @@ from src.sprints import dday_label, get_sprint, list_sprints
 CATEGORIES = ("feature", "improve", "fix", "other")
 CATEGORY_LABELS = {"feature": "새 기능", "improve": "개선", "fix": "버그 수정", "other": "기타"}
 # 겹치면 버그 > 개선 > 새 기능 순으로 본다 ("버그 수정"이 개선의 "수정"에 걸리지 않게).
+# 한글은 낱말 안에서 찾고, 영문은 단어 경계로만 찾는다("debug"·"prefix"가 fix 로 잡히지 않게).
 CATEGORY_WORDS = (
     (
         "fix",
-        (
-            "버그",
-            "오류",
-            "에러",
-            "고치",
-            "고침",
-            "장애",
-            "크래시",
-            "안 됨",
-            "안됨",
-            "fix",
-            "bug",
-            "hotfix",
-        ),
+        ("버그", "오류", "에러", "고치", "고침", "장애", "크래시", "안 됨", "안됨"),
+        ("fix", "fixed", "bug", "bugs", "hotfix", "crash"),
     ),
     (
         "improve",
@@ -44,31 +38,13 @@ CATEGORY_WORDS = (
             "보완",
             "업데이트",
             "향상",
-            "improve",
-            "refactor",
-            "update",
-            "polish",
         ),
+        ("improve", "refactor", "update", "polish", "optimize", "cleanup"),
     ),
     (
         "feature",
-        (
-            "추가",
-            "만들",
-            "구현",
-            "새 ",
-            "새로",
-            "신규",
-            "도입",
-            "지원",
-            "붙이",
-            "생성",
-            "개발",
-            "add",
-            "new",
-            "feature",
-            "implement",
-        ),
+        ("추가", "만들", "구현", "새 ", "새로", "신규", "도입", "지원", "붙이", "생성", "개발"),
+        ("add", "added", "new", "feature", "implement", "create"),
     ),
 )
 STAT_KEYS = ("done", "percent", "new", "unfinished", "discarded")
@@ -76,34 +52,50 @@ STAT_LABELS = {
     "done": "완료한 일",
     "percent": "완료율(%)",
     "new": "새로 붙인 일",
-    "unfinished": "끝나지 않은 일",
+    "unfinished": "다음으로 넘긴·남은 일",
     "discarded": "버린 일",
 }
 GROUP_LIMIT = 6
 UNFINISHED_LIMIT = 8
+MEMBER_LIMIT = 10
+MAX_STARS = 10
+# A4 한 장에 들어가게 목록 한 줄의 글을 이만큼에서 자른다
+REPORT_TITLE_CHARS = 40
+REPORT_RESULT_CHARS = 60
+ELLIPSIS = "…"
+
+
+def _english_pattern(words: tuple[str, ...]) -> re.Pattern:
+    return re.compile(r"\b(" + "|".join(words) + r")\b", re.IGNORECASE)
+
+
+CATEGORY_RULES = tuple(
+    (category, korean, _english_pattern(english)) for category, korean, english in CATEGORY_WORDS
+)
 
 
 def classify_title(title: str) -> str:
-    lowered = title.lower()
-    for category, words in CATEGORY_WORDS:
-        if any(word in lowered for word in words):
+    for category, korean, english in CATEGORY_RULES:
+        if any(word in title for word in korean) or english.search(title):
             return category
     return "other"
 
 
-def sprint_stats(tasks: list[dict]) -> dict:
-    """버린 일은 따로 세고, 나머지(넘긴 일 포함)로 완료율을 낸다.
+def shorten(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + ELLIPSIS
 
-    지난 스프린트(넘긴 일 있음)와 지금 스프린트를 같은 잣대로 비교하기 위해서다.
-    """
-    kept = [task for task in tasks if not task["discarded_at"]]
-    done = sum(1 for task in kept if task["status"] == STATUS_DONE)
+
+def sprint_stats(tasks: list[dict]) -> dict:
+    counted = progress(tasks)
     return {
-        "done": done,
-        "percent": round(done * PERCENT / len(kept)) if kept else 0,
+        "done": counted["done"],
+        "percent": counted["percent"],
         "new": sum(1 for task in tasks if not task["carried_from_id"]),
-        "unfinished": len(kept) - done,
-        "discarded": len(tasks) - len(kept),
+        # 아직 남은 일(지금 스프린트) + 이미 다음 스프린트로 넘긴 일(지난 스프린트)
+        "unfinished": counted["total"]
+        - counted["done"]
+        + sum(1 for task in tasks if task["carried_to_id"] and not task["discarded_at"]),
+        "discarded": sum(1 for task in tasks if task["discarded_at"]),
     }
 
 
@@ -152,29 +144,35 @@ def group_done(done_tasks: list[dict], categories: dict[int, str] | None = None)
 def _done_item(task: dict) -> dict:
     return {
         "id": task["id"],
-        "title": task["title"],
-        "result": task["result"] or "",
+        "title": shorten(task["title"], REPORT_TITLE_CHARS),
+        "result": shorten(task["result"] or "", REPORT_RESULT_CHARS),
+        "completed_by_id": task["completed_by"],
         "completed_by": task["completed_by_name"] or "",
     }
 
 
 def _unfinished_item(task: dict) -> dict:
     return {
-        "title": task["title"],
+        "title": shorten(task["title"], REPORT_TITLE_CHARS),
         "status": task["status"],
         "assignee": task["assignee_name"] or "",
     }
 
 
-def _member_counts(members: list[dict], done_tasks: list[dict]) -> list[dict]:
-    counts = {member["name"]: 0 for member in members}
+def _member_counts(members: list[dict], done_tasks: list[dict]) -> dict:
+    """사람별 완료 수. 이름이 같은 사람이 있어도 섞이지 않게 id 로 센다."""
+    counts = {member["id"]: 0 for member in members}
+    names = {member["id"]: member["name"] for member in members}
     for task in done_tasks:
-        if task["completed_by"]:
-            counts[task["completed_by"]] = counts.get(task["completed_by"], 0) + 1
-    return [
-        {"name": name, "done_count": count}
-        for name, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+        if task["completed_by_id"] is not None:
+            counts[task["completed_by_id"]] = counts.get(task["completed_by_id"], 0) + 1
+            names.setdefault(task["completed_by_id"], task["completed_by"])
+    rows = [
+        {"name": names[user_id], "done_count": count, "stars": min(count, MAX_STARS)}
+        for user_id, count in counts.items()
     ]
+    rows.sort(key=lambda row: (-row["done_count"], row["name"]))
+    return limited(rows, MEMBER_LIMIT)
 
 
 def _sprint_info(sprint: dict, today: date) -> dict:
@@ -201,11 +199,10 @@ def build_report(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today:
         None,
     )
     tasks = sprint_tasks(conn, sprint_id)
-    kept = [task for task in tasks if not task["discarded_at"]]
-    done = [_done_item(task) for task in kept if task["status"] == STATUS_DONE]
-    unfinished = [_unfinished_item(task) for task in kept if task["status"] != STATUS_DONE]
+    counted = [task for task in tasks if is_counted(task)]
+    done = [_done_item(task) for task in counted if task["status"] == STATUS_DONE]
+    unfinished = [_unfinished_item(task) for task in counted if task["status"] != STATUS_DONE]
     previous_stats = sprint_stats(sprint_tasks(conn, previous["id"])) if previous else None
-    members = list_members(conn, actor_id, project["id"])
     return {
         "project": {"id": project["id"], "name": project["name"]},
         "sprint": _sprint_info(sprint, today),
@@ -214,7 +211,8 @@ def build_report(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today:
         "done_tasks": done,
         "groups": group_done(done),
         "unfinished": limited(unfinished, UNFINISHED_LIMIT),
-        "members": _member_counts(members, done),
+        "carried_count": sum(1 for task in tasks if task["carried_to_id"]),
+        "members": _member_counts(list_members(conn, actor_id, project["id"]), done),
         "summary": None,
         "generated_at": utc_now_iso(),
     }

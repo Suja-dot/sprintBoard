@@ -17,6 +17,12 @@ from src import report
         ("Add export button", "feature"),
         ("Fix crash on save", "fix"),
         ("주간 회의 준비", "other"),
+        # 영문은 단어 경계로만: 낱말 속에 fix·add·new 가 들어 있어도 걸리지 않는다
+        ("Debug 로그 보기", "other"),
+        ("prefix 옵션 정의", "other"),
+        ("Address 입력 화면", "other"),
+        ("버튼 padding 조정", "other"),
+        ("news 탭", "other"),
     ],
 )
 def test_classify_title(title, expected):
@@ -28,11 +34,12 @@ def test_fix_wins_over_improve_words():
     assert report.classify_title("버그 수정 후 정리") == "fix"
 
 
-def task(status="todo", discarded=False, carried_from=None):
+def task(status="todo", discarded=False, carried_from=None, carried_to=None):
     return {
         "status": status,
         "discarded_at": "x" if discarded else None,
         "carried_from_id": carried_from,
+        "carried_to_id": carried_to,
     }
 
 
@@ -43,14 +50,22 @@ def test_sprint_stats():
         task("doing"),
         task("todo", carried_from=3),
         task("todo", discarded=True),
+        task("review", carried_to=9),
     ]
+    # 넘긴 원래 일(review)은 완료율에서 빠지고(2/4, 보드 진행률과 같은 기준)
+    # 넘긴·남은 일에는 든다(2 + 1)
     assert report.sprint_stats(tasks) == {
         "done": 2,
         "percent": 50,
-        "new": 4,
-        "unfinished": 2,
+        "new": 5,
+        "unfinished": 3,
         "discarded": 1,
     }
+
+
+def test_shorten():
+    assert report.shorten("짧음", 10) == "짧음"
+    assert report.shorten("가" * 12, 10) == "가" * 9 + report.ELLIPSIS
 
 
 def test_sprint_stats_empty():
