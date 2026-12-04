@@ -65,6 +65,7 @@
   - `get_board`·`empty_board` 공통 조립을 `_board_payload` 로 합침, JS 공용 도우미(`byId`·`wireDialogCloses`·`act`)를 api.js 로 모음, 메모 색은 CSS 토큰 사용
   - 좁은 화면에서 포스트잇·메모 본문 14px 유지, HTTPS(쿠키 Secure) 일 때 HSTS 헤더
   - 시험 추가: 다른 방 사용자의 할 일·쓰레기통·이력·메모·회의록·버전 경로 403, 다른 방 스프린트 400, 무한대 위치 400, 비밀번호 초기화 후 세션 끊김, 사진 빼기, HSTS
+- 2026-12-04 사용자 결정: 회의록 LLM 호출은 횟수 제한을 두지 않는다. 아이디별 로그인 잠금(남이 5번 틀려 5분 잠글 수 있음)도 지금대로 둔다.
 - 개발 도구: `.venv` 에 pytest·ruff·pylint·fonttools·brotli(글꼴 줄이기)·playwright(화면 확인) 설치. requirements.txt 에는 실행 의존성만.
 
 ## 다음에 할 일
@@ -72,7 +73,7 @@
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인
 - [x] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token` 등) 적음 → 2026-12-04 재승인(22a94cba931fe323), 코드 변경 없음
-- [ ] 사용자 결정 필요: 회의록 LLM 호출 횟수 제한 여부, 아이디별 로그인 잠금을 남이 악용(5분마다 5번 틀리기)할 위험을 받아들일지
+- [x] 사용자 결정(2026-12-04): 회의록 LLM 호출 횟수 제한 없음, 아이디별 로그인 잠금 악용 위험은 그대로 받아들임
 - [ ] (선택) 서비스로 상시 실행하려면 systemd 유닛 — 범위 밖이라 필요하면 요청
 
 ## 알려진 문제·주의사항
