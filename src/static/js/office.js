@@ -28,10 +28,14 @@ function membersById() {
 async function loadBoard() {
   const query = !state.followLatest && state.sprintId ? `?sprint=${state.sprintId}` : "";
   const data = await api(`/api/projects/${projectId}/board${query}`);
+  const previous = state.data;
+  const positions = snapshotPositions();
   state.data = data;
   state.version = data.version;
   state.sprintId = data.sprint?.id ?? null;
+  clearPickups();
   render();
+  if (!reducedMotion.matches) pickups(previous, data).forEach((item) => playPickup(item, positions));
 }
 
 async function poll() {
@@ -116,7 +120,8 @@ function nameTag(member) {
 
 function personNode(member, pose) {
   const label = pose === "sitting" ? `${member.name}, 일하는 중` : `${member.name}, 보드를 보는 중`;
-  const person = el("div", { class: "person" }, drawCharacter(member.character, pose, label));
+  const person = el("div", { class: "person", dataset: { memberId: member.id } },
+    drawCharacter(member.character, pose, label));
   if (pose === "standing") person.append(nameTag(member));
   return person;
 }
@@ -125,7 +130,7 @@ function renderScene(data) {
   const idle = data.members.filter((member) => !member.working);
   const busy = data.members.filter((member) => member.working);
   $("board-front").replaceChildren(...idle.map((member) => personNode(member, "standing")));
-  const desks = busy.map((member) => el("div", { class: "desk" },
+  const desks = busy.map((member) => el("div", { class: "desk", dataset: { memberId: member.id } },
     personNode(member, "sitting"),
     el("div", { class: "desk-top" }, el("span", { class: "desk-deco", "aria-hidden": "true",
       text: DESK_DECOS[member.id % DESK_DECOS.length] })),
@@ -153,6 +158,90 @@ function renderMemos(data) {
   const list = $("memo-list");
   list.replaceChildren(...(data.memos.length ? data.memos.map(memoNode)
     : [el("li", { class: "memo-empty", text: "아직 메모가 없어요. 첫 메모를 붙여 보세요!" })]));
+}
+
+// --- 일 가져오는 모션 (F22) ------------------------------------------------------------------
+const PICKUP_WALK_MS = 1400;
+const PICKUP_FLY_MS = 900;
+const WALK_STEPS = 8;
+const FLY_STEPS = 6;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const overlays = new Set();
+
+function statusById(data) {
+  const statuses = new Map();
+  for (const [status, value] of Object.entries(data.columns)) {
+    const lists = Array.isArray(value) ? [value] : Object.values(value);
+    lists.flat().forEach((task) => statuses.set(task.id, status));
+  }
+  return statuses;
+}
+
+// 이전 보드에서 해야할일이던 일이 새 보드에서 진행중이 된 것을 사람마다 하나씩 (같은 스프린트일 때만)
+function pickups(oldData, newData) {
+  if (!oldData?.sprint || !newData?.sprint || oldData.sprint.id !== newData.sprint.id) return [];
+  const before = statusById(oldData);
+  const wasWorking = new Set(oldData.members.filter((member) => member.working).map((member) => member.id));
+  const found = new Map();
+  for (const task of Object.values(newData.columns.doing).flat()) {
+    const assigneeId = task.assignee?.id;
+    if (assigneeId && before.get(task.id) === "todo" && !found.has(assigneeId)) {
+      found.set(assigneeId, { taskId: task.id, assigneeId, wasWorking: wasWorking.has(assigneeId) });
+    }
+  }
+  return [...found.values()];
+}
+
+// 다시 그리기 전 자리: 보드 앞에 서 있던 캐릭터와 포스트잇의 화면 위치
+function snapshotPositions() {
+  const rectsBy = (selector, key, inner) => new Map([...document.querySelectorAll(selector)].map((node) =>
+    [Number(node.dataset[key]), (inner ? node.querySelector(inner) : node).getBoundingClientRect()]));
+  return { people: rectsBy("#board-front .person", "memberId", ".char"),
+    notes: rectsBy("#columns .note", "taskId", null) };
+}
+
+function clearPickups() {
+  overlays.forEach((node) => node.remove());
+  overlays.clear();
+  document.querySelectorAll(".pickup-waiting").forEach((node) => node.classList.remove("pickup-waiting"));
+}
+
+function launch(node, from, to, timing) {
+  node.style.left = `${from.left}px`;
+  node.style.top = `${from.top}px`;
+  document.body.append(node);
+  overlays.add(node);
+  const path = [{ transform: "translate(0, 0)" },
+    { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px)` }];
+  return node.animate(path, { duration: timing.duration, easing: `steps(${timing.steps})`, fill: "forwards" })
+    .finished.then(() => {
+      node.remove();
+      overlays.delete(node);
+    });
+}
+
+// 서 있던 사람은 포스트잇을 들고 책상까지 걷고, 이미 일하던 사람에게는 포스트잇이 날아간다
+function playPickup(item, positions) {
+  const seat = document.querySelector(`#floor .desk[data-member-id="${item.assigneeId}"] .char`);
+  const member = state.data.members.find((person) => person.id === item.assigneeId);
+  if (!seat || !member) return;
+  const target = seat.getBoundingClientRect();
+  const standing = positions.people.get(item.assigneeId);
+  if (!item.wasWorking && standing) {
+    const walker = el("div", { class: "pickup-walker", "aria-hidden": "true" },
+      drawCharacter(member.character, "carrying"));
+    walker.style.width = `${standing.width}px`;
+    seat.classList.add("pickup-waiting");
+    launch(walker, standing, target, { duration: PICKUP_WALK_MS, steps: WALK_STEPS })
+      .then(() => seat.classList.remove("pickup-waiting"));
+    return;
+  }
+  const note = positions.notes.get(item.taskId);
+  if (!note) return;
+  const from = { left: note.left + note.width / 2, top: note.top + note.height / 2 };
+  const to = { left: target.left + target.width / 2, top: target.top + target.height / 2 };
+  launch(el("div", { class: "pickup-note", "aria-hidden": "true" }), from, to,
+    { duration: PICKUP_FLY_MS, steps: FLY_STEPS });
 }
 
 // --- 프린터기 (F20) ----------------------------------------------------------------------------

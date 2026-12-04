@@ -34,6 +34,45 @@
   animation: frame-b 0.5s steps(1) infinite;
 }
 
+/* 일 들고 걷기(F22): 다리 두 프레임을 빠르게 번갈아 */
+.char-carrying .char-frame-a {
+  animation: frame-a 0.3s steps(1) infinite;
+}
+
+.char-carrying .char-frame-b {
+  animation: frame-b 0.3s steps(1) infinite;
+}
+
+.char-carrying .char-note {
+  animation: pixel-bob 0.3s steps(1) infinite;
+}
+
+.pickup-walker,
+.pickup-note {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.pickup-walker .char {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pickup-note {
+  width: 1.6rem;
+  height: 1.3rem;
+  margin: -0.65rem 0 0 -0.8rem;
+  background: var(--note-normal);
+  box-shadow: var(--pixel-outline);
+}
+
+/* 걸어오는 동안 책상의 앉은 캐릭터는 잠깐 숨긴다 */
+.pickup-waiting {
+  visibility: hidden;
+}
+
 @keyframes frame-a {
   50% {
     opacity: 0;

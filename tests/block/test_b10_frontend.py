@@ -137,3 +137,15 @@ def test_report_template_is_a4_and_script_free():
     assert "@media print" in css
     template = (SRC / "templates" / "report.html").read_text(encoding="utf-8")
     assert not re.search(r"<script(?![^>]*\bsrc=)", template)
+
+
+def test_pickup_motion_pieces_present():
+    """F22: 들고 걷기 자세, todo→doing 비교 함수, 걷기 애니메이션, 움직임 줄이기 처리."""
+    character_js = (SRC / "static" / "js" / "character.js").read_text(encoding="utf-8")
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    character_css = (CSS_DIR / "character.css").read_text(encoding="utf-8")
+    assert 'pose === "carrying"' in character_js
+    assert "function pickups(oldData, newData)" in office_js
+    assert "prefers-reduced-motion: reduce" in office_js
+    assert ".char-carrying .char-frame-a" in character_css
+    assert ".pickup-walker" in character_css

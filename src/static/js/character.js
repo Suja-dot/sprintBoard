@@ -1,8 +1,9 @@
 // 8비트 도트 캐릭터 (F21). 16×22 칸 픽셀 지도를 겹쳐 칠하고, 같은 색이 이어진 칸은 rect 하나로 합쳐 SVG 로 그린다.
 // 자세: "sitting"(앞모습, 노트북 앞) · "standing"(뒷모습, 보드를 봄) · "face"(얼굴만). 색은 서버가 #rrggbb 로 검사한 값.
 //
+// 자세 "carrying"(F22): 앞모습으로 두 팔을 들어 머리 위에 포스트잇을 들고 걷는다(다리 2프레임).
 // 지도 글자: . 빈칸  O 테두리  F 얼굴 바탕(사람=피부, 동물=털)  S 피부  H 머리·털  C 옷  E 눈  B 볼
-//           M 주둥이(피부색)  P 다리  L 노트북 뚜껑  K 노트북 바닥  R 리본·하트  A 모자  D 헤드셋  W 흰색
+//           M 주둥이(피부색)  P 다리  L 노트북 뚜껑  K 노트북 바닥  R 리본·하트  A 모자  D 헤드셋  W 흰색  Y 포스트잇
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const GRID_W = 16;
@@ -11,7 +12,7 @@ const FACE_ROWS = 12;
 const PHOTO_CELLS = 16;
 const FIXED_COLORS = {
   O: "#3b2f3a", E: "#2b2230", B: "#ff9fb2", P: "#5b4a5e", L: "#dfe6ee", K: "#a9b4c2",
-  R: "#ff6f91", A: "#e5627f", D: "#6b7280", W: "#ffffff",
+  R: "#ff6f91", A: "#e5627f", D: "#6b7280", W: "#ffffff", Y: "#fff0a0",
 };
 
 const layer = (y, rows) => ({ y, rows });
@@ -155,6 +156,24 @@ const BODY_SITTING = layer(12, [
 // 타자 치는 두 프레임: 손이 노트북 위에서 번갈아 오르내린다
 const HANDS_A = layer(15, [".OSO........OSO."]);
 const HANDS_B = layer(15, ["..OSO......OSO.."]);
+// 일 들고 가기(F22): 머리 위 포스트잇과 든 손, 머리 양옆으로 올린 팔, 손을 뺀 몸, 걷는 다리 두 프레임
+const NOTE_ABOVE = layer(0, [
+  ".OOOOOOOOOOOOOO.",
+  ".OYYYYYYYYYYYYO.",
+  "OSOOOOOOOOOOOOSO",
+]);
+const ARMS_UP = layer(3, Array(9).fill("OCO..........OCO"));
+const BODY_CARRY = layer(12, [
+  "...OCCCCCCCCO...",
+  "...OCCCCCCCCO...",
+  "..OCCCCCCCCCCO..",
+  "..OCCCCCCCCCCO..",
+  "..OCCCCCCCCCCO..",
+  "...OCCCCCCCCO...",
+  "...OOOOOOOOOO...",
+]);
+const LEGS_A = layer(19, ["....OPPOOPPO....", "....OPPOOOOO....", "...OOOO........."]);
+const LEGS_B = layer(19, ["....OPPOOPPO....", "....OOOOOPPO....", ".........OOOO..."]);
 
 const photoCache = new Map();
 
@@ -258,17 +277,22 @@ function headParts(character, back) {
   return [...gridRects(grid, palette(character)), ...photoFace(character)];
 }
 
-function bodyParts(character, pose) {
-  const colors = palette(character);
+// 여러 층을 한 격자에 겹쳐 칠한 뒤 이름 붙은 그룹 하나로
+function layerGroup(character, pieces, className) {
   const grid = blankGrid();
-  paint(grid, pose === "standing" ? BODY_STANDING : BODY_SITTING);
-  const parts = [group("char-body", gridRects(grid, colors))];
-  const frame = (piece, cls) => {
-    const overlay = blankGrid();
-    paint(overlay, piece);
-    return group(cls, gridRects(overlay, colors));
-  };
-  if (pose === "sitting") parts.push(frame(HANDS_A, "char-frame-a"), frame(HANDS_B, "char-frame-b"));
+  pieces.forEach((piece) => paint(grid, piece));
+  return group(className, gridRects(grid, palette(character)));
+}
+
+function bodyParts(character, pose) {
+  if (pose === "carrying") {
+    return [layerGroup(character, [ARMS_UP, BODY_CARRY], "char-body"),
+      layerGroup(character, [LEGS_A], "char-frame-a"), layerGroup(character, [LEGS_B], "char-frame-b")];
+  }
+  const parts = [layerGroup(character, [pose === "standing" ? BODY_STANDING : BODY_SITTING], "char-body")];
+  if (pose === "sitting") {
+    parts.push(layerGroup(character, [HANDS_A], "char-frame-a"), layerGroup(character, [HANDS_B], "char-frame-b"));
+  }
   return parts;
 }
 
@@ -280,6 +304,7 @@ export function drawCharacter(character, pose = "sitting", label = "") {
   const head = group("char-head", headParts(character, pose === "standing"));
   if (pose === "face") svg.append(head);
   else svg.append(group("char-all", [...bodyParts(character, pose), head]));
+  if (pose === "carrying") svg.append(layerGroup(character, [NOTE_ABOVE], "char-note"));
   return svg;
 }
 
