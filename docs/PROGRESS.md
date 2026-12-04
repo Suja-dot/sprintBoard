@@ -3,7 +3,7 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 완료 — 실사용 전 (외부 터널 접속은 아직 확인 못 함) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 승인 대기 (구현 완료, 설계서에 구현 중 덧붙인 인터페이스를 적어 재승인 요청) — 외부 터널 접속은 아직 확인 못 함 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-04
 - 요약: 설계(재승인 bf3c17eb1c94d346)대로 B1~B11 구현, 코드 리뷰 반영, 게이트(환경변수·ruff·중복·Unit 90·Block 102) 통과, 헤드리스 Chromium 으로 화면 확인
 
@@ -71,7 +71,7 @@
 - [ ] 사용자: `.env` 에 `FLASK_SECRET_KEY` 넣기, (선택) `ANTHROPIC_API_KEY`·`CLOUDFLARE_TUNNEL_TOKEN`, 외부 공개 시 `SPRINTBOARD_COOKIE_SECURE=true`
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인
-- [ ] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token`) 적고 재승인 받기
+- [x] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token` 등) 적음 → [ ] 재승인 받기 (코드 변경 없음)
 - [ ] 사용자 결정 필요: 회의록 LLM 호출 횟수 제한 여부, 아이디별 로그인 잠금을 남이 악용(5분마다 5번 틀리기)할 위험을 받아들일지
 - [ ] (선택) 서비스로 상시 실행하려면 systemd 유닛 — 범위 밖이라 필요하면 요청
 

@@ -86,6 +86,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   admin_update_user(conn, actor_id, user_id, changes: UserChanges) -> User
       # UserChanges(is_active=None, is_admin=None, new_password=None)
   get_user(conn, user_id) -> User ; list_users(conn, actor_id) -> list[User]
+  session_token(conn, user_id) -> str   # 비밀번호 해시의 sha256 앞 16자. 세션에 함께 넣어 비밀번호가 바뀌면 예전 세션을 끊는다
   python -m src.manage create-admin <login_id>   # 비밀번호는 getpass 로 입력
   ```
 - 잠금: 같은 아이디 연속 5회 실패 → 5분 거부 (`login_failures` 표, 성공 시 초기화)
@@ -105,6 +106,9 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   list_members(conn, actor_id, project_id, status=None) -> list[Member]
   require_member(conn, user_id, project_id) -> Role   # 승인 멤버·담당자·관리자 아니면 PermissionDenied
   require_owner(conn, user_id, project_id) -> None
+  can_manage(conn, user_id, project_id) -> bool          # 화면의 '담당자 관리' 단추 표시용
+  shares_project(conn, user_a, user_b) -> bool           # 업로드 얼굴을 같은 방 사람에게만 보여 줄 때
+  approved_member_ids(conn, project_id) -> set[int] ; bump_version(conn, project_id) -> None  # B6·B11 이 씀
   ```
 - 의존: B2, B3(get_user)
 
@@ -146,6 +150,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   get_board(conn, actor_id, sprint_id, today) -> BoardView   # 칸·줄 묶음, 참여자(캐릭터·working), 진행률, dday, version
   board_version(conn, actor_id, project_id) -> int
   list_trash(conn, actor_id, sprint_id) -> list[Task]
+  empty_board(conn, actor_id, project_id) -> BoardView   # 스프린트가 아직 없는 방(캐릭터·메모판은 보임)
   progress(tasks) -> Progress                               # 순수 함수
   ```
 - 모든 변경은 한 트랜잭션에서 ① tasks 갱신(version+1) ② task_history 한 줄 ③ projects.board_version+1
@@ -175,6 +180,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   save_preset(conn, user_id, preset_key, colors: dict, accessory: str | None) -> Character
   save_upload(conn, user_id, data: bytes) -> Character   # 2MB, 픽셀 수 상한, PNG/JPEG/WebP 만, 가운데 정사각 자르기 → 256px PNG
   get_character(conn, user_id) -> Character ; avatar_png(conn, user_id) -> bytes | None
+  clear_upload(conn, user_id) -> Character   # 사진 얼굴을 빼고 프리셋 얼굴로. save_preset 은 사진을 그대로 둔다
+  preset_catalog() -> dict                    # 꾸미기 화면의 프리셋·소품 목록
   ```
 - 색은 `#rrggbb` 만, 소품은 정해진 목록(안경·리본·모자·헤드셋·없음)만.
 - 의존: B2, Pillow
@@ -198,7 +205,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
-- 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`, `src/routes/admin_api.py`, `run.py`
+- 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
 - 공개 인터페이스: `create_app(settings: Settings, conn_factory=None) -> Flask` 와 아래 HTTP 계약
   | 메서드 경로 | 설명 |
   |---|---|
@@ -213,6 +220,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | POST `/api/sprints/<sid>/minutes/parse` · POST `/api/sprints/<sid>/minutes/commit` | 회의록 |
   | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
   | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
+  | DELETE `/api/me/character/image` | 사진 얼굴 빼기 |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
@@ -220,7 +228,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
-- 위치: `src/templates/*.html`, `src/static/css/{tokens,base,office,board,character}.css`, `src/static/js/{api,board,drag,office,character,minutes,manage}.js`, `src/static/fonts/`
+- 위치: `src/templates/*.html`, `src/static/css/{tokens,base,office,board,character}.css`, `src/static/js/{api,board,drag,office,character,minutes,manage,auth,lobby,me,admin}.js`, `src/static/fonts/`
 - 화면 배치 (사무실 `/p/<id>`):
   ```
   ┌ 머리: 방 이름 · 스프린트 고르기(지난 것은 "읽기 전용" 표시) · 진행률 막대 · [회의록] [+할 일] ┐
