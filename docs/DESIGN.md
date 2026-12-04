@@ -203,6 +203,24 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 뗀 메모는 지우지 않고 `removed_at`·`removed_by` 를 채워 목록에서 뺀다(누가 뗐는지 추적, 화면에는 안 보임)
 - 의존: B2, B4(require_member·require_owner)
 
+### B12. report
+- 책임: 스프린트 정리 보고서 데이터 만들기(이전 스프린트 비교·분류·미완료·참여자별), 선택적으로 LLM 총평
+- 위치: `src/report.py`(데이터·규칙 분류), `src/report_llm.py`(LLM 총평)
+- 공개 인터페이스:
+  ```
+  classify_title(title: str) -> str          # "fix" | "improve" | "feature" | "other", 낱말 규칙(버그 > 개선 > 새 기능 > 기타)
+  compare(current: Stats, previous: Stats | None) -> dict   # 항목별 {now, before, delta}, 이전이 없으면 before·delta 는 None
+  build_report(conn, actor_id, sprint_id, today) -> SprintReport
+      # SprintReport: project, sprint(번호·기간·D-day·진행 중 여부), previous(번호·기간) | None,
+      #   stats_compare, groups{fix|improve|feature|other: [{title, result, completed_by}]} (분류마다 최대 6개 + more 수),
+      #   unfinished(다음으로 넘어갈 일, 최대 8개 + more), members[{name, done_count}], generated_at
+      # 이월된 원래 일·버린 일은 완료·미완료 목록과 숫자에서 뺀다. 권한: require_member
+  summarize(report, client, model) -> Summary   # Summary(headline, highlights[≤3], categories{task_id: 분류}), 형식 틀리면 ParseError
+  with_llm(report, settings) -> (SprintReport, str | None)  # 성공하면 LLM 분류·총평으로 바꾼 보고서, 실패·키 없음이면 원래 보고서 + 사유
+  ```
+- 증감 항목: 완료한 일 수, 완료율(%), 이 스프린트에 새로 붙인 일, 다음으로 넘긴(미완료) 일, 버린 일
+- 의존: B2, B4(require_member), B5(get_sprint·list_sprints·dday_label), B6(task 조회 — `board.sprint_tasks` 를 공개해 재사용), B7 의 LLM client 생성(`minutes.service.make_client`), (선택) anthropic
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
@@ -221,14 +239,15 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
   | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
   | DELETE `/api/me/character/image` | 사진 얼굴 빼기 |
+  | GET `/p/<id>/sprints/<sid>/report[?ai=1]` | 스프린트 정리 보고서 페이지(A4 인쇄용, 서버에서 그림). ai=1 이면 LLM 총평 시도 |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
-- 의존: B1~B8, B11
+- 의존: B1~B8, B11, B12
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
-- 위치: `src/templates/*.html`, `src/static/css/{tokens,base,office,board,character}.css`, `src/static/js/{api,board,drag,office,character,minutes,manage,auth,lobby,me,admin}.js`, `src/static/fonts/`
+- 위치: `src/templates/*.html`, `src/static/css/{tokens,base,office,board,character}.css`, `src/static/js/{api,board,drag,office,character,minutes,manage,auth,lobby,me,admin,report}.js`, `src/templates/report.html`, `src/static/css/report.css`, `src/static/fonts/`
 - 화면 배치 (사무실 `/p/<id>`):
   ```
   ┌ 머리: 방 이름 · 스프린트 고르기(지난 것은 "읽기 전용" 표시) · 진행률 막대 · [회의록] [+할 일] ┐
@@ -246,6 +265,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 캐릭터: 인라인 SVG 부품(머리·귀·몸·팔·소품)을 색 변수로 칠함. 자세 2개(서서 뒤로 살짝 돈 3/4 모습, 앉아서 노트북). 업로드면 머리 동그라미 안에 얼굴 그림. 움직임은 CSS 애니메이션(숨쉬기·타자), `prefers-reduced-motion` 이면 멈춤.
 - 드래그: Pointer Events 로 직접 구현(마우스·터치 같음). 놓은 곳(칸·줄·쓰레기통)에 따라 move/discard API. 완료 칸에 놓으면 결과 입력 창, 취소하면 원래 자리. 실패(409 등)면 원래 자리로 되돌리고 안내 후 보드 다시 받기.
 - 메모판: 화이트보드 오른쪽 벽의 코르크판에 작은 포스트잇(압정)으로 붙음. [+메모] 창에 글·색·"익명" 체크(기본 켬). 익명이면 서명 자리에 "익명의 동료", 아니면 이름. 내 메모·떼기 권한이 있으면 ✕ 단추. 좁은 화면에서는 보드 아래로 내려가고 접을 수 있다. 할 일 포스트잇과 섞이지 않게 모양(작은 정사각·압정)과 판을 따로 둔다.
+- 프린터기(F20): 사무실 바닥 왼쪽에 작은 책상 위 프린터(SVG). 누르면 종이가 나오는 짧은 움직임 뒤 지금 보고 있는 스프린트의 보고서를 새 탭으로 연다. 스프린트가 없으면 흐리게.
+- 보고서 페이지: `@page { size: A4; margin: 12mm }`, 화면에서는 A4 비율 종이 한 장처럼 보이고 위쪽에 '인쇄·PDF 저장'(window.print)·'AI 총평 넣기'(키 있을 때만, 외부 전송 안내) 단추, 인쇄할 때는 단추를 숨긴다. 구성: 머리(방·스프린트 번호·기간·진행 중이면 '중간 정리' 표시) → 숫자 비교 표(이전 대비 ▲▼) → 분류별 완료 목록 → 넘어갈 일 → 참여자별 완료 수 → (AI 총평이면) 총평·핵심 3줄. 귀여운 톤은 유지하되 인쇄용이라 색을 옅게.
 - 클릭: 포스트잇 상세 창 — 내용·요청자(ALL 또는 이름)·담당자·결과·이력, 상태 버튼(해야할일/진행중/검증중/완료/버리기), 담당자 고르기.
 - 폴링: 3초마다 `board/version`, 바뀌었을 때만 보드 전체를 다시 받음. 탭이 안 보이면 멈춤.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
@@ -324,6 +345,7 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | F17 외부 접속 | B1, B9(ProxyFix·쿠키), tunnel.sh |
 | F18 귀여운 화면 | B10 |
 | F19 메모판 | B11, B9, B10 |
+| F20 스프린트 정리 | B12, B9, B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -344,8 +366,12 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | Block | B6 board | `tests/block/test_b6_board.py` | 등록 requester, 이동마다 이력·이동자, version 충돌 409, done 결과·완료자, 버리기·되살리기, 지난 스프린트 수정 거부, 보드 묶음·working·progress |
 | Block | B7 minutes | `tests/block/test_b7_minutes.py` | 파싱→등록 시 requester ALL·원문 저장·올린 사람, LLM 실패 대체 |
 | Block | B8 characters | `tests/block/test_b8_characters.py` | 프리셋 저장·색 검증, 업로드 저장·조회 |
+| Unit | 보고서 규칙 | `tests/unit/test_report_rules.py` | 낱말 분류(버그·개선·새 기능·기타, 겹칠 때 순서), 증감 계산(첫 스프린트·0 나누기), 분류별 6개 넘침 '외 n건' |
+| Unit | LLM 총평 | `tests/unit/test_report_llm.py` | 가짜 client 정상 JSON, 형식 틀림·거절은 ParseError, 키 없음·실패는 원래 보고서 + 사유 |
+| Block | B12 report | `tests/block/test_b12_report.py` | 두 스프린트로 비교 숫자, 이월된 원래 일·버린 일 제외, 참여자별 완료 수, 다른 방 사용자 403, 지난 스프린트 보고서도 열림 |
 | Block | B11 memos | `tests/block/test_b11_memos.py` | 익명 메모 응답에 author_id·이름 없음(직렬화 결과 문자열 검사), 실명 메모는 이름, `mine`·`removable` 판정, 남의 메모 떼기는 담당자·관리자만, 미승인·다른 프로젝트 403, 빈·200자 초과·51장째 거부, 변경 시 board_version 증가, 뗀 메모는 목록에서 빠지고 removed_by 기록 |
 | Block | B9 web | `tests/block/test_b9_web.py` | Flask test client: 로그인 흐름, 미승인 403, CSRF 헤더 없으면 403, 예외→상태코드, 업로드 413, 아바타 권한, 페이지 렌더 |
+| Block | B9·B10 보고서 화면 | `tests/block/test_b9_web.py`·`test_b10_frontend.py` | 보고서 페이지 200(참여자)·403(바깥)·`?ai=1` 키 없을 때 사유 표시, 사무실에 프린터기 요소, report.html 에 `@page` A4·인라인 스크립트 없음 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | 페이지 HTML 에 보드 뼈대·스크립트·토큰 CSS 가 실리고 `|safe` 없음(템플릿 검사). 드래그·애니메이션은 아래 수동 확인 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
@@ -359,6 +385,9 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 - **이미지 원본 그대로 저장**: 메타데이터(위치 정보)·악성 파일 위험. 다시 그려 PNG 로 저장.
 - **메모를 완전 익명(작성자 id 를 DB 에도 안 남김)**: "내 메모 떼기"가 안 되고 악용 시 추적도 못 한다. 화면·API 에는 작성자를 내보내지 않는 것으로 익명성을 지키고, DB 의 작성자 id 는 권한 판정에만 쓴다 (FEATURES 미정 8에서 확인).
 - **메모를 할 일 포스트잇과 같은 표(tasks)에**: 상태·스프린트·이력 규칙이 모두 달라 조건문만 늘어난다. 따로 둔다.
+- **서버에서 PDF 만들기(WeasyPrint 등)**: 시스템 라이브러리 의존이 크고 한글 글꼴 설정이 따로 필요하다. 브라우저 인쇄의 'PDF 로 저장'으로 충분.
+- **할 일에 '종류' 칸 추가**: 분류는 정확해지지만 등록 화면·DB·회의록 파서까지 바뀐다. 이번에는 낱말 규칙 + 선택적 LLM (FEATURES 미정 10).
+- **LLM 총평 저장(캐시)**: 표가 하나 늘고 무효화 규칙이 필요하다. 누를 때만 새로 만든다 (FEATURES 미정 11).
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
