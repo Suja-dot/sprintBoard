@@ -1,0 +1,7 @@
+{
+  "_comment": "scripts/alloc-ports.sh 가 생성한다. 직접 고치지 않는다.",
+  "slot": 6,
+  "frontend": 5006,
+  "backend": 8006,
+  "extra": null
+}

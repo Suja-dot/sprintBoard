@@ -1,0 +1,323 @@
+# sprintBoard — SW 설계서
+
+> 이 문서와 FEATURES.md 는 승인 후 바꾸면 코딩이 차단되고 재승인이 필요하다.
+> 진행 상태는 여기 적지 말고 PROGRESS.md 에 적는다.
+
+## 1. 개요
+- 언어·런타임: Python 3.10+ (요청 폴더 `.venv`), Flask 3.x, 서버는 waitress. 화면은 Jinja2 템플릿 + 순수 JS·CSS(빌드 단계 없음).
+- 외부 의존성 (버전은 requirements.txt 에 고정):
+  | 패키지 | 용도 | 고른 이유 |
+  |---|---|---|
+  | Flask | 웹·API | 저장소 표준 |
+  | waitress | 운영 서버 | 순수 Python, 스레드 서버, 설정이 적음 (Flask 개발 서버는 외부 공개에 부적합) |
+  | Pillow | 캐릭터 이미지 검사·축소·다시 저장 | 이미지 형식 검증과 메타데이터 제거 |
+  | python-dotenv | `.env` 불러오기 | 저장소 규칙 |
+  | anthropic | 회의록 LLM 파서 (선택) | 키가 있을 때만 import |
+  - DB 는 표준 라이브러리 `sqlite3` (ORM 없이 파라미터 바인딩).
+  - 글꼴: OFL 라이선스 한글 글꼴(Jua 제목, Gowun Dodum 본문) woff2 를 `static/fonts/` 에 넣어 외부 CDN 없이 쓴다.
+  - 외부 도구: `cloudflared` (사용자가 PC 에 설치, Python 의존성 아님).
+- 환경변수 (구현 시 `.env.example` 에 옮긴다):
+  | 이름 | 필수 | 용도 |
+  |---|---|---|
+  | `FLASK_SECRET_KEY` | [필수] | 세션 서명 키 |
+  | `SPRINTBOARD_DB_PATH` | [선택] | SQLite 파일 경로 (기본 `instance/sprintboard.db`) |
+  | `SPRINTBOARD_TZ` | [선택] | D-day·날짜 기준 시간대 (기본 `Asia/Seoul`) |
+  | `SPRINTBOARD_COOKIE_SECURE` | [선택] | 세션 쿠키 Secure (기본 `false`, 터널로 외부 공개할 때 `true`) |
+  | `ANTHROPIC_API_KEY` | [선택] | 있으면 회의록 LLM 파서를 쓸 수 있음 |
+  | `SPRINTBOARD_LLM_MODEL` | [선택] | LLM 모델 (기본 `claude-haiku-5-5`) |
+  | `CLOUDFLARE_TUNNEL_TOKEN` | [선택] | 있으면 `tunnel.sh` 가 이름 붙은 터널(고정 주소), 없으면 임시 주소 |
+- 포트: 슬롯 6 → frontend **5006** / backend 8006. 화면과 API 를 **한 Flask 프로세스가 5006 에서** 함께 낸다(터널 주소 하나, CORS 없음). 8006 은 예약만 하고 쓰지 않는다. 코드는 `ports.json` 의 frontend 값을 읽고 `FRONTEND_PORT` 가 있으면 우선한다.
+
+## 2. 구조
+```
+브라우저 (templates + static/js)
+   │  HTML 페이지 · JSON API(/api/...) · 3초 폴링(/board/version)
+   ▼
+B9 web (Flask app factory, 라우트, 인증·권한 데코레이터, CSRF 헤더 검사, 오류→JSON)
+   │
+   ├─ B3 accounts ─┐
+   ├─ B4 projects ─┤
+   ├─ B5 sprints ──┼─▶ B2 db (sqlite3 연결·스키마) ─▶ instance/sprintboard.db
+   ├─ B6 board ────┘
+   ├─ B7 minutes (규칙 파서 / LLM 파서) ─▶ (선택) Anthropic API
+   └─ B8 characters (프리셋 목록·이미지 처리)
+B1 config ← 모든 블록이 설정을 여기서만 받음
+B10 frontend (templates/static) ← 사무실 장면·화이트보드·드래그
+tunnel.sh / run.sh  ← 실행 스크립트 (cloudflared)
+```
+- 도메인 블록(B3~B6)은 Flask 를 모르고 `sqlite3.Connection` 과 행위자(user id)를 받아 일한다. 권한 검사도 도메인 블록 안에서 한다(라우트가 빠뜨려도 막히게).
+- 오류는 도메인 예외(`ValidationError`·`PermissionDenied`·`NotFound`·`Conflict`)로 던지고 B9 가 HTTP 400·403·404·409 JSON `{error: "한국어 메시지"}` 로 바꾼다.
+
+## 3. 블록 설계
+Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래.
+
+### B1. config
+- 책임: 환경변수·`ports.json` 읽기와 검증 (환경변수를 읽는 유일한 모듈)
+- 위치: `src/config.py`
+- 공개 인터페이스:
+  ```
+  @dataclass(frozen=True) class Settings: secret_key, db_path: Path, tz: ZoneInfo,
+      cookie_secure: bool, anthropic_api_key: str | None, llm_model: str, port: int
+  load_settings() -> Settings   # [필수] 빠지면 SystemExit("환경변수 누락: ..."), 잘못된 TZ·bool 도 SystemExit
+  ```
+- 의존: `.env`, `ports.json`
+
+### B2. db
+- 책임: SQLite 연결(외래키 ON, WAL, Row factory)과 스키마 만들기·버전 올리기, 트랜잭션 도우미
+- 위치: `src/db.py`, `src/schema.sql`
+- 공개 인터페이스:
+  ```
+  connect(db_path: Path) -> sqlite3.Connection
+  init_schema(conn) -> None            # user_version 으로 이미 만든 DB 는 건너뜀
+  transaction(conn) -> ContextManager  # BEGIN IMMEDIATE … COMMIT/ROLLBACK
+  ```
+- 의존: 없음
+
+### B3. accounts
+- 책임: 사용자 가입·로그인 검증·비밀번호 변경·관리자 사용자 관리·로그인 실패 잠금
+- 위치: `src/accounts.py`, `src/manage.py`(첫 관리자 만들기 CLI)
+- 공개 인터페이스:
+  ```
+  signup(conn, login_id, password, display_name) -> User           # 아이디 4~20자 영숫자·_, 비밀번호 8자 이상
+  authenticate(conn, login_id, password, now) -> User               # 실패: ValidationError(같은 메시지), 잠금: PermissionDenied
+  change_password(conn, user_id, old, new) -> None
+  admin_update_user(conn, actor_id, user_id, *, is_active=None, is_admin=None, new_password=None) -> User
+  get_user(conn, user_id) -> User ; list_users(conn, actor_id) -> list[User]
+  python -m src.manage create-admin <login_id>   # 비밀번호는 getpass 로 입력
+  ```
+- 잠금: 같은 아이디 연속 5회 실패 → 5분 거부 (`login_failures` 표, 성공 시 초기화)
+- 의존: B2
+
+### B4. projects
+- 책임: 프로젝트(방) 만들기·테마, 담당자 지정, 참여 요청·승인·거절·내보내기, **접근 권한 판정**
+- 위치: `src/projects.py`
+- 공개 인터페이스:
+  ```
+  create_project(conn, actor_id, name, room_theme, owner_ids) -> Project      # 관리자만
+  update_project(conn, actor_id, project_id, *, name=None, room_theme=None, owner_ids=None) -> Project
+  list_lobby(conn, user_id) -> list[LobbyRoom]      # 모든 방 + 내 상태(none|pending|approved|rejected) + 담당자 여부
+  request_join(conn, user_id, project_id) -> None
+  decide_member(conn, actor_id, project_id, user_id, decision: "approve"|"reject"|"remove") -> None  # 담당자·관리자
+  list_members(conn, actor_id, project_id, status=None) -> list[Member]
+  require_member(conn, user_id, project_id) -> Role   # 승인 멤버·담당자·관리자 아니면 PermissionDenied
+  require_owner(conn, user_id, project_id) -> None
+  ```
+- 의존: B2, B3(get_user)
+
+### B5. sprints
+- 책임: 스프린트 만들기(시작일 규칙)·종료일 수정·현재 스프린트 고르기·D-day·이월
+- 위치: `src/sprints.py`
+- 공개 인터페이스:
+  ```
+  create_sprint(conn, actor_id, project_id, end_date, *, start_date=None, carry_over=True, today) -> Sprint
+      # 첫 스프린트만 start_date 필요, 이후 start = 이전 end + 1일(인자로 주면 ValidationError)
+      # carry_over: 이전 스프린트의 버리지 않은 미완료 일을 새 스프린트에 복사(B6.carry_over 호출)
+  update_end_date(conn, actor_id, sprint_id, end_date) -> Sprint   # 마지막 스프린트만, end ≥ start
+  list_sprints(conn, project_id) -> list[Sprint]
+  current_sprint(conn, project_id) -> Sprint | None                # 마지막 스프린트
+  is_editable(sprint, sprints) -> bool                             # 마지막 스프린트만 보드 수정 가능
+  dday_label(end_date, today) -> str                               # "D-8" | "D-DAY" | "D+2"
+  ```
+- 의존: B2, B4(require_owner), B6(carry_over)
+
+### B6. board
+- 책임: 포스트잇 등록·수정·이동(상태·우선순위·담당자·완료 결과)·버리기·되살리기·이월, 이력 기록, 보드 묶음·진행률·참여자 working 상태, 보드 버전
+- 위치: `src/board.py`, `src/board_rules.py`(상태 전이 규칙, 순수 함수)
+- 공개 인터페이스:
+  ```
+  create_task(conn, actor_id, sprint_id, title, description, priority, *, requester="user"|"all", minutes_id=None) -> Task
+  edit_task(conn, actor_id, task_id, *, title=None, description=None, version) -> Task
+  move_task(conn, actor_id, task_id, MoveRequest, version) -> Task
+      # MoveRequest(to_status, priority=None, assignee_id=None, result=None, position=None)
+      # todo: priority 필요(없으면 기존 값) / doing: assignee 기본 = actor, 승인 멤버만
+      # done: result 공백만이면 ValidationError, completed_by = actor
+      # version 다르면 Conflict, 지난 스프린트면 PermissionDenied
+  discard_task(conn, actor_id, task_id, reason, version) -> Task
+  restore_task(conn, actor_id, task_id) -> Task           # todo 로, 우선순위 유지
+  carry_over(conn, actor_id, from_sprint_id, to_sprint_id) -> int
+  task_history(conn, actor_id, task_id) -> list[HistoryEntry]
+  get_board(conn, actor_id, sprint_id, today) -> BoardView   # 칸·줄 묶음, 참여자(캐릭터·working), 진행률, dday, version
+  board_version(conn, actor_id, project_id) -> int
+  list_trash(conn, actor_id, sprint_id) -> list[Task]
+  progress(tasks) -> Progress                               # 순수 함수
+  ```
+- 모든 변경은 한 트랜잭션에서 ① tasks 갱신(version+1) ② task_history 한 줄 ③ projects.board_version+1
+- 의존: B2, B4(require_member), B5(is_editable)
+
+### B7. minutes
+- 책임: 회의록 글에서 할 일 후보 뽑기(규칙·LLM), 회의록 원문 저장과 일괄 등록
+- 위치: `src/minutes/rule_parser.py`, `src/minutes/llm_parser.py`, `src/minutes/service.py`
+- 공개 인터페이스:
+  ```
+  parse_rules(text: str) -> list[Candidate]          # Candidate(title, priority, source_line)
+  parse_llm(text: str, client, model) -> list[Candidate]   # 구조화 JSON 응답, 형식 틀리면 ParseError
+  extract_candidates(text, settings, use_llm: bool) -> ParseResult(candidates, parser_used, fallback_reason)
+  commit_minutes(conn, actor_id, sprint_id, filename, text, candidates) -> list[Task]  # requester="all"
+  ```
+- 규칙 파서 인식: `- [ ] …`, `* [ ] …`, `TODO:`·`할 일:`·`할일:`·`AI:` 로 시작하는 줄, `## 액션 아이템`·`## Action Items`·`## 할 일` 제목 아래 글머리표. 우선순위 표시 `[높음]·[보통]·[낮음]`, `(P1)·(P2)·(P3)`, 끝의 `!!`(높음)·`!`(보통 위) → 없으면 보통. 표시는 제목에서 뺀다. 같은 제목은 하나로.
+- 입력 제한: 200KB, UTF-8 (아니면 CP949 시도 후 실패 시 ValidationError)
+- 의존: B2, B6(create_task), (선택) anthropic
+
+### B8. characters
+- 책임: 프리셋 정의, 사용자 캐릭터 저장(프리셋·색·소품 또는 업로드 얼굴), 업로드 이미지 처리
+- 위치: `src/characters.py`
+- 공개 인터페이스:
+  ```
+  PRESETS: dict[str, Preset]        # 8종: 사람 4(머리 모양 다름), 고양이·곰·토끼·강아지 귀
+  save_preset(conn, user_id, preset_key, colors: dict, accessory: str | None) -> Character
+  save_upload(conn, user_id, data: bytes) -> Character   # 2MB, 픽셀 수 상한, PNG/JPEG/WebP 만, 가운데 정사각 자르기 → 256px PNG
+  get_character(conn, user_id) -> Character ; avatar_png(conn, user_id) -> bytes | None
+  ```
+- 색은 `#rrggbb` 만, 소품은 정해진 목록(안경·리본·모자·헤드셋·없음)만.
+- 의존: B2, Pillow
+
+### B9. web
+- 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
+- 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`, `src/routes/admin_api.py`, `run.py`
+- 공개 인터페이스: `create_app(settings: Settings, conn_factory=None) -> Flask` 와 아래 HTTP 계약
+  | 메서드 경로 | 설명 |
+  |---|---|
+  | GET `/login` `/signup` `/` `/p/<id>` `/p/<id>/manage` `/admin` `/me` | 페이지 (로그인 필요한 곳은 `/login` 으로) |
+  | POST `/api/login` `/api/logout` `/api/signup` | 인증 |
+  | GET `/api/me` · PUT `/api/me/character` · POST `/api/me/character/image` · PUT `/api/me/password` | 내 정보·캐릭터 |
+  | GET `/api/lobby` · POST `/api/projects/<id>/join` | 로비 |
+  | GET `/api/projects/<id>/board?sprint=<sid>` · GET `/api/projects/<id>/board/version` | 보드·폴링 |
+  | POST `/api/sprints/<sid>/tasks` · PATCH `/api/tasks/<tid>` · POST `/api/tasks/<tid>/move` · `/discard` · `/restore` · GET `/api/tasks/<tid>/history` | 포스트잇 |
+  | GET `/api/sprints/<sid>/trash` | 쓰레기통 |
+  | POST `/api/sprints/<sid>/minutes/parse` · POST `/api/sprints/<sid>/minutes/commit` | 회의록 |
+  | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
+  | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
+  | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
+- CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
+- 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
+- 의존: B1~B8
+
+### B10. frontend
+- 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
+- 위치: `src/templates/*.html`, `src/static/css/{tokens,base,office,board,character}.css`, `src/static/js/{api,board,drag,office,character,minutes,manage}.js`, `src/static/fonts/`
+- 화면 배치 (사무실 `/p/<id>`):
+  ```
+  ┌ 머리: 방 이름 · 스프린트 고르기(지난 것은 "읽기 전용" 표시) · 진행률 막대 · [회의록] [+할 일] ┐
+  │ ┌──────────────── 화이트보드 (화면의 약 70%) ───────────────── D-8 ┐ │
+  │ │ 해야할일      │ 진행중          │ 검증중   │ 완료          │ │
+  │ │ ─높음─────    │ ─🐱 수진─────   │          │ 결과 한 줄    │ │
+  │ │ ─보통─────    │ ─🐻 민수─────   │          │ ✔ 완료자      │ │
+  │ │ ─낮음─────    │                 │          │          🗑   │ │
+  │ └───────────────────────────────────────────────────────────┘ │
+  │  (보드 앞) 일이 없는 캐릭터들이 서서 보드를 바라봄               │
+  │  (바닥) 책상 줄: 진행중 일이 있는 캐릭터가 앉아서 타자           │
+  └ 방 테마: 사무실(나무 바닥·화분·커피) / 교실(칠판 틀·교탁·창문) ┘
+  ```
+- 캐릭터: 인라인 SVG 부품(머리·귀·몸·팔·소품)을 색 변수로 칠함. 자세 2개(서서 뒤로 살짝 돈 3/4 모습, 앉아서 노트북). 업로드면 머리 동그라미 안에 얼굴 그림. 움직임은 CSS 애니메이션(숨쉬기·타자), `prefers-reduced-motion` 이면 멈춤.
+- 드래그: Pointer Events 로 직접 구현(마우스·터치 같음). 놓은 곳(칸·줄·쓰레기통)에 따라 move/discard API. 완료 칸에 놓으면 결과 입력 창, 취소하면 원래 자리. 실패(409 등)면 원래 자리로 되돌리고 안내 후 보드 다시 받기.
+- 클릭: 포스트잇 상세 창 — 내용·요청자(ALL 또는 이름)·담당자·결과·이력, 상태 버튼(해야할일/진행중/검증중/완료/버리기), 담당자 고르기.
+- 폴링: 3초마다 `board/version`, 바뀌었을 때만 보드 전체를 다시 받음. 탭이 안 보이면 멈춤.
+- 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
+- 의존: B9 API
+
+### 실행 스크립트
+- `run.sh`: `.venv/bin/python run.py`
+- `tunnel.sh`: `CLOUDFLARE_TUNNEL_TOKEN` 이 있으면 `cloudflared tunnel run --token …`(고정 주소, 터널의 서비스 대상은 Cloudflare 대시보드에서 `http://localhost:5006`), 없으면 `cloudflared tunnel --url http://localhost:5006` (임시 주소 출력). 토큰은 `.env` 에서 읽는다 (스크립트는 값을 화면에 찍지 않는다).
+
+## 4. 데이터
+SQLite 표 (모든 시각은 UTC ISO8601, 날짜는 `YYYY-MM-DD`):
+```
+users(id PK, login_id UNIQUE, password_hash, display_name, is_admin, is_active, created_at)
+login_failures(login_id PK, count, locked_until)
+characters(user_id PK→users, kind 'preset'|'upload', preset_key, colors_json, accessory, image_png BLOB, updated_at)
+projects(id PK, name UNIQUE, room_theme 'office'|'classroom', board_version, created_by→users, created_at)
+memberships(project_id, user_id, role 'owner'|'member', status 'pending'|'approved'|'rejected',
+            requested_at, decided_by, decided_at, PK(project_id, user_id))
+sprints(id PK, project_id, number, start_date, end_date, created_by, created_at, UNIQUE(project_id, number))
+tasks(id PK, sprint_id→sprints, title, description, status 'todo'|'doing'|'review'|'done',
+      priority 1|2|3, position REAL, requester_kind 'user'|'all', requester_id, created_by, created_at,
+      assignee_id, result, completed_by, completed_at, discarded_by, discarded_at, discard_reason,
+      carried_from_id, carried_to_id, minutes_id→minutes, version)
+task_history(id PK, task_id, actor_id, action 'create'|'edit'|'move'|'discard'|'restore'|'carry',
+             from_status, to_status, from_priority, to_priority, from_assignee, to_assignee, detail, at)
+minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', created_at)
+```
+- 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
+- 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
+- 진행률: 해당 스프린트에서 `discarded_at IS NULL AND carried_to_id IS NULL` 인 일만.
+- 보드 응답(`GET /board`) 요약:
+  ```json
+  {"project": {"id", "name", "room_theme"}, "sprint": {"id", "number", "start_date", "end_date", "dday", "editable"},
+   "sprints": [...], "version": 42, "me": {"id", "role"},
+   "members": [{"id", "name", "character": {...}, "working": true, "doing_count": 2}],
+   "columns": {"todo": {"1": [task], "2": [...], "3": [...]}, "doing": {"<user_id>": [...]},
+               "review": [...], "done": [...]},
+   "progress": {"todo": 5, "doing": 3, "review": 1, "done": 6, "total": 15, "percent": 40},
+   "trash_count": 2}
+  ```
+  task 는 `{id, title, description, status, priority, requester: {"kind": "all"} | {"kind": "user", "name"}, assignee, result, completed_by, completed_at, version, carried_to}`.
+
+## 5. 에러 처리
+| 상황 | 어디서 | 알림 |
+|---|---|---|
+| 필수 환경변수 없음·잘못됨 | B1 시작 시 | SystemExit + 빠진 이름 |
+| 입력 형식(빈 제목, 날짜, 색, 결과 없음) | 도메인 블록 경계 | ValidationError → 400, 화면은 입력칸 옆 안내 |
+| 권한 없음(미승인, 담당자 아님, 지난 스프린트 수정) | 도메인 블록 | PermissionDenied → 403, 화면은 "담당자 승인을 기다리는 중" 등 |
+| 동시에 같은 포스트잇 이동 | B6 version 비교 | Conflict → 409, 화면은 되돌리고 "다른 분이 먼저 옮겼어요" 후 다시 받기 |
+| 업로드 크기 초과·이미지 아님 | B9(MAX_CONTENT_LENGTH)·B8 | 413/400 |
+| LLM 호출 실패·형식 틀림·키 없음 | B7 | 규칙 파서로 대체, 응답 `fallback_reason` 으로 화면에 표시 (예외 삼키지 않고 로그에 종류만) |
+| 로그인 실패·잠금 | B3 | 같은 메시지(아이디 존재 여부 노출 안 함), 잠금은 남은 분 표시 |
+| 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
+
+## 6. 기능 ↔ 블록 매핑
+| 기능 | 블록 |
+|---|---|
+| F1 계정 | B3, B9, B10 |
+| F2 캐릭터 | B8, B9, B10 |
+| F3 프로젝트 사무실 | B4, B9, B10 |
+| F4 참여 승인 | B4, B9, B10 |
+| F5 스프린트 | B5, B6, B9, B10 |
+| F6 D-day | B5, B10 |
+| F7 화이트보드 | B6, B10 |
+| F8 직접 등록 | B6, B9, B10 |
+| F9 회의록 등록 | B7, B6, B9, B10 |
+| F10 이동·이력 | B6, B9, B10 |
+| F11 진행중 담당 | B6, B10 |
+| F12 완료 결과 | B6, B10 |
+| F13 쓰레기통 | B6, B9, B10 |
+| F14 진행률 | B6, B10 |
+| F15 캐릭터 상태 | B6(working), B10 |
+| F16 함께 쓰기 | B6(version), B10(폴링) |
+| F17 외부 접속 | B1, B9(ProxyFix·쿠키), tunnel.sh |
+| F18 귀여운 화면 | B10 |
+
+## 7. 테스트 계획
+테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
+| 구분 | 대상 | 위치 | 주요 케이스 |
+|---|---|---|---|
+| Unit | config | `tests/unit/test_config.py` | 필수 누락 SystemExit, bool·TZ 해석, ports.json·FRONTEND_PORT 우선 |
+| Unit | 상태 전이 규칙 `board_rules` | `tests/unit/test_board_rules.py` | todo→doing 담당자 기본값, done 결과 공백 거부, 우선순위 범위, 역방향 허용 |
+| Unit | 진행률·D-day·시작일 계산 | `tests/unit/test_progress_dday.py` | 0개 0%, 버린·이월 제외, D-1/D-DAY/D+1, 시간대 경계 |
+| Unit | 규칙 파서 | `tests/unit/test_rule_parser.py` | 체크박스·TODO·절 제목 아래 글머리표, 우선순위 표시, 중복 제거, 빈 회의록, 200KB 초과 |
+| Unit | LLM 파서 | `tests/unit/test_llm_parser.py` | 가짜 client 정상 JSON, 형식 틀림 ParseError, 키 없을 때 규칙으로 대체 |
+| Unit | 이미지 처리 | `tests/unit/test_image.py` | PNG·JPEG·WebP 통과→256 PNG, 텍스트 파일·GIF 거부, 2MB·픽셀 상한 초과 거부 |
+| Unit | 비밀번호·아이디 검증·잠금 계산 | `tests/unit/test_accounts_rules.py` | 길이·문자 규칙, 5회 실패 후 잠금·5분 뒤 해제 |
+| Block | B1 config | `tests/block/test_b1_config.py` | `.env` 없는 환경에서 setenv 로 Settings 생성 |
+| Block | B2 db | `tests/block/test_b2_db.py` | 스키마 생성·재실행 무해, 외래키, 트랜잭션 롤백 |
+| Block | B3 accounts | `tests/block/test_b3_accounts.py` | 가입→로그인, 중복 아이디, 비활성 거부, 관리자 초기화, 해시만 저장 |
+| Block | B4 projects | `tests/block/test_b4_projects.py` | 관리자만 생성, 참여 요청→담당자 승인, 일반 멤버 승인 불가, 거절·내보내기 후 require_member 실패 |
+| Block | B5 sprints | `tests/block/test_b5_sprints.py` | 첫 스프린트 시작일 필요, 다음 시작일 자동, 종료일 수정은 마지막만, 이월 |
+| Block | B6 board | `tests/block/test_b6_board.py` | 등록 requester, 이동마다 이력·이동자, version 충돌 409, done 결과·완료자, 버리기·되살리기, 지난 스프린트 수정 거부, 보드 묶음·working·progress |
+| Block | B7 minutes | `tests/block/test_b7_minutes.py` | 파싱→등록 시 requester ALL·원문 저장·올린 사람, LLM 실패 대체 |
+| Block | B8 characters | `tests/block/test_b8_characters.py` | 프리셋 저장·색 검증, 업로드 저장·조회 |
+| Block | B9 web | `tests/block/test_b9_web.py` | Flask test client: 로그인 흐름, 미승인 403, CSRF 헤더 없으면 403, 예외→상태코드, 업로드 413, 아바타 권한, 페이지 렌더 |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | 페이지 HTML 에 보드 뼈대·스크립트·토큰 CSS 가 실리고 `|safe` 없음(템플릿 검사). 드래그·애니메이션은 아래 수동 확인 |
+- 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
+- JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
+
+## 8. 고려했지만 택하지 않은 대안
+- **React/Vue SPA + 별도 backend(8006)**: 빌드 도구·Node 의존성이 생기고 터널 주소가 둘이 된다. 화면이 몇 개뿐이라 템플릿 + 순수 JS 로 충분.
+- **WebSocket/SSE 실시간**: waitress 가 장시간 연결에 약하고 터널 재연결 처리까지 필요. 3초 버전 폴링이 단순하고 요구(몇 초 안 반영)를 만족.
+- **SQLAlchemy ORM·Flask-Login·Flask-WTF**: 표가 적고 권한 검사를 도메인 블록에 두려는 구조에서 얻는 것이 적어 의존성만 늘어남. 세션 + 헤더 CSRF 로 충분.
+- **드래그 라이브러리(SortableJS)**: 칸·줄·쓰레기통·완료 창 같은 판정이 많아 결국 직접 다뤄야 하고, 외부 파일 하나가 는다.
+- **스프린트 마감 때 보드 전체를 JSON 사진으로 저장**: 이력과 따로 놀고 사진 형식이 바뀌면 지난 보드를 못 그린다. 일 자체를 남기고 이월은 복사·연결로 처리.
+- **이미지 원본 그대로 저장**: 메타데이터(위치 정보)·악성 파일 위험. 다시 그려 PNG 로 저장.
+- **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
+
+## 9. ⚠️ 추가 서버 (3000번대)
+없음 (`cloudflared` 는 밖으로 나가는 연결만 하는 클라이언트라 포트를 열지 않는다)
