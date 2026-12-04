@@ -47,9 +47,10 @@
   animation: pixel-bob 0.3s steps(1) infinite;
 }
 
+/* 페이지 좌표로 띄워 스크롤해도 보드·책상과 함께 움직인다 */
 .pickup-walker,
 .pickup-note {
-  position: fixed;
+  position: absolute;
   z-index: 45;
   pointer-events: none;
 }

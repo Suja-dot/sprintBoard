@@ -29,13 +29,17 @@ async function loadBoard() {
   const query = !state.followLatest && state.sprintId ? `?sprint=${state.sprintId}` : "";
   const data = await api(`/api/projects/${projectId}/board${query}`);
   const previous = state.data;
-  const positions = snapshotPositions();
+  // 내가 옮긴 뒤 다시 받기와 폴링이 겹치면 같은 보드를 두 번 받는다. 이미 그린 것이면 그대로 둬서
+  // 막 시작한 움직임(F22)을 지우지 않는다. 버전은 방 단위라 스프린트도 함께 본다.
+  if (previous && data.version === previous.version && data.sprint?.id === previous.sprint?.id) return;
+  const moves = reducedMotion.matches ? [] : pickups(previous, data);
+  const positions = moves.length ? snapshotPositions() : null;
   state.data = data;
   state.version = data.version;
   state.sprintId = data.sprint?.id ?? null;
   clearPickups();
   render();
-  if (!reducedMotion.matches) pickups(previous, data).forEach((item) => playPickup(item, positions));
+  moves.forEach((item) => playPickup(item, positions));
 }
 
 async function poll() {
@@ -193,9 +197,15 @@ function pickups(oldData, newData) {
 }
 
 // 다시 그리기 전 자리: 보드 앞에 서 있던 캐릭터와 포스트잇의 화면 위치
+function pageRect(node) {
+  const rect = node.getBoundingClientRect();
+  return { left: rect.left + window.scrollX, top: rect.top + window.scrollY, width: rect.width,
+    height: rect.height };
+}
+
 function snapshotPositions() {
   const rectsBy = (selector, key, inner) => new Map([...document.querySelectorAll(selector)].map((node) =>
-    [Number(node.dataset[key]), (inner ? node.querySelector(inner) : node).getBoundingClientRect()]));
+    [Number(node.dataset[key]), pageRect(inner ? node.querySelector(inner) : node)]));
   return { people: rectsBy("#board-front .person", "memberId", ".char"),
     notes: rectsBy("#columns .note", "taskId", null) };
 }
@@ -214,7 +224,12 @@ function launch(node, from, to, timing) {
   const path = [{ transform: "translate(0, 0)" },
     { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px)` }];
   return node.animate(path, { duration: timing.duration, easing: `steps(${timing.steps})`, fill: "forwards" })
-    .finished.then(() => {
+    .finished
+    // 다시 그리면서 층을 떼어 내면 브라우저에 따라 움직임이 취소(AbortError)된다 — 예상한 끝이다
+    .catch((error) => {
+      if (error.name !== "AbortError") throw error;
+    })
+    .finally(() => {
       node.remove();
       overlays.delete(node);
     });
@@ -225,18 +240,19 @@ function playPickup(item, positions) {
   const seat = document.querySelector(`#floor .desk[data-member-id="${item.assigneeId}"] .char`);
   const member = state.data.members.find((person) => person.id === item.assigneeId);
   if (!seat || !member) return;
-  const target = seat.getBoundingClientRect();
-  const standing = positions.people.get(item.assigneeId);
-  if (!item.wasWorking && standing) {
+  const target = pageRect(seat);
+  const note = positions.notes.get(item.taskId);
+  // 설계: 서 있던 자리에서, 그 자리를 모르면(방금 들어온 사람) 포스트잇이 있던 칸에서 출발
+  const start = positions.people.get(item.assigneeId) || note;
+  if (!item.wasWorking && start) {
     const walker = el("div", { class: "pickup-walker", "aria-hidden": "true" },
       drawCharacter(member.character, "carrying"));
-    walker.style.width = `${standing.width}px`;
+    walker.style.width = `${target.width}px`;
     seat.classList.add("pickup-waiting");
-    launch(walker, standing, target, { duration: PICKUP_WALK_MS, steps: WALK_STEPS })
+    launch(walker, start, target, { duration: PICKUP_WALK_MS, steps: WALK_STEPS })
       .then(() => seat.classList.remove("pickup-waiting"));
     return;
   }
-  const note = positions.notes.get(item.taskId);
   if (!note) return;
   const from = { left: note.left + note.width / 2, top: note.top + note.height / 2 };
   const to = { left: target.left + target.width / 2, top: target.top + target.height / 2 };
