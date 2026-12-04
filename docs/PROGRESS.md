@@ -24,6 +24,8 @@
 - 2026-12-04: 설계 작성, 미정 7개(FEATURES.md "가정·미정 사항")는 기본값으로 적고 승인 때 확인 요청
 - 2026-12-04: 사용자 추가 요청 — 화이트보드 옆 익명 메모판(F19, 블록 B11 memos). 미정 8(익명성: DB 에 작성자 id 저장 여부)·9(메모 수명·50장 상한) 추가
 
+- 2026-12-04: 설계 승인(a3f17155cb41fc51) 후 구현 전 점검에서 공개 함수 7개(create_task·edit_task·create_sprint·admin_update_user·update_project·commit_minutes·post_memo)의 인자가 ruff max-args 5 를 넘는 것을 발견 → 입력을 dataclass(src/models.py)로 묶도록 DESIGN.md 정정, 재승인 대기
+
 ## 다음에 할 일
 - [x] FEATURES.md, DESIGN.md 작성 후 사용자 승인 요청
 - [ ] 승인 후 B1→B2→B3~B8·B11→B9→B10 순서로 구현·시험

@@ -47,6 +47,7 @@ B10 frontend (templates/static) ← 사무실 장면·화이트보드·드래그
 tunnel.sh / run.sh  ← 실행 스크립트 (cloudflared)
 ```
 - 도메인 블록(B3~B6)은 Flask 를 모르고 `sqlite3.Connection` 과 행위자(user id)를 받아 일한다. 권한 검사도 도메인 블록 안에서 한다(라우트가 빠뜨려도 막히게).
+- 인자가 5개를 넘는 함수는 입력을 frozen dataclass(`TaskDraft`·`TaskEdit`·`SprintPlan`·`MemoDraft`·`MinutesUpload`·`UserChanges`·`ProjectChanges`, `src/models.py`)로 묶는다 (ruff `max-args = 5`, 2026-12-04 정정).
 - 오류는 도메인 예외(`ValidationError`·`PermissionDenied`·`NotFound`·`Conflict`)로 던지고 B9 가 HTTP 400·403·404·409 JSON `{error: "한국어 메시지"}` 로 바꾼다.
 
 ## 3. 블록 설계
@@ -82,7 +83,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   signup(conn, login_id, password, display_name) -> User           # 아이디 4~20자 영숫자·_, 비밀번호 8자 이상
   authenticate(conn, login_id, password, now) -> User               # 실패: ValidationError(같은 메시지), 잠금: PermissionDenied
   change_password(conn, user_id, old, new) -> None
-  admin_update_user(conn, actor_id, user_id, *, is_active=None, is_admin=None, new_password=None) -> User
+  admin_update_user(conn, actor_id, user_id, changes: UserChanges) -> User
+      # UserChanges(is_active=None, is_admin=None, new_password=None)
   get_user(conn, user_id) -> User ; list_users(conn, actor_id) -> list[User]
   python -m src.manage create-admin <login_id>   # 비밀번호는 getpass 로 입력
   ```
@@ -95,7 +97,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 공개 인터페이스:
   ```
   create_project(conn, actor_id, name, room_theme, owner_ids) -> Project      # 관리자만
-  update_project(conn, actor_id, project_id, *, name=None, room_theme=None, owner_ids=None) -> Project
+  update_project(conn, actor_id, project_id, changes: ProjectChanges) -> Project
+      # ProjectChanges(name=None, room_theme=None, owner_ids=None)
   list_lobby(conn, user_id) -> list[LobbyRoom]      # 모든 방 + 내 상태(none|pending|approved|rejected) + 담당자 여부
   request_join(conn, user_id, project_id) -> None
   decide_member(conn, actor_id, project_id, user_id, decision: "approve"|"reject"|"remove") -> None  # 담당자·관리자
@@ -110,7 +113,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치: `src/sprints.py`
 - 공개 인터페이스:
   ```
-  create_sprint(conn, actor_id, project_id, end_date, *, start_date=None, carry_over=True, today) -> Sprint
+  create_sprint(conn, actor_id, project_id, plan: SprintPlan, today) -> Sprint
+      # SprintPlan(end_date, start_date=None, carry_over=True)
       # 첫 스프린트만 start_date 필요, 이후 start = 이전 end + 1일(인자로 주면 ValidationError)
       # carry_over: 이전 스프린트의 버리지 않은 미완료 일을 새 스프린트에 복사(B6.carry_over 호출)
   update_end_date(conn, actor_id, sprint_id, end_date) -> Sprint   # 마지막 스프린트만, end ≥ start
@@ -126,8 +130,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치: `src/board.py`, `src/board_rules.py`(상태 전이 규칙, 순수 함수)
 - 공개 인터페이스:
   ```
-  create_task(conn, actor_id, sprint_id, title, description, priority, *, requester="user"|"all", minutes_id=None) -> Task
-  edit_task(conn, actor_id, task_id, *, title=None, description=None, version) -> Task
+  create_task(conn, actor_id, sprint_id, draft: TaskDraft) -> Task
+      # TaskDraft(title, description="", priority=2, requester="user"|"all", minutes_id=None)
+  edit_task(conn, actor_id, task_id, edit: TaskEdit) -> Task
+      # TaskEdit(version, title=None, description=None)
   move_task(conn, actor_id, task_id, MoveRequest, version) -> Task
       # MoveRequest(to_status, priority=None, assignee_id=None, result=None, position=None)
       # todo: priority 필요(없으면 기존 값) / doing: assignee 기본 = actor, 승인 멤버만
@@ -153,7 +159,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   parse_rules(text: str) -> list[Candidate]          # Candidate(title, priority, source_line)
   parse_llm(text: str, client, model) -> list[Candidate]   # 구조화 JSON 응답, 형식 틀리면 ParseError
   extract_candidates(text, settings, use_llm: bool) -> ParseResult(candidates, parser_used, fallback_reason)
-  commit_minutes(conn, actor_id, sprint_id, filename, text, candidates) -> list[Task]  # requester="all"
+  commit_minutes(conn, actor_id, sprint_id, upload: MinutesUpload) -> list[Task]  # requester="all"
+      # MinutesUpload(filename, text, candidates, parser)
   ```
 - 규칙 파서 인식: `- [ ] …`, `* [ ] …`, `TODO:`·`할 일:`·`할일:`·`AI:` 로 시작하는 줄, `## 액션 아이템`·`## Action Items`·`## 할 일` 제목 아래 글머리표. 우선순위 표시 `[높음]·[보통]·[낮음]`, `(P1)·(P2)·(P3)`, 끝의 `!!`(높음)·`!`(보통 위) → 없으면 보통. 표시는 제목에서 뺀다. 같은 제목은 하나로.
 - 입력 제한: 200KB, UTF-8 (아니면 CP949 시도 후 실패 시 ValidationError)
@@ -177,7 +184,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치: `src/memos.py`
 - 공개 인터페이스:
   ```
-  post_memo(conn, actor_id, project_id, text, *, anonymous=True, color=None) -> MemoView
+  post_memo(conn, actor_id, project_id, draft: MemoDraft) -> MemoView
+      # MemoDraft(text, anonymous=True, color=None)
       # 1~200자(앞뒤 공백 제거 후), 색은 정해진 파스텔 5색 중(없으면 무작위), 프로젝트당 50장 넘으면 ValidationError
   remove_memo(conn, actor_id, memo_id) -> None      # 쓴 사람·담당자·관리자만, 아니면 PermissionDenied
   list_memos(conn, actor_id, project_id) -> list[MemoView]   # 최신순
