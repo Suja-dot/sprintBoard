@@ -93,16 +93,21 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 의존: B2
 
 ### B4. projects
-- 책임: 프로젝트(방) 만들기·테마, 담당자 지정, 참여 요청·승인·거절·내보내기, **접근 권한 판정**
+- 책임: 프로젝트(방) 만들기·테마, 담당자 지정, 초대 코드 만들기·끄기와 코드로 참여, 내보내기, **접근 권한 판정** (2026-12-07: 참여 요청·승인을 초대 코드로 바꿈)
 - 위치: `src/projects.py`
 - 공개 인터페이스:
   ```
   create_project(conn, actor_id, name, room_theme, owner_ids) -> Project      # 관리자만
   update_project(conn, actor_id, project_id, changes: ProjectChanges) -> Project
       # ProjectChanges(name=None, room_theme=None, owner_ids=None)
-  list_lobby(conn, user_id) -> list[LobbyRoom]      # 모든 방 + 내 상태(none|pending|approved|rejected) + 담당자 여부
-  request_join(conn, user_id, project_id) -> None
-  decide_member(conn, actor_id, project_id, user_id, decision: "approve"|"reject"|"remove") -> None  # 담당자·관리자
+  list_lobby(conn, user_id) -> list[LobbyRoom]      # 내가 승인된 참여자인 방만(관리자도) + 담당자 여부
+  list_all_rooms(conn, actor_id) -> list[Room]      # 관리자 화면용 모든 방 (관리자만)
+  make_invite(conn, actor_id, project_id) -> str     # 담당자·관리자. 새 코드를 만들고 예전 코드는 무효
+  clear_invite(conn, actor_id, project_id) -> None   # 담당자·관리자. 코드 끄기
+  invite_of(conn, actor_id, project_id) -> str | None  # 담당자·관리자만 지금 코드를 본다
+  join_by_code(conn, user_id, code, now) -> int      # 맞으면 approved 멤버로 넣고 project_id. 이미 참여 중이면 그 id
+      # 틀리면 ValidationError("초대 코드가 맞지 않아요"), 10분에 5번 틀리면 PermissionDenied(남은 분)
+  remove_member(conn, actor_id, project_id, user_id) -> None   # 담당자·관리자, 담당자는 못 내보냄
   list_members(conn, actor_id, project_id, status=None) -> list[Member]
   require_member(conn, user_id, project_id) -> Role   # 승인 멤버·담당자·관리자 아니면 PermissionDenied
   require_owner(conn, user_id, project_id) -> None
@@ -110,6 +115,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   shares_project(conn, user_a, user_b) -> bool           # 업로드 얼굴을 같은 방 사람에게만 보여 줄 때
   approved_member_ids(conn, project_id) -> set[int] ; bump_version(conn, project_id) -> None  # B6·B11 이 씀
   ```
+- 초대 코드: `src/invite_code.py`(순수 함수) — 헷갈리는 글자(0·O·1·I·L)를 뺀 대문자·숫자 31자에서 `secrets` 로 8자, 화면에는 `ABCD-EFGH` 로. 입력은 대문자로 바꾸고 하이픈·공백을 지운 뒤 비교. 담당자가 다시 봐야 해서 해시가 아닌 원문으로 `projects.invite_code`(부분 UNIQUE)에 둔다. 31^8 ≈ 8.5×10^11 이고 사용자마다 10분에 5번 틀리면 10분 막아(`join_failures`) 맞히기는 사실상 불가능.
+- 코드로 들어오면 `memberships` 를 role 'member'·status 'approved'·decided_by = 본인으로 넣거나(내보내졌던 줄은 고쳐) 보드 버전을 올린다. 'pending' 은 더 만들지 않는다.
 - 의존: B2, B3(get_user)
 
 ### B5. sprints
@@ -230,6 +237,20 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - LLM 총평 프롬프트는 할 일 제목·결과를 `<sprint_facts>` 데이터로만 다루라고 적는다(지시처럼 보이는 글 무시)
 - 의존: B2, B4(require_member), B5(get_sprint·list_sprints·dday_label), B6(task 조회 `board.sprint_tasks`, 셈 기준 `board_rules.is_counted`·`progress`), B7 의 LLM 호출·실패 처리(`minutes.service.run_llm`, `llm_parser.response_json`), (선택) anthropic
 
+### B13. presence
+- 책임: 교실 안 '쓰는 중'(메모판·할 일 쓰기 창, 45초) 표시와 **복도에 지금 있는 사람**(F25)
+- 위치: `src/presence.py`
+- 공개 인터페이스 (복도 부분, 2026-12-07 추가):
+  ```
+  HALL_TTL = 15초
+  hall_here(conn, user_id, now) -> None            # 복도를 보고 있다는 신호(3초마다), hall_presence 줄 고침
+  hall_leave(conn, user_id) -> None                # 교실로 들어가거나 매점으로 내려갈 때 바로 빠짐
+  hall_people(conn, viewer_id, now) -> list[HallPerson]   # TTL 안의 다른 활성 사용자, 들어온 순서
+      # HallPerson {id, name, character(photo_url 은 같은 방 사람·관리자에게만), since}
+  ```
+- 오래된 줄은 `hall_here` 때 함께 지운다(따로 청소 작업 없음).
+- 의존: B2, B4(shares_project), B8(캐릭터)
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
@@ -239,13 +260,15 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/login` `/signup` `/` `/p/<id>` `/p/<id>/manage` `/admin` `/me` `/shop` | 페이지 (로그인 필요한 곳은 `/login` 으로, `/shop` 은 매점) |
   | POST `/api/login` `/api/logout` `/api/signup` | 인증 |
   | GET `/api/me` · PUT `/api/me/character` · POST `/api/me/character/image` · PUT `/api/me/password` | 내 정보·캐릭터 |
-  | GET `/api/lobby` · POST `/api/projects/<id>/join` | 로비 |
+  | GET `/api/lobby` · POST `/api/join` `{code}` → `{project_id}` | 로비 (내 교실만) · 초대 코드로 참여 (2026-12-07, 예전 `/api/projects/<id>/join` 은 없앰) |
+  | POST `/api/hall/here` → `{people}` · POST `/api/hall/leave` | 복도 신호와 지금 복도에 있는 사람들 (F25) |
+  | GET/POST/DELETE `/api/projects/<id>/invite` | 초대 코드 보기·새로 만들기·끄기 (담당자·관리자) |
   | GET `/api/projects/<id>/board?sprint=<sid>` · GET `/api/projects/<id>/board/version` | 보드·폴링 |
   | POST `/api/sprints/<sid>/tasks` · PATCH `/api/tasks/<tid>` · POST `/api/tasks/<tid>/move` · `/discard` · `/restore` · GET `/api/tasks/<tid>/history` | 포스트잇 |
   | GET `/api/sprints/<sid>/trash` · POST `/api/sprints/<sid>/trash/empty` | 쓰레기통 · 비우기(담당자) |
   | POST `/api/projects/<id>/memos` · DELETE `/api/memos/<mid>` | 메모판 (목록은 보드 응답의 `memos`) |
   | POST `/api/sprints/<sid>/minutes/parse` · POST `/api/sprints/<sid>/minutes/commit` | 회의록 |
-  | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
+  | GET `/api/projects/<id>/members` · POST `/api/projects/<id>/members/<uid>/remove` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 (승인·거절은 없앰) |
   | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
   | DELETE `/api/me/character/image` | 사진 얼굴 빼기 |
   | GET `/api/me/coins` | 내 코인 수 `{coins}` (`/api/me`·move 응답에도 `coins`) |
@@ -279,10 +302,12 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 보고서 페이지: 목록은 한 항목 한 줄(넘치면 …), 종이는 높이를 고정하지 않고 min-height(넘쳐도 잘라 버리지 않음) — 분량 상한(분류 6·남은 일 8·사람 10)으로 한 장에 들어가게. `@page { size: A4; margin: 12mm }`, 화면에서는 A4 비율 종이 한 장처럼 보이고 위쪽에 'AI 총평 넣기'(키 있을 때만, 외부 전송 안내), 오른쪽 위에 인쇄·저장 아이콘(저장은 문서 제목을 파일 이름으로 바꾸고 window.print → 'PDF로 저장'), 인쇄할 때는 단추를 숨긴다. 뽑은 날짜는 종이 오른쪽 위·왼쪽 아래에 날짜만. 구성: 머리(방·스프린트 번호·기간·진행 중이면 '중간 정리' 표시) → 숫자 비교 표(이전 대비 ▲▼) → 분류별 완료 목록 → 넘어갈 일 → 참여자별 완료 수 → (AI 총평이면) 총평·핵심 3줄. 귀여운 톤은 유지하되 인쇄용이라 색을 옅게.
 - 일 가져오는 모션(F22): `office.js` 의 순수 함수 `pickups(oldBoard, newBoard)` 가 이전 보드에서 todo 였고 새 보드에서 doing 인 일을 찾아 `[{taskId, assigneeId, wasWorking}]` 로 돌려준다(사람마다 하나). 새 보드를 그린 직후, 그 사람의 새 자리(책상 캐릭터)를 잠깐 숨기고 화면 위 층(`position: fixed`)에 움직임용 캐릭터를 띄워 이전 위치(보드 앞 서 있던 자리, 없으면 포스트잇이 있던 칸)에서 새 책상 위치로 `steps()` 로 옮긴 뒤(약 1.5초) 지우고 책상 캐릭터를 보인다. wasWorking 이면 캐릭터 대신 작은 도트 포스트잇만 날아간다. `prefers-reduced-motion` 이면 건너뛴다. 움직임 중에 다시 그려지면 진행 중인 움직임을 지우고 새 상태를 그대로 보인다. `character.js` 에 자세 "carrying"(앞모습, 두 팔을 들어 머리 위에 노란 포스트잇, 다리 2프레임 걷기) 추가. 서버·API·데이터 변경 없음.
 - 이름표(F23): `.person`(보드 앞)과 `.desk` 를 `tabindex=0` 으로 두고 이름표·진행 글을 말풍선(캐릭터 머리 위 absolute, 최대 폭·말줄임)으로 기본 숨김. 보이는 조건: 마우스는 `:hover`(단 `@media (hover: hover)` 기기만 — 터치는 누른 뒤 :hover 가 남는다), 키보드는 `:focus-visible`, 터치는 office.js 가 pointerup 의 `pointerType === "touch"` 일 때 `.show-name` 토글(혼합 기기 포함), 바깥을 누르면 지움. 3초 다시 그리기 전에 초점·`.show-name` 을 기억했다가 되살린다. 이름과 진행 수는 캐릭터 SVG aria-label("이름, 할 일 n개 진행 중")에 늘 있고 말풍선은 aria-hidden.
-- 확인 창: 브라우저 `window.confirm` 은 쓰지 않는다. `base.html` 의 `#confirm-dialog`(도트풍, 머리줄 X)를 `api.js` 의 `askConfirm({title, message, hint, ok, danger, icon})` 가 채워 열고 Promise<boolean> 으로 답한다 (참여 요청·쓰레기통 비우기·메모 떼기·내보내기).
+- 확인 창: 브라우저 `window.confirm` 은 쓰지 않는다. `base.html` 의 `#confirm-dialog`(도트풍, 머리줄 X)를 `api.js` 의 `askConfirm({title, message, hint, ok, danger, icon})` 가 채워 열고 Promise<boolean> 으로 답한다 (새 초대 코드 만들기·쓰레기통 비우기·메모 떼기·내보내기).
 - 위 막대: 화면 이름 TeamSchool, 내 캐릭터는 얼굴(`initTopbar` 가 `/api/me` 로 받아 `miniAvatar` 로 그림, 꾸미기에서 바꾸면 `setTopbarFace`), 내 코인 칸(`#coin-chip`, 처음 수는 `pages.py` 의 `coin_count(user)` 로 서버가 그림, 완료 이동 응답의 `coins` 로 `setTopbarCoins` 가 고치고 늘면 동전이 돌며 `코인 +n` 알림), 나가기는 도트 아이콘 단추.
 - 코인(`src/coins.py`): 할 일이 완료가 아니다가 완료로 옮겨지면 `move_task` 가 같은 트랜잭션에서 완료한 사람(`completed_by` = 옮긴 사람)에게 1개(`coin_ledger`). 한 일에 한 번: 이월 사슬의 처음 일(`chain_root`)을 `task_id` 로 쓰고 완료 코인은 `task_id` 부분 UNIQUE 라 `INSERT OR IGNORE`. 버리기·되돌리기로 걷지 않고, 방을 없애면 `task_id` 만 NULL(코인은 남음). `coins_of` 는 합계. API: `/api/me` 의 `coins`, `GET /api/me/coins`, `POST /api/tasks/<id>/move` 응답의 `coins`.
 - 매점(`/shop`, `shop.html`·`shop.js`): 복도(`lobby.html`) 첫머리 — 첫 쪽 복도 맨 왼쪽, 첫 교실 앞 — 의 내려가는 계단 `#to-shop`(lobby.js `stairsItem`)으로 간다. 옆에서 본 계단: 맨 위 계단참(`--landing`)과 6단(`span.stair-step`, `--i` 단마다 복도와 같은 벽·굽도리·바닥 선·바닥 무늬를 `--stair-rise` 만큼 내려 그림, 왼쪽 가장자리 테두리 = 한 단 위 디딤판 끝, 내려갈수록 디딤판을 `color-mix` 로 어둡게)이 왼쪽 아래로 내려가 복도 아래 끝 밖으로 이어지고, 벽에 같은 기울기(3/4)의 쇠 난간 `stair-rail.svg`, 그 위에 글자 없이 아래쪽 초록 화살표(`exit-arrow.svg` 를 돌린 것). 교실이 늘면 복도가 오른쪽으로 길어지므로 계단은 첫머리에 두고, `doorsOf(0)` 의 맨 앞 칸(`li.hall-start`, `.classrooms` 왼쪽 여백 `--hall-start` 안에 절대 위치)이라 옆 복도로 넘어가면 첫 쪽 문들과 함께 밀려 간다. 다음 쪽부터는 그 왼쪽 여백이 앞 복도 화살표 자리. 벽·굽도리·바닥 무늬는 가로로 같아 `.hallway` 에 한 번 칠한다. 한 쪽의 문 수는 `--hall-start`·`--hall-side` 를 뺀 너비로 센다. 이 자리 때문에 로비 화면은 `max-width: 80rem`(1440px 에서도 한 쪽 교실 3개). 내 캐릭터는 계단참까지 걸어가 옆모습으로 계단 기울기대로 왼쪽 아래로 내려가 복도 아래 끝 밖으로 사라진 뒤 이동(`.hallway` 가 `overflow: hidden` 이라 잘림), 돌아오면 `/?from=shop` 으로 복도 아래 끝 밖에서 계단을 따라 올라와 계단 옆 바닥에 서서 앞을 본다. 매점 장면은 복도와 같은 벽·굽도리·바닥 위에 왼쪽 계단(`stairs-up.svg`, 위 화살표, 누르면 계단을 올라가 복도로)과 가게 앞(`shop-front.svg`: 간판·줄무늬 차양·내려진 셔터, 간판 글자 `매점`과 셔터에 테이프로 붙인 `준비중..` 쪽지만 HTML). 상품·가격·사기 기능은 아직 없다 (사용자가 상품을 정해 주면 넣는다).
+- 복도 내 교실만·초대 코드(F3·F4, 2026-12-07): 복도에는 `/api/lobby` 가 돌려준 내 교실 문만 있다(불 꺼진 교실·자물쇠·`승인 대기` 쪽지·참여 요청 창은 지운다). 복도 그림 바로 아래 오른쪽 `프로젝트 추가` 왼쪽에 같은 모양의 `프로젝트 참여` 단추 → 도트풍 창(`_dialog.html` 형식)에 코드 한 칸(8자, `ABCD-EFGH` 자리표시, 대소문자 상관없음) → `POST /api/join` → 성공하면 창을 닫고 복도를 새로 그린 뒤 '나'가 그 교실 문으로 걸어가 들어간다. 틀리면 창 안에 안내, 막혔으면 남은 분. 참여한 교실이 하나도 없으면 복도 가운데 안내 쪽지("초대 코드를 받아 `프로젝트 참여`를 누르거나 `프로젝트 추가`로 새 교실을 만드세요"). 담당자 관리(`manage.html`·`manage.js`)의 '참여 요청' 칸은 '초대 코드' 칸으로: 지금 코드(크게, 복사 단추), `새 코드 만들기`(있으면 확인 창: 예전 코드는 더 안 됨), `코드 끄기`. 관리자 화면 교실 목록에 `들어가 보기` 링크(`/p/<id>`).
+- 복도에 함께 있기(F25, `hall-people.js`): 복도 화면은 3초마다(탭이 보일 때만) `POST /api/hall/here` 로 신호를 보내고 지금 복도의 다른 사람들을 받는다. 교실 문·계단으로 떠날 때는 `POST /api/hall/leave`(`fetch keepalive`). 받은 사람을 복도 쪽(페이지)마다 번갈아 나눠 한 쪽에 최대 12명. 새 사람은 지금 쪽의 왼쪽·오른쪽 끝 중 가까운 데서 걸어 들어오고, 목록에서 빠진 사람은 가까운 끝으로 걸어 나가 사라진다. 각자 복도 바닥 띠(문 앞, '나'의 걷는 줄과 같은 높이 범위) 안에서 `idle`(서 있기·두리번)·`walk`(좌우로 몇 걸음~한쪽 끝까지)·`chat`(한가한 둘이 서로에게 걸어가 옆모습으로 마주 보고 말풍선 점을 번갈아, 교실 `wander.js` 의 chat 모양·CSS 를 같이 씀)를 몇 초~십몇 초씩 무작위로 한다. 걷기는 `walk.js`(placeAt·stepTo·walkFacing)로 옆모습, 한꺼번에 걷는 사람은 1/3 정도. 문·계단·화살표·`프로젝트` 단추를 가리지 않게 캐릭터는 `pointer-events` 를 이름 보기에만 쓴다. 이름은 F23 과 같은 말풍선(올리기·초점·터치). 화면 폭이 바뀌면 자리를 다시 고른다. `prefers-reduced-motion` 이면 걷지 않고 자리에 서 있기만. 다른 사람의 자리·이야기는 화면마다 따로 정한다(서버는 누가 있는지만).
 - 클릭: 포스트잇 상세 창(`task-detail.js`, 오른쪽 위 X 로 닫기) — 내용·요청자(ALL 또는 이름)·하는 사람·결과·붙인 사람과 `+N Day`(붙인 날부터 달력 날짜로 센 날 수), 담당자만 `담당자 지정하기`(얼굴·이름 단추, move API 로 그 사람 진행중 줄), 제목·설명은 글자를 눌러 그 자리에서 고치기(PATCH, Enter·바깥 누르기 저장, Esc 그만두기), 댓글(B14), 이력은 X 옆 시계 단추로 여는 따로 창(옮김은 빼고). 상태 바꾸기·버리기 단추는 없다 — 상태는 끌어서만, 버리기는 쓰레기통으로 끌어서.
 - 할 일 붙이기 창: `하나씩 쓰기` / `막 적고 정리하기`(`task-organize.js`) 탭. 정리하기는 `POST /api/sprints/<id>/tasks/organize {text}` 로 후보 `{candidates:[{title, description, priority}], used:'llm'|'lines', reason}` 를 받아 고친 뒤 `POST /tasks/bulk {items}` 로 한 트랜잭션에 붙인다(하나라도 틀리면 하나도 안 붙음, 50개까지).
 - AI 키: 내 정보에서 등록한 사용자 키(`users.ai_key`, FLASK_SECRET_KEY 에서 나눈 열쇠로 HMAC-SHA256 키 흐름 XOR + HMAC 꼬리표, 표준 라이브러리만)를 먼저, 없으면 서버 `ANTHROPIC_API_KEY`. 회의록·정리하기·보고서 총평이 모두 같은 `my_ai_key()` 를 쓴다. API 는 등록 여부와 끝 네 글자만 돌려준다.
@@ -306,6 +331,11 @@ projects(id PK, name UNIQUE, room_theme 'office'|'classroom', board_version, cre
          -- 판 6 에서 더했던 desk_layout(줄·모둠)은 판 7 에서 뺐다 (책상은 줄 배치 하나)
 memberships(project_id, user_id, role 'owner'|'member', status 'pending'|'approved'|'rejected',
             requested_at, decided_by, decided_at, PK(project_id, user_id))
+            -- 판 10: 'pending' 은 더 만들지 않고 판 올릴 때 지운다. 'rejected' = 내보냄(코드로 다시 들어올 수 있음)
+projects.invite_code TEXT, projects.invite_created_at, projects.invite_created_by
+            -- 판 10: 초대 코드(정규화한 8자, 부분 UNIQUE WHERE invite_code IS NOT NULL)
+join_failures(user_id PK→users, count, window_start, locked_until)   -- 판 10: 틀린 초대 코드 잠금
+hall_presence(user_id PK→users, entered_at, seen_at)                 -- 판 10: 지금 복도에 있는 사람 (15초)
 sprints(id PK, project_id, number, start_date, end_date, created_by, created_at, UNIQUE(project_id, number))
 users.ai_key           -- 판 5: 내 AI API 키(감춘 값, 없으면 NULL)
 task_comments(id PK, task_id→tasks, author_id→users, body, created_at)   -- 판 5: 할 일 댓글
@@ -355,7 +385,8 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | F1 계정 | B3, B9, B10 |
 | F2 캐릭터 | B8, B9, B10 |
 | F3 프로젝트 사무실 | B4, B9, B10 |
-| F4 참여 승인 | B4, B9, B10 |
+| F4 초대 코드 참여 | B4, B9, B10 |
+| F25 복도에 함께 있기 | B13, B9, B10 |
 | F5 스프린트 | B5, B6, B9, B10 |
 | F6 D-day | B5, B10 |
 | F7 화이트보드 | B6, B10 |
@@ -390,7 +421,10 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | Block | B1 config | `tests/block/test_b1_config.py` | `.env` 없는 환경에서 setenv 로 Settings 생성 |
 | Block | B2 db | `tests/block/test_b2_db.py` | 스키마 생성·재실행 무해, 외래키, 트랜잭션 롤백 |
 | Block | B3 accounts | `tests/block/test_b3_accounts.py` | 가입→로그인, 중복 아이디, 비활성 거부, 관리자 초기화, 해시만 저장 |
-| Block | B4 projects | `tests/block/test_b4_projects.py` | 관리자만 생성, 참여 요청→담당자 승인, 일반 멤버 승인 불가, 거절·내보내기 후 require_member 실패 |
+| Unit | 초대 코드 | `tests/unit/test_invite_code.py` | 8자·허용 글자만, 정규화(소문자·하이픈·공백), 너무 짧거나 긴 입력 거부 |
+| Block | B4 projects | `tests/block/test_b4_projects.py` | 로비는 참여 교실만(관리자·남의 교실 이름 없음), 담당자만 코드 만들기·보기·끄기(일반 멤버 403), 다시 만들면 예전 코드 거부, 코드로 참여→require_member 통과·보드 버전 오름, 이미 참여면 같은 id, 내보낸 뒤 코드로 다시 참여, 10분 5번 틀림 잠금·풀림, 판 10 올릴 때 pending 줄 지움, 내보내기 후 require_member 실패 |
+| Block | B13 presence | `tests/block/test_b13_presence.py` | (더함) 복도 신호→다른 사람 목록에 보임·나는 없음, 15초 뒤 빠짐, leave 면 바로 빠짐, 비활성 제외, 같은 방 아닌 사람은 photo_url 없음 |
+| Block | B9·B10 복도·초대 | `tests/block/test_b9_web.py`·`test_b10_frontend.py` | `/api/join`·`/api/hall/*`·`/api/projects/<id>/invite` 권한·CSRF, 예전 join·승인 경로 404, lobby.html 에 `프로젝트 참여` 단추, hall-people.js 에 reduced-motion 처리 |
 | Block | B5 sprints | `tests/block/test_b5_sprints.py` | 첫 스프린트 시작일 필요, 다음 시작일 자동, 종료일 수정은 마지막만, 이월 |
 | Block | B6 board | `tests/block/test_b6_board.py` | 등록 requester, 이동마다 이력·이동자, version 충돌 409, done 결과·완료자, 버리기·되살리기, 지난 스프린트 수정 거부, 보드 묶음·working·progress |
 | Block | B15 coins | `tests/block/test_b15_coins.py` | 완료한 사람에게 1개, 완료 칸 안 옮기기·되돌렸다 다시 완료·버렸다 되살려 완료는 더 안 줌, 이월된 일은 같은 일, 방을 없애도 코인 남음, `/api/me`·`/api/me/coins`·move 응답의 coins, 위 막대 코인 칸 |
@@ -424,6 +458,9 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 - **화면 전체를 canvas 하나에 게임처럼 그리기**: 진짜 도트 게임 느낌은 강하지만 글 선택·접근성(스크린 리더)·폼 입력·반응형을 다 새로 만들어야 한다. DOM + CSS + 픽셀 SVG 로 도트풍만 입힌다.
 - **캐릭터를 PNG 스프라이트 시트로**: 색 3가지·소품 조합마다 그림이 필요하다. 픽셀 지도를 코드로 칠하면 지금 데이터 그대로 쓸 수 있다.
 - **서버가 '누가 가져갔다' 사건을 따로 보내기(SSE 등)**: 지금 폴링 구조로도 이전·새 보드를 비교하면 같은 정보를 얻는다. 화면만 바꾼다.
+- **초대 링크(주소에 코드)**: 누르면 바로 들어와 편하지만 주소가 브라우저 기록·메신저 미리보기에 남는다. 요청대로 `프로젝트 참여`에 코드를 넣는 방식만 (나중에 더할 수 있음).
+- **초대 코드를 해시로만 저장**: 담당자가 코드를 다시 볼 수 없어 새로 만들어야 한다. 코드는 교실 참여 권한일 뿐 비밀번호가 아니라 원문으로 두고 틀림 잠금으로 막는다.
+- **복도 사람들의 자리를 서버로 맞추기(위치 주고받기)**: 걷는 동안 0.5초 단위로 위치를 주고받아야 하고 폴링 3초로는 끊겨 보인다. 서버는 누가 있는지만 알고 움직임은 화면마다 그린다 (FEATURES 미정 18).
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
