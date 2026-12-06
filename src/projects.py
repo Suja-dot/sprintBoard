@@ -1,4 +1,8 @@
-"""B4 projects: 프로젝트(방)·담당자·참여 승인, 그리고 접근 권한 판정."""
+"""B4 projects: 프로젝트(방)·담당자·참여 승인, 그리고 접근 권한 판정.
+
+방은 가입한 누구나 만들 수 있고(만든 사람이 담당자), 관리자나 그 방 담당자가 없앨 수 있다.
+할 일을 붙이고 옮기는 일(과제 진행)은 그 방 참여자만 한다 — 관리자도 참여자가 아니면 보기만 한다.
+"""
 
 import sqlite3
 
@@ -7,13 +11,15 @@ from src.db import row_dict, transaction, utc_now_iso
 from src.errors import NotFound, PermissionDenied, ValidationError
 from src.models import ProjectChanges
 
-ROOM_THEMES = ("office", "classroom")
+ROOM_THEME = "classroom"  # 방 테마는 교실 하나로 합쳤다
 MAX_PROJECT_NAME = 30
+MAX_ROOMS_PER_USER = 10  # 관리자가 아닌 사람이 만들 수 있는 방 수
 DECISIONS = ("approve", "reject", "remove")
 ROLE_ADMIN = "admin"
 ROLE_OWNER = "owner"
 ROLE_MEMBER = "member"
 NOT_MEMBER_MSG = "이 방의 담당자 승인을 받아야 볼 수 있어요."
+NOT_PARTICIPANT_MSG = "이 방 참여자만 할 일을 붙이거나 옮길 수 있어요."
 
 
 def get_project(conn: sqlite3.Connection, project_id: int) -> dict:
@@ -28,12 +34,6 @@ def _clean_name(name: str) -> str:
     if not cleaned or len(cleaned) > MAX_PROJECT_NAME:
         raise ValidationError(f"프로젝트 이름은 1~{MAX_PROJECT_NAME}자로 적어 주세요.")
     return cleaned
-
-
-def _check_theme(room_theme: str) -> str:
-    if room_theme not in ROOM_THEMES:
-        raise ValidationError("방 테마는 사무실(office) 또는 교실(classroom) 중에서 골라 주세요.")
-    return room_theme
 
 
 def _set_owners(
@@ -66,20 +66,63 @@ def _check_name_free(conn: sqlite3.Connection, name: str, project_id: int | None
         raise ValidationError("같은 이름의 프로젝트가 이미 있어요.")
 
 
+def _check_room_quota(conn: sqlite3.Connection, actor_id: int) -> None:
+    made = conn.execute(
+        "SELECT COUNT(*) AS n FROM projects WHERE created_by = ?", (actor_id,)
+    ).fetchone()["n"]
+    if made >= MAX_ROOMS_PER_USER:
+        raise ValidationError(f"방은 한 사람이 {MAX_ROOMS_PER_USER}개까지 만들 수 있어요.")
+
+
 def create_project(
-    conn: sqlite3.Connection, actor_id: int, name: str, room_theme: str, owner_ids: tuple[int, ...]
+    conn: sqlite3.Connection, actor_id: int, name: str, owner_ids: tuple[int, ...] = ()
 ) -> dict:
-    require_admin(conn, actor_id)
+    """가입한 누구나 방을 만든다. 담당자는 만든 사람이고, 관리자만 다른 사람을 담당자로 정할 수
+    있다.
+    """
+    get_user(conn, actor_id)
     cleaned = _clean_name(name)
-    _check_theme(room_theme)
+    admin = is_admin(conn, actor_id)
+    owners = tuple(owner_ids) if admin and owner_ids else (actor_id,)
     with transaction(conn):
+        if not admin:
+            _check_room_quota(conn, actor_id)
         _check_name_free(conn, cleaned, None)
         cursor = conn.execute(
             "INSERT INTO projects (name, room_theme, created_by, created_at) VALUES (?, ?, ?, ?)",
-            (cleaned, room_theme, actor_id, utc_now_iso()),
+            (cleaned, ROOM_THEME, actor_id, utc_now_iso()),
         )
-        _set_owners(conn, cursor.lastrowid, tuple(owner_ids), actor_id)
+        _set_owners(conn, cursor.lastrowid, owners, actor_id)
     return get_project(conn, cursor.lastrowid)
+
+
+# 방을 없앨 때 지우는 순서: 다른 표가 가리키는 줄보다 가리키는 줄을 먼저 지운다
+_DELETE_STATEMENTS = (
+    "DELETE FROM task_history WHERE task_id IN (SELECT t.id FROM tasks t"
+    " JOIN sprints s ON s.id = t.sprint_id WHERE s.project_id = ?)",
+    "DELETE FROM task_comments WHERE task_id IN (SELECT t.id FROM tasks t"
+    " JOIN sprints s ON s.id = t.sprint_id WHERE s.project_id = ?)",
+    "DELETE FROM tasks WHERE sprint_id IN (SELECT id FROM sprints WHERE project_id = ?)",
+    "DELETE FROM minutes WHERE sprint_id IN (SELECT id FROM sprints WHERE project_id = ?)",
+    "DELETE FROM sprints WHERE project_id = ?",
+    "DELETE FROM writers WHERE project_id = ?",
+    "DELETE FROM memos WHERE project_id = ?",
+    "DELETE FROM memberships WHERE project_id = ?",
+    "DELETE FROM projects WHERE id = ?",
+)
+
+
+def delete_project(
+    conn: sqlite3.Connection, actor_id: int, project_id: int, confirm_name: str | None
+) -> None:
+    """관리자나 그 방 담당자만. 실수로 지우지 않게 방 이름을 그대로 적어야 한다. 되돌릴 수 없다."""
+    require_owner(conn, actor_id, project_id)
+    project = get_project(conn, project_id)
+    if (confirm_name or "").strip() != project["name"]:
+        raise ValidationError("없애려면 방 이름을 똑같이 적어 주세요.")
+    with transaction(conn):
+        for statement in _DELETE_STATEMENTS:
+            conn.execute(statement, (project_id,))
 
 
 def update_project(
@@ -92,11 +135,6 @@ def update_project(
             cleaned = _clean_name(changes.name)
             _check_name_free(conn, cleaned, project_id)
             conn.execute("UPDATE projects SET name = ? WHERE id = ?", (cleaned, project_id))
-        if changes.room_theme is not None:
-            conn.execute(
-                "UPDATE projects SET room_theme = ? WHERE id = ?",
-                (_check_theme(changes.room_theme), project_id),
-            )
         if changes.owner_ids is not None:
             _set_owners(conn, project_id, tuple(changes.owner_ids), actor_id)
         bump_version(conn, project_id)
@@ -113,14 +151,29 @@ def _membership(conn: sqlite3.Connection, user_id: int, project_id: int) -> dict
 
 
 def require_member(conn: sqlite3.Connection, user_id: int, project_id: int) -> str:
-    """승인된 참여자·담당자·관리자면 역할 이름을, 아니면 PermissionDenied."""
+    """승인된 참여자·담당자·관리자면 역할 이름을, 아니면 PermissionDenied. 방을 보는 권한이다.
+
+    관리자는 그 방 참여자여도 관리자 권한(담당자 관리·메모 떼기)을 그대로 쓴다.
+    """
     get_project(conn, project_id)
+    if is_admin(conn, user_id):
+        return ROLE_ADMIN
     membership = _membership(conn, user_id, project_id)
     if membership and membership["status"] == "approved":
         return membership["role"]
-    if is_admin(conn, user_id):
-        return ROLE_ADMIN
     raise PermissionDenied(NOT_MEMBER_MSG)
+
+
+def is_participant(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
+    membership = _membership(conn, user_id, project_id)
+    return bool(membership and membership["status"] == "approved")
+
+
+def require_participant(conn: sqlite3.Connection, user_id: int, project_id: int) -> None:
+    """할 일을 붙이고 옮길 권한: 그 방에 승인된 참여자(담당자 포함)만. 관리자도 참여자여야 한다."""
+    get_project(conn, project_id)
+    if not is_participant(conn, user_id, project_id):
+        raise PermissionDenied(NOT_PARTICIPANT_MSG)
 
 
 def require_owner(conn: sqlite3.Connection, user_id: int, project_id: int) -> None:
@@ -163,20 +216,30 @@ def _lobby_room(row: dict, admin: bool) -> dict:
 
 
 def request_join(conn: sqlite3.Connection, user_id: int, project_id: int) -> None:
+    """참여 요청. 관리자는 누구를 들일지 정할 수 있는 사람이라 요청하면 바로 참여자가 된다."""
     get_project(conn, project_id)
     membership = _membership(conn, user_id, project_id)
     if membership and membership["status"] == "approved":
         raise ValidationError("이미 이 방의 참여자예요.")
-    if membership and membership["status"] == "pending":
+    admin = is_admin(conn, user_id)
+    if membership and membership["status"] == "pending" and not admin:
         return
+    now = utc_now_iso()
+    status, decided_by, decided_at = (
+        ("approved", user_id, now) if admin else ("pending", None, None)
+    )
     with transaction(conn):
         conn.execute(
-            "INSERT INTO memberships (project_id, user_id, role, status, requested_at)"
-            " VALUES (?, ?, 'member', 'pending', ?)"
-            " ON CONFLICT(project_id, user_id) DO UPDATE SET status = 'pending',"
-            " requested_at = excluded.requested_at, decided_by = NULL, decided_at = NULL",
-            (project_id, user_id, utc_now_iso()),
+            "INSERT INTO memberships"
+            " (project_id, user_id, role, status, requested_at, decided_by, decided_at)"
+            " VALUES (?, ?, 'member', ?, ?, ?, ?)"
+            " ON CONFLICT(project_id, user_id) DO UPDATE SET status = excluded.status,"
+            " requested_at = excluded.requested_at, decided_by = excluded.decided_by,"
+            " decided_at = excluded.decided_at",
+            (project_id, user_id, status, now, decided_by, decided_at),
         )
+        if admin:
+            bump_version(conn, project_id)
 
 
 def _next_status(membership: dict | None, decision: str) -> str:
@@ -242,6 +305,18 @@ def bump_version(conn: sqlite3.Connection, project_id: int) -> None:
     conn.execute(
         "UPDATE projects SET board_version = board_version + 1 WHERE id = ?", (project_id,)
     )
+
+
+def bump_rooms_of(conn: sqlite3.Connection, user_id: int) -> None:
+    """그 사람이 들어 있는 교실 보드를 모두 새로 받게 한다 (이름을 바꾸면 이름표·포스트잇에 보이는
+    이름도 바뀐다).
+    """
+    with transaction(conn):
+        conn.execute(
+            "UPDATE projects SET board_version = board_version + 1"
+            " WHERE id IN (SELECT project_id FROM memberships WHERE user_id = ?)",
+            (user_id,),
+        )
 
 
 def shares_project(conn: sqlite3.Connection, user_a: int, user_b: int) -> bool:

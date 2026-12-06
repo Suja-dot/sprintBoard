@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}내 정보{% endblock %}
+{% block content %}
+<main class="page account-page">
+  <h1>내 정보</h1>
+  <section class="card account-card" aria-labelledby="name-title">
+    <h2 id="name-title">이름 바꾸기</h2>
+    <dl class="account-facts">
+      <dt>아이디</dt><dd>{{ user.login_id }}</dd>
+      {% if user.is_admin %}<dt>권한</dt><dd>관리자</dd>{% endif %}
+    </dl>
+    <form id="name-form" novalidate>
+      <div class="field">
+        <label for="name-input">이름 (교실 보드·이름표에 보여요)</label>
+        <input id="name-input" type="text" maxlength="{{ max_name_len }}" autocomplete="nickname" value="{{ user.display_name }}" required>
+      </div>
+      <p class="error-text" id="name-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">바꾸기</button>
+    </form>
+    <p class="hint account-note">아이디는 바꿀 수 없어요. 캐릭터 모습은 <a href="{{ url_for('pages.my_page') }}">내 캐릭터</a>에서 바꿔요.</p>
+  </section>
+
+  <section class="card account-card" aria-labelledby="password-title">
+    <h2 id="password-title">비밀번호 바꾸기</h2>
+    <form id="password-form" novalidate>
+      <div class="field"><label for="pw-old">지금 비밀번호</label><input id="pw-old" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="pw-new">새 비밀번호 (8자 이상)</label><input id="pw-new" type="password" autocomplete="new-password"></div>
+      <p class="error-text" id="pw-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">바꾸기</button>
+    </form>
+  </section>
+
+  <section class="card account-card" id="ai-key" aria-labelledby="ai-key-title">
+    <h2 id="ai-key-title">AI API 키</h2>
+    <p class="hint">Anthropic API 키를 한 번 등록해 두면 AI 기능을 쓸 수 있어요:
+      회의록에서 할 일 뽑기, 막 적은 글을 할 일로 정리하기, 스프린트 정리 AI 총평.
+      키는 <a href="https://console.anthropic.com/settings/keys" rel="noopener noreferrer" target="_blank">Anthropic 콘솔</a>에서 만들어요.</p>
+    <p class="ai-key-status" id="ai-key-status" role="status">확인하는 중…</p>
+    <form id="ai-key-form" novalidate>
+      <div class="field">
+        <label for="ai-key-input" id="ai-key-label">API 키</label>
+        <input id="ai-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+      </div>
+      <p class="error-text" id="ai-key-error" role="alert"></p>
+      <div class="row">
+        <button class="btn btn-primary" id="ai-key-save" type="submit">등록하기</button>
+        <button class="btn btn-danger" id="ai-key-remove" type="button" hidden>지우기</button>
+      </div>
+    </form>
+    <p class="hint account-note">키는 감춰서 저장하고 화면에는 끝 네 글자만 보여요. AI 기능을 쓰면 그 글(회의록·할 일)이
+      Anthropic 으로 보내지고, 쓴 만큼 내 키로 요금이 나가요.</p>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/account.js') }}"></script>{% endblock %}

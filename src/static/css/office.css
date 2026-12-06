@@ -1,85 +1,162 @@
-/* 사무실·교실 장면 (8비트 도트): 벽(화이트보드·메모판), 보드 앞(서 있는 캐릭터), 바닥(책상·프린터기) */
+/* 교실 장면 (8비트 도트): 벽(화이트보드·메모판), 보드 앞 통로(나가는 화살표·할 일 쓰는 사람·복합기·쓰레기통), 바닥(컴퓨터 책상).
+   쉬는 사람들은 보드 앞 통로와 바닥 위에 겹친 층(.wander)에서 돌아다닌다 */
 
+/* 방 이름·스프린트는 화이트보드 제목으로 옮겼다. 머리줄에는 진행률과 회의록·담당자 관리만 */
 .office-head {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
-  padding: var(--space-3) var(--space-5);
-}
-
-.office-head h1 {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-
-.room-icon {
-  width: 1.25em;
-  height: 1.25em;
-}
-
-.sprint-picker {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.sprint-picker select {
-  width: auto;
-  min-width: 12rem;
+  padding: var(--space-3) var(--space-5) var(--space-1);
 }
 
 .progress {
+  display: flex;
   flex: 1 1 16rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   min-width: 12rem;
 }
 
-/* HP 막대처럼 칸이 나뉜 진행률 */
-.progress-bar {
-  display: flex;
-  height: 1.25rem;
-  margin: var(--px);
-  background:
-    repeating-linear-gradient(90deg, transparent 0 calc(var(--px) * 5), rgb(59 47 58 / 12%) 0 calc(var(--px) * 6)),
-    var(--white);
+/* 완료도: 도트 게임 체력 막대처럼 어두운 빈 칸에 흰 테두리, 10칸 눈금.
+   왼쪽부터 완료(초록) · 진행중(노랑) · 아직 시작 안 한 해야할일(까망) 칸이 할 일 수만큼 찬다. 글자 범례는 없이 색으로만 */
+.hp-tag {
+  padding: 0 0.35em;
+  font-family: var(--font-title);
+  font-size: var(--fs-2);
+  line-height: 1.4;
+  color: var(--lemon);
+  background: var(--ink);
   box-shadow: var(--pixel-outline);
 }
 
-.progress-bar span {
-  height: 100%;
-  transition: width 0.4s steps(6);
-}
-
-.progress-bar .seg-done,
-.legend-dot.seg-done {
-  background: var(--mint);
-}
-
-.progress-bar .seg-review,
-.legend-dot.seg-review {
-  background: var(--sky);
-}
-
-.progress-bar .seg-doing,
-.legend-dot.seg-doing {
-  background: var(--lemon);
-}
-
-.progress-label {
-  font-size: var(--fs-2);
-  color: var(--ink-soft);
+.progress-bar {
+  position: relative;
   display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
+  flex: 1 1 10rem;
+  min-width: 10rem;
+  height: 1.25rem;
+  margin: calc(var(--px) * 2);
+  background: var(--hp-empty);
+  box-shadow: 0 0 0 var(--px) var(--white), 0 0 0 calc(var(--px) * 2) var(--ink);
 }
 
-.legend-dot {
-  display: inline-block;
-  width: 0.7em;
-  height: 0.7em;
-  margin-right: 0.3em;
-  box-shadow: 0 0 0 var(--px) var(--ink);
+.progress-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - var(--px)), rgb(59 47 58 / 45%) 0 10%);
+  pointer-events: none;
+}
+
+.hp-part {
+  display: block;
+  flex: none;
+  height: 100%;
+  box-shadow:
+    inset 0 calc(var(--px) * 2) 0 0 rgb(255 255 255 / 45%),
+    inset 0 calc(var(--px) * -2) 0 0 rgb(59 47 58 / 25%);
+  transition: width 0.6s steps(8);
+}
+
+/* 할 일을 끝내 완료도가 오르면: 초록 칸을 따라 흰 빛이 두 번 훑고 지나가고, 차오른 끝 쪽에 도트 별이 반짝반짝 */
+.hp-gain .hp-done {
+  background-image: linear-gradient(90deg, transparent 0 40%, rgb(255 255 255 / 75%) 40% 55%, transparent 55%);
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  animation: hp-shine 0.9s steps(6) 2;
+}
+
+@keyframes hp-shine {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.hp-spark {
+  --spark: var(--px);
+
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  width: var(--spark);
+  height: var(--spark);
+  margin: calc(var(--spark) / -2) 0 0 calc(var(--spark) / -2);
+  background: var(--white);
+  box-shadow:
+    0 calc(var(--spark) * -1) 0 0 var(--white),
+    0 var(--spark) 0 0 var(--white),
+    calc(var(--spark) * -1) 0 0 0 var(--white),
+    var(--spark) 0 0 0 var(--white);
+  opacity: 0;
+  pointer-events: none;
+  animation: hp-spark 0.6s steps(1) 0.35s 3;
+}
+
+.hp-spark.s1 {
+  top: 10%;
+  animation-delay: 0.5s;
+}
+
+.hp-spark.s2 {
+  top: 85%;
+  animation-delay: 0.65s;
+}
+
+.hp-spark.s3 {
+  top: 25%;
+  animation-delay: 0.8s;
+}
+
+.hp-spark:is(.s1, .s3) {
+  background: var(--lemon);
+  box-shadow:
+    0 calc(var(--spark) * -1) 0 0 var(--lemon),
+    0 var(--spark) 0 0 var(--lemon),
+    calc(var(--spark) * -1) 0 0 0 var(--lemon),
+    var(--spark) 0 0 0 var(--lemon);
+}
+
+@keyframes hp-spark {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  33% {
+    opacity: 1;
+    transform: scale(2);
+  }
+
+  66% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.hp-done {
+  --hp-color: var(--hp-high);
+}
+
+.hp-doing {
+  --hp-color: var(--hp-mid);
+}
+
+.hp-todo {
+  --hp-color: var(--hp-todo);
+}
+
+.hp-part {
+  background-color: var(--hp-color);
 }
 
 .room {
@@ -99,47 +176,101 @@
   --floor-dark: var(--floor-classroom-dark);
 }
 
+/* 벽: 화이트보드·메모판. 보드 높이는 화면에 맞춰 고정해 아래 바닥(책상)도 함께 보이게 */
 .wall {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 15rem;
-  gap: var(--space-5);
-  padding: var(--space-5) var(--space-5) 0;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-5) 0;
   position: relative;
 }
 
+/* 보드 앞 통로부터 바닥 끝까지: 돌아다니는 사람들의 층(.wander)이 이 위에 겹친다 */
+.room-lower {
+  position: relative;
+}
+
+/* 보드 앞: 벽 아랫부분과 발밑 바닥 띠. 벽처럼 두 칸으로 나눠
+   화이트보드 앞(나가는 화살표·할 일 쓰는 사람·복합기·쓰레기통)과 메모판 앞(메모 쓰는 사람)이 각각 그 아래에 있다 */
 .board-front {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: var(--space-6);
+  min-height: 6rem;
+  padding: var(--space-2) var(--space-5) 0;
+  background: linear-gradient(var(--wall) 66%, var(--floor) 66%);
+}
+
+.front-board {
+  position: relative;
+  min-height: 5.5rem;
+}
+
+/* 로비로 나가는 도트 화살표: 화이트보드 아래 왼쪽 벽. 마우스를 올리면 왼쪽으로 까딱까딱 */
+.exit-arrow {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+}
+
+.exit-arrow img {
+  width: 3rem;
+  height: auto;
+}
+
+.exit-arrow:hover img,
+.exit-arrow:focus-visible img {
+  animation: arrow-nudge 0.6s steps(1) infinite;
+}
+
+@keyframes arrow-nudge {
+  50% {
+    transform: translateX(calc(var(--px) * -2));
+  }
+}
+
+/* 할 일 붙이기 창을 연 사람: 나가는 화살표 오른쪽, 해야할일 칸 앞에 서서 보드를 보며(뒷모습) 쓴다.
+   복합기·쓰레기통 자리까지는 넘어가지 않는다 */
+.front-task {
+  position: absolute;
+  left: calc(3rem + var(--space-5));
+  right: calc(9rem + var(--space-6));
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+
+.front-task > .person {
+  pointer-events: auto;
+}
+
+.front-memo {
   display: flex;
   justify-content: center;
   align-items: flex-end;
   gap: var(--space-4);
   flex-wrap: wrap;
-  min-height: 8rem;
-  padding: var(--space-3) var(--space-5) 0;
-  background: linear-gradient(var(--wall) 62%, var(--floor) 62%);
 }
 
-/* 바닥: 체크무늬 타일 */
+/* 바닥: 체크무늬 타일. 책상 무리는 가운데(한 줄에 둘씩), 맨 아래는 걸어 다니는 뒤 통로.
+   책상 무리 옆과 책상 사이·줄 사이는 쉬는 사람들이 다니는 통로다 */
 .floor {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
   justify-content: center;
-  align-items: flex-end;
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  align-items: flex-start;
+  padding: var(--space-5) var(--space-6) 3.5rem;
   background:
     conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
-      0 0 / 3rem 3rem,
+      0 0 / 2.5rem 2.5rem,
     var(--floor);
-  min-height: 10rem;
-}
-
-.floor-empty {
-  align-self: center;
-  margin: 0;
-  padding: var(--space-1) var(--space-3);
-  background: var(--paper);
-  font-size: var(--fs-2);
-  box-shadow: var(--pixel-outline);
+  min-height: max(10rem, 24vh);
 }
 
 .person {
@@ -154,6 +285,107 @@
   width: 4rem;
   height: auto;
   overflow: visible;
+}
+
+/* 돌아다니는 사람들: 발밑 가운데를 기준으로 자리를 잡고(wander.js), 아래에 선 사람이 앞에 보인다 */
+.wander {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.wander .person {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
+  pointer-events: auto;
+}
+
+.wander .person:hover,
+.wander .person:focus-visible,
+.wander .person.show-name {
+  z-index: 10000;
+}
+
+/* 포스트잇을 끌고 가는 동안에는 사람이 쓰레기통·칸을 가리지 않게 */
+body:has(.note.dragging) .wander .person {
+  pointer-events: none;
+}
+
+.wander .person.leaving {
+  opacity: 0;
+  transition: opacity 0.5s steps(3);
+}
+
+/* 쓰는 중 말풍선: 펜 든 손(뒷모습의 오른쪽) 위에서 점 세 개가 하나씩 찍혔다 지워진다 */
+.write-bubble {
+  position: absolute;
+  top: -1.2rem;
+  right: -0.7rem;
+  width: 1.75rem;
+  height: 1rem;
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
+}
+
+.write-bubble::before {
+  content: "";
+  position: absolute;
+  top: 0.375rem;
+  left: 0.3rem;
+  width: 1.15rem;
+  height: 0.25rem;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 0.25rem, transparent 0 0.45rem);
+  animation: write-dots 1.2s steps(1) infinite;
+}
+
+@keyframes write-dots {
+  0% {
+    width: 0.25rem;
+  }
+
+  33% {
+    width: 0.7rem;
+  }
+
+  66% {
+    width: 1.15rem;
+  }
+}
+
+/* 생각 풍선: 화이트보드 앞에서 생각할 때 머리 위에 물음표가 떴다 사라졌다 */
+.think-bubble {
+  position: absolute;
+  top: -1.1rem;
+  left: 0.2rem;
+  display: none;
+  min-width: 1.4rem;
+  padding: 0 0.3em;
+  background: var(--white);
+  font-family: var(--font-title);
+  font-size: var(--fs-2);
+  line-height: 1.3;
+  text-align: center;
+  box-shadow: var(--pixel-outline);
+}
+
+.person.thinking .think-bubble {
+  display: block;
+  animation: think-pop 3.2s steps(1) infinite;
+}
+
+@keyframes think-pop {
+  0%,
+  55% {
+    opacity: 1;
+  }
+
+  60%,
+  100% {
+    opacity: 0;
+  }
 }
 
 .name-tag {
@@ -176,12 +408,39 @@
   aspect-ratio: 1;
 }
 
+/* 책상 무리: 한 줄에 둘씩, 셋째부터는 뒷줄(아래)에. 책상은 모두 같은 너비 */
+/* 책상 줄: 사람 수에 따라 한 줄에 1·2·3·4개 (office.js perRow). 모두 교실 앞을 보고 앉는다 */
+.desk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  column-gap: 4.5rem;
+  row-gap: 2.5rem;
+}
+
+.desk-grid.per-1 {
+  grid-template-columns: auto;
+}
+
+.desk-grid.per-3 {
+  grid-template-columns: repeat(3, auto);
+  column-gap: 4rem;
+}
+
+.desk-grid.per-4 {
+  grid-template-columns: repeat(4, auto);
+  column-gap: 3.5rem;
+}
+
+/* 컴퓨터 책상: 사람은 책상 너머 의자에 앉아 이쪽을 보고, 모니터는 그 사람 쪽을 본다.
+   그래서 우리에게는 모니터 뒷면과, 그 뒤로 눈 아래가 가려진 얼굴이 보인다.
+   --cell: 캐릭터 한 칸(16칸이 캐릭터 너비), --desk-y: 상판 윗선 = 앉은 사람의 19째 줄 */
 .desk {
+  --cell: 0.25rem;
+  --desk-y: calc(var(--cell) * 19);
+
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 9rem;
+  width: 10rem;
+  height: calc(var(--desk-y) + var(--cell) * 4 + 1.5rem);
 }
 
 .desk-top {
@@ -199,6 +458,257 @@
   height: 1.5rem;
   border-left: calc(var(--px) * 2) solid var(--ink);
   border-right: calc(var(--px) * 2) solid var(--ink);
+}
+
+/* 앉은 사람(빈자리는 빈 의자)은 책상 가운데 너머에. 19째 줄부터는 상판이 가린다 */
+.desk > .person,
+.desk > .seat {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.desk > .person > .char,
+.desk .char-seat {
+  display: block;
+  width: calc(var(--cell) * 16);
+  height: auto;
+}
+
+/* 상판(윗면과 앞쪽 두꺼운 모서리)과 다리: 앉은 사람보다 앞에 */
+.desk > .desk-top {
+  position: absolute;
+  z-index: 2;
+  top: var(--desk-y);
+  left: 0;
+  height: calc(var(--cell) * 4);
+  margin: 0;
+  box-shadow: var(--pixel-outline), inset 0 calc(var(--px) * -3) 0 0 var(--wood-dark);
+}
+
+.desk > .desk-legs {
+  position: absolute;
+  top: calc(var(--desk-y) + var(--cell) * 4);
+  left: 10%;
+}
+
+/* 모니터 뒷면: 상판 가운데에 서서 앉은 사람의 눈 아래(9째 줄부터)를 가린다. 켜져 있으면 전원 불이 깜박 */
+.desk-top .monitor {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - var(--cell));
+  width: calc(var(--cell) * 12);
+  height: auto;
+  transform: translateX(-50%);
+}
+
+/* 쌓인 서류: 상판 왼쪽에 한 장씩 겹쳐 쌓인다. 새로 쌓인 장은 위에서 툭 떨어진다 */
+.paper-stack {
+  position: absolute;
+  left: 0.6rem;
+  bottom: calc(100% - var(--cell));
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.paper-sheet {
+  width: 1.9rem;
+  height: calc(var(--px) * 2);
+  background: var(--white);
+  box-shadow:
+    calc(var(--px) * -1) 0 0 0 var(--ink),
+    var(--px) 0 0 0 var(--ink),
+    0 calc(var(--px) * -1) 0 0 var(--line);
+}
+
+.paper-sheet:nth-child(odd) {
+  transform: translateX(var(--px));
+}
+
+.paper-sheet:nth-child(4n) {
+  transform: translateX(calc(var(--px) * -1));
+}
+
+.paper-sheet:last-child {
+  box-shadow: var(--pixel-outline);
+}
+
+.paper-sheet-new {
+  animation: sheet-drop 0.6s steps(3) both;
+}
+
+@keyframes sheet-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-1.5rem);
+  }
+}
+
+/* 일이 많으면(3개~) 머리 옆으로 땀방울이 또르르. 졸 때와 만세할 때는 안 흘린다 */
+.sweat {
+  position: absolute;
+  top: calc(var(--cell) * 4);
+  right: calc(var(--cell) * 1);
+  width: calc(var(--px) * 2);
+  height: calc(var(--px) * 3);
+  background: var(--sky);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+  animation: sweat-drop 1.4s steps(4) infinite;
+}
+
+.desk:is(.mood-doze, .mood-cheer) .sweat {
+  display: none;
+}
+
+@keyframes sweat-drop {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  80% {
+    opacity: 1;
+    transform: translateY(1.2rem);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(1.2rem);
+  }
+}
+
+/* 책상에서 하는 일 말풍선: 머리 싸매기 'ㅠㅠ' · 화이팅 · 생각 '?' · 졸기 'Zzz' · 만세 (타자 칠 때는 없다) */
+.mood-bubble {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: calc(100% - var(--cell) * 2);
+  display: none;
+  padding: 0 0.3em;
+  background: var(--white);
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--pixel-outline);
+}
+
+.desk:is(.mood-hold, .mood-fight, .mood-think, .mood-doze, .mood-cheer) .mood-bubble {
+  display: block;
+  animation: bubble-pop 2.4s steps(1) infinite;
+}
+
+.desk.mood-fight .mood-bubble {
+  color: var(--accent-deep);
+  animation-duration: 0.9s;
+}
+
+.desk.mood-doze .mood-bubble {
+  animation: doze-float 2.4s steps(3) infinite;
+}
+
+/* 만세: 반짝이는 노란 말풍선이 통통 */
+.desk.mood-cheer .mood-bubble,
+.cheer-bubble {
+  color: var(--ink);
+  background: var(--lemon);
+  font-family: var(--font-title);
+  animation: cheer-pop 0.6s steps(1) infinite;
+}
+
+@keyframes cheer-pop {
+  50% {
+    transform: translateY(-0.25rem);
+  }
+}
+
+@keyframes bubble-pop {
+  0%,
+  70% {
+    opacity: 1;
+  }
+
+  75%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes doze-float {
+  0% {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+
+  30%,
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-0.4rem);
+  }
+}
+
+/* 할 일을 끝낸 사람이 서서 만세할 때 머리 위에 뜨는 말풍선 */
+.cheer-bubble {
+  position: absolute;
+  top: -1.1rem;
+  left: 50%;
+  display: none;
+  margin-left: -1.4rem;
+  padding: 0 0.3em;
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--pixel-outline);
+}
+
+.person.cheering .cheer-bubble {
+  display: block;
+}
+
+/* 말풍선: 도트 세 개. 둘이 마주 보고 이야기할 때 번갈아 떠서 서로 이야기하는 것처럼. 바라보는 쪽에 뜬다 */
+.talk-bubble {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.4rem;
+  display: none;
+  width: 1.6rem;
+  height: 1rem;
+  background:
+    radial-gradient(circle, var(--ink) 0 calc(var(--px) * 0.9), transparent 0) 0 0 / 33.3% 100% repeat-x,
+    var(--white);
+  box-shadow: var(--pixel-outline);
+  opacity: 0;
+  animation: talk 2.4s steps(1) infinite;
+}
+
+.person.talking .talk-bubble {
+  display: block;
+}
+
+.talk-1 .talk-bubble {
+  animation-delay: -1.2s;
+}
+
+.face-left .talk-bubble {
+  right: auto;
+  left: -0.4rem;
+}
+
+@keyframes talk {
+  0%,
+  45% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
 }
 
 /* 이름 말풍선 (F23): 평소 숨기고, 캐릭터에 마우스를 올리거나 초점이 오거나(.show-name: 터치) 보인다 */
@@ -266,86 +776,99 @@
   box-shadow: var(--pixel-outline);
 }
 
-.desk-deco {
+/* 복합기 (F20): 쓰레기통 왼쪽 옆 바닥에 책상 없이 서 있다 */
+.copier {
   position: absolute;
-  top: -1.4rem;
-  right: 0.2rem;
-  font-size: var(--fs-4);
-  z-index: 2;
+  right: calc(4rem + var(--space-4));
+  bottom: 0;
+  display: block;
 }
 
-/* 프린터기 (F20) */
-.printer-desk {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 8rem;
-  margin-right: auto;
-}
-
-.printer {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: none;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.printer img {
+.copier img {
+  display: block;
   width: 4.5rem;
   height: auto;
-  aspect-ratio: 1;
+  aspect-ratio: 18 / 22;
 }
 
-.printer:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
+.copier:disabled img {
+  filter: grayscale(0.6);
 }
 
-.printer-label {
-  font-family: var(--font-title);
-  font-size: var(--fs-2);
-  background: var(--lemon);
-  padding: 0.1em 0.5em;
-  box-shadow: var(--pixel-outline);
+/* 마우스를 올리면 복합기가 덜덜 떨며 종이가 나오는 틈에서 종이 끝이 빼꼼 나온다 */
+.copier:hover:not(:disabled, .printing) img,
+.copier:focus-visible:not(.printing) img {
+  animation: printer-shake 0.3s steps(1) infinite;
 }
 
+.copier:hover:not(:disabled, .printing) .printer-paper,
+.copier:focus-visible:not(.printing) .printer-paper {
+  animation: paper-peek 0.9s steps(3) infinite alternate;
+}
+
+@keyframes printer-shake {
+  50% {
+    transform: translateX(calc(var(--px) * -1));
+  }
+}
+
+@keyframes paper-peek {
+  to {
+    transform: translateX(-0.5rem);
+  }
+}
+
+/* 종이가 나오는 틈(복합기 9째 줄) 안의 종이 한 장. 뽑을 때 왼쪽으로 쭉 밀려 나와 떨어진다 */
 .printer-paper {
   position: absolute;
-  top: 0.4rem;
-  left: 50%;
-  width: 2.2rem;
-  height: 0;
-  margin-left: -1.1rem;
+  top: calc(100% * 9 / 22);
+  left: calc(100% * 3 / 18);
+  width: 2rem;
+  height: 0.25rem;
   background: var(--white);
-  box-shadow: var(--pixel-outline);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+  opacity: 0;
 }
 
-.printer.printing .printer-paper {
+.copier:hover .printer-paper,
+.copier:focus-visible .printer-paper,
+.copier.printing .printer-paper {
+  opacity: 1;
+}
+
+.copier.printing .printer-paper {
   animation: print-out 0.8s steps(5) forwards;
 }
 
 @keyframes print-out {
-  from {
-    height: 0;
+  60% {
+    transform: translateX(-1.75rem);
   }
 
   to {
-    height: 2rem;
-    transform: translateY(-1.6rem);
+    transform: translate(-2rem, 1rem);
+    opacity: 0;
   }
 }
 
 @media (max-width: 1024px) {
   .wall {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 메모판이 화이트보드 아래로 내려가면 보드 앞도 한 줄로 */
+  .board-front {
+    display: flex;
+    gap: var(--space-4);
+  }
+
+  .front-board {
+    flex: 1;
+  }
+
+  /* 좁아지면 책상은 한 줄에 셋까지 */
+  .desk-grid.per-4 {
+    grid-template-columns: repeat(3, auto);
   }
 }
 
@@ -367,76 +890,913 @@
   }
 
   .desk {
-    width: 7rem;
+    --cell: 0.21875rem;
+
+    width: 8.5rem;
   }
 
-  .printer-desk {
-    margin-right: 0;
+  .desk-grid {
+    column-gap: 3.5rem;
+  }
+
+}
+
+/* 좁은 화면: 바닥 양옆 여백을 줄이고 책상 사이도 좁힌다 */
+@media (max-width: 760px) {
+  .floor {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .desk-grid,
+  .desk-grid:is(.per-3, .per-4) {
+    grid-template-columns: repeat(2, auto);
+    column-gap: 2.5rem;
+  }
+
+  .desk-grid.per-1 {
+    grid-template-columns: auto;
   }
 }
 
-/* 로비: 복도의 방 문 */
+/* 로비: 학교 복도 한 줄. 위는 벽, 아래쪽은 굽도리 판, 맨 아래는 복도 바닥이고 그 위에 교실 미닫이 문이 늘어선다.
+   한 화면에 들어가는 만큼(--door-slot 한 칸에 문 하나, lobby.js 가 --per-page 로 정함)만 보이고,
+   교실이 더 있으면 양 끝 벽의 화살표를 눌러 옆 복도로 넘어간다 (내 캐릭터가 걸어가면 화면이 넘어간다).
+   내 캐릭터(.hall-me)는 복도 위에 겹쳐 서 있다가 누른 문 앞까지 걸어간다 */
+/* 복도 첫머리 매점 계단 자리까지 한 줄에 넣으려고 다른 화면보다 조금 넓게 쓴다 */
+.page.lobby {
+  max-width: 80rem;
+}
+
 .lobby-head {
   margin-bottom: var(--space-4);
 }
 
-.doors {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--space-5);
-}
+/* 벽·굽도리·바닥 무늬는 가로로 같으므로 복도 전체에 한 번 칠한다 (밀리는 문들도 같은 벽 위에 있다) */
+.hallway {
+  --hall-row: 18rem;
+  --hall-floor: 3.5rem;
+  --door-slot: 20rem;  /* 교실 하나(벽 + 문 + 벽 + 창문 + 다음 교실까지 벽)가 차지하는 가장 좁은 너비 */
+  --hall-side: 3.5rem;   /* 오른쪽 끝 화살표 자리 */
+  --landing: 1.5rem;     /* 매점 계단: 맨 위 계단참(복도 바닥 그대로) */
+  --stair-run: 1rem;     /* 한 단 너비 */
+  --stair-rise: 0.75rem; /* 한 단 높이 (난간 그림 stair-rail.svg 의 기울기 3/4 와 같게) */
+  --hall-start: 7.5rem;  /* 왼쪽 첫머리 = 계단참 + 6단 (lobby.js 가 숫자로 읽는다). 다음 쪽부터는 앞 복도 화살표 자리 */
 
-.door {
-  display: flex;
-  flex-direction: column;
-  margin: var(--px);
-  background: var(--white);
-  box-shadow: var(--pixel-box);
-}
-
-.door-frame {
   position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  aspect-ratio: 16 / 9;
+  overflow: hidden;  /* 계단을 내려가는 내 캐릭터는 복도 아래 끝에서 가려진다 */
+  margin: var(--px);
+  box-shadow: var(--pixel-box);
   background:
-    repeating-linear-gradient(0deg, transparent 0 calc(var(--px) * 7), rgb(59 47 58 / 8%) 0 calc(var(--px) * 8)),
-    var(--wall-office);
-  border-bottom: var(--px) solid var(--ink);
-}
-
-.door.theme-classroom .door-frame {
-  background:
-    repeating-linear-gradient(0deg, transparent 0 calc(var(--px) * 7), rgb(59 47 58 / 8%) 0 calc(var(--px) * 8)),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(var(--hall-row) - var(--hall-floor) - 3.5rem),
+      #b9d8b5 0 calc(var(--hall-row) - var(--hall-floor) - 3.25rem),
+      #cfe5cc 0 calc(var(--hall-row) - var(--hall-floor)),
+      var(--ink) 0 calc(var(--hall-row) - var(--hall-floor) + var(--px)),
+      var(--floor-classroom) 0 var(--hall-row)
+    ),
     var(--wall-classroom);
 }
 
-.door-frame img {
-  width: 40%;
-  aspect-ratio: 1;
-  object-fit: contain;
+/* 옆 복도로 넘어갈 때 지금 문들과 옆 복도 문들이 나란히 한꺼번에 밀려 간다.
+   밀리는 트랙 바깥의 움직이지 않는 창(.hall-view)이 복도 밖으로 나간 문들을 자른다 */
+.hall-view {
+  overflow: hidden;
 }
 
-.door-knob {
+.hall-track {
+  position: relative;
+}
+
+.classrooms {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--hall-side) 0 var(--hall-start);
+  display: grid;
+  grid-template-columns: repeat(var(--per-page, 1), minmax(0, 1fr));
+  grid-template-rows: var(--hall-row);
+  height: var(--hall-row);
+}
+
+.classrooms.incoming {
   position: absolute;
-  right: 1rem;
-  top: 50%;
-  width: 0.9rem;
-  height: 0.9rem;
-  background: var(--lemon);
+  top: 0;
+  width: 100%;
+}
+
+.classrooms.from-right {
+  left: 100%;
+}
+
+.classrooms.from-left {
+  right: 100%;
+}
+
+/* 교실 한 칸: 왼쪽에 미닫이 문, 벽을 조금 두고 오른쪽에 교실 창문. 문과 창문은 한 교실로 붙여 두고,
+   창문과 다음 교실 문 사이에는 벽을 넉넉히 둔다 (칸 양쪽 여백 + 남는 너비) */
+.classroom {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 2.25rem;
+  padding: 0 1.25rem var(--hall-floor);
+}
+
+/* 교실 창문: 문 유리창과 같은 높이에서 시작하는 나무틀 미닫이 창 두 짝(가운데 창살)과 아래 창턱.
+   불이 켜진 교실은 유리가 밝고, 아니면 어둡다. 안쪽 모습(커튼·화분·블라인드·그림)은 교실마다 다르다 */
+.hall-window {
+  --window-width: 6.5rem;   /* 가장 좁을 때 */
+  --window-basis: 7rem;
+  --glass-height: 4.25rem;
+
+  display: flex;
+  flex: 0 1 var(--window-basis);
+  flex-direction: column;
+  min-width: var(--window-width);
+  margin-bottom: 4rem;  /* 유리 위쪽이 문 유리창 위쪽(문 위에서 0.75rem)과 맞게 */
+}
+
+.win-glass {
+  position: relative;
+  display: block;
+  height: var(--glass-height);
+  overflow: hidden;
+  background: var(--glass-dark);
+  box-shadow:
+    0 0 0 var(--px) var(--ink),
+    0 0 0 calc(var(--px) * 3) var(--wood-dark),
+    0 0 0 calc(var(--px) * 4) var(--ink);
+}
+
+.classroom.is-open .win-glass {
+  background: #ffe9a3;
+}
+
+/* 가운데 창살: 커튼·화분보다 앞(유리창 틀) */
+.win-glass::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: linear-gradient(90deg, transparent calc(50% - var(--px)), var(--wood-dark) 0 calc(50% + var(--px)), transparent 0);
+}
+
+.win-sill {
+  display: block;
+  height: 0.5rem;
+  margin: calc(var(--px) * 4) calc(var(--px) * -5) 0;
+  background: var(--wood);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
+/* 불 꺼진 교실은 창 안쪽 물건도 어둡게 */
+.classroom:not(.is-open) .win-glass > * {
+  filter: brightness(0.55) saturate(0.8);
+}
+
+.cloth-pink {
+  --cloth: #ffc2d1;
+  --cloth-dark: #e89aae;
+}
+
+.cloth-sky {
+  --cloth: #cfe4ff;
+  --cloth-dark: #8fb8e8;
+}
+
+.cloth-mint {
+  --cloth: #c4efd9;
+  --cloth-dark: #8fcfb0;
+}
+
+.cloth-lemon {
+  --cloth: #fff0a0;
+  --cloth-dark: #e8cf5c;
+}
+
+/* 그냥 유리: 비스듬한 빛 두 줄 */
+.win-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 18%, rgb(255 255 255 / 55%) 0 25%, transparent 0 33%,
+    rgb(255 255 255 / 40%) 0 37%, transparent 0);
+}
+
+/* 커튼 침: 양쪽에서 가운데까지 주름진 커튼, 아래 단 */
+.win-curtain,
+.win-drape {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(90deg, var(--cloth) 0 0.5rem, var(--cloth-dark) 0 0.75rem);
+  box-shadow: inset 0 calc(var(--px) * -2) 0 0 var(--cloth-dark);
+}
+
+.win-curtain {
+  width: 50%;
+}
+
+.win-curtain.left,
+.win-drape.left {
+  left: 0;
+}
+
+.win-curtain.right,
+.win-drape.right {
+  right: 0;
+}
+
+/* 커튼 묶음: 양 끝에 좁게 모아 끈으로 묶었다 */
+.win-drape {
+  width: 22%;
+  background:
+    linear-gradient(transparent 52%, var(--accent-deep) 0 60%, transparent 0),
+    repeating-linear-gradient(90deg, var(--cloth) 0 0.375rem, var(--cloth-dark) 0 0.5rem);
+}
+
+/* 블라인드: 위쪽 반쯤 내려온 가로 살과 아래 손잡이 막대 */
+.win-blind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 58%;
+  background: repeating-linear-gradient(180deg, #f4f6f8 0 0.3rem, #c9d2dc 0 0.4rem);
+  box-shadow: 0 var(--px) 0 0 var(--steel), 0 calc(var(--px) * 2) 0 0 var(--ink);
+}
+
+/* 창턱 안쪽에 놓인 화분·선인장, 유리에 붙인 그림 (도트 그림, 1칸 = 0.25rem) */
+.win-prop {
+  position: absolute;
+  z-index: 1;
+  image-rendering: pixelated;
+}
+
+.prop-flower {
+  bottom: 0;
+  left: 0.5rem;
+  width: 2.25rem;
+}
+
+.prop-cactus {
+  bottom: 0;
+  right: 0.375rem;
+  width: 3.5rem;
+}
+
+.prop-drawing {
+  top: 0.375rem;
+  left: 0.5rem;
+  width: 2.75rem;
+  transform: rotate(-4deg);
+}
+
+/* 복도 양 끝 벽의 화살표: 누르면 내 캐릭터가 그쪽 끝까지 걸어가고 화면이 옆 복도로 넘어간다 */
+.hall-arrow {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--hall-floor) + 1.25rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hall-side);
+}
+
+.hall-prev {
+  left: 0;
+}
+
+.hall-prev {
+  width: var(--hall-start);
+}
+
+.hall-next {
+  right: 0;
+}
+
+.hall-arrow img {
+  width: 2.5rem;
+  height: auto;
+}
+
+/* 오른쪽 화살표는 나가는 화살표 그림을 좌우로 뒤집어 쓴다 */
+.hall-next img {
+  transform: scaleX(-1);
+}
+
+.hall-prev:hover img,
+.hall-prev:focus-visible img {
+  animation: arrow-nudge 0.6s steps(1) infinite;
+}
+
+.hall-next:hover img,
+.hall-next:focus-visible img {
+  animation: arrow-nudge-right 0.6s steps(1) infinite;
+}
+
+@keyframes arrow-nudge-right {
+  0% {
+    transform: scaleX(-1);
+  }
+
+  50% {
+    transform: scaleX(-1) translateX(calc(var(--px) * -2));
+  }
+}
+
+/* 복도 첫머리(첫 쪽 복도 맨 왼쪽, 첫 교실 앞)의 아래층 매점 계단. 교실이 늘면 복도는 오른쪽으로 길어지므로
+   계단은 늘 첫머리에 있다. 옆에서 본 계단처럼, 바닥·바닥 선·굽도리가 한 단씩 왼쪽 아래로 내려가며(복도와 같은 무늬를
+   단마다 --stair-rise 만큼 내린 것) 복도 아래 끝 밖으로 이어지고, 내려갈수록 디딤판이 어두워진다.
+   벽에는 같은 기울기로 내려가는 쇠 난간, 그 위에 글자 없이 아래쪽 초록 화살표만.
+   누르면 내 캐릭터가 계단참까지 걸어가 계단을 따라 왼쪽 아래로 내려가며 복도 아래 끝으로 사라진다 */
+.hall-start {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--hall-start);
+}
+
+.hall-stairs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* 계단 한 단: 이 단의 바닥 선(--line) 위는 벽·굽도리, 아래는 디딤판. 왼쪽 가장자리의 테두리는 한 단 위 디딤판의 끝 */
+.stair-step {
+  --line: calc(var(--hall-row) - var(--hall-floor) + var(--i) * var(--stair-rise));
+  --tread: color-mix(in srgb, var(--floor-classroom), var(--ink) calc(var(--i) * 9%));
+
+  flex: none;
+  width: var(--stair-run);
+  background:
+    linear-gradient(90deg, var(--ink) 0 var(--px), transparent 0) 0 var(--line) / 100% 100% no-repeat,
+    linear-gradient(
+      180deg,
+      var(--wall-classroom) 0 calc(var(--line) - 3.5rem),
+      #b9d8b5 0 calc(var(--line) - 3.25rem),
+      #cfe5cc 0 var(--line),
+      var(--ink) 0 calc(var(--line) + var(--px)),
+      var(--tread) 0
+    );
+}
+
+/* 맨 위 계단참은 복도 바닥 그대로 (왼쪽 끝만 내려가는 첫 단의 테두리) */
+.stair-step:first-child {
+  width: var(--landing);
+}
+
+/* 벽 난간: 계단참 위 조금부터 계단과 같은 기울기로 왼쪽 아래로 (그림 26×24 칸, 1칸 = 한 단 너비의 1/4) */
+.stair-rail {
+  position: absolute;
+  top: calc(var(--hall-row) - var(--hall-floor) - 2.5rem);
+  right: calc(var(--landing) - var(--stair-run) / 2);
+  width: calc(6.5 * var(--stair-run));
+  height: auto;
+}
+
+/* 난간 위 벽의 초록 화살표: 나가는 화살표 그림을 아래로 돌린 것 */
+.stairs-down-arrow {
+  --arrow: 2.25rem;
+
+  position: absolute;
+  top: calc(var(--hall-row) - var(--hall-floor) - 7rem);
+  right: calc(var(--landing) + 2.5 * var(--stair-run) - var(--arrow) / 2);
+  width: var(--arrow);
+  height: auto;
+  transform: rotate(-90deg);
+}
+
+.hall-stairs:hover .stairs-down-arrow,
+.hall-stairs:focus-visible .stairs-down-arrow {
+  animation: arrow-nudge-down 0.6s steps(1) infinite;
+}
+
+.hall-stairs:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * -3);
+}
+
+@keyframes arrow-nudge-down {
+  0% {
+    transform: rotate(-90deg);
+  }
+
+  50% {
+    transform: rotate(-90deg) translateX(calc(var(--px) * -2));
+  }
+}
+
+/* 몇 번째 복도인지: 오른쪽 위 벽에 붙은 작은 표지 (1 / 3) */
+.hall-page {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-3);
+  right: var(--space-4);
+  padding: 0 0.5em;
+  background: var(--white);
+  font-family: var(--font-title);
+  font-size: var(--fs-1);
+  line-height: 1.6;
   box-shadow: var(--pixel-outline);
 }
 
-.door-body {
+.classroom-door {
+  position: relative;
+  display: block;
+  width: 7rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.classroom-door:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * 3);
+}
+
+/* 잠긴 교실의 문은 누르는 곳이 아니다 (누르는 곳은 자물쇠) */
+div.classroom-door {
+  cursor: default;
+}
+
+/* 반 표지판: 문 위 벽에 납작하게 붙은 작은 판 (학교의 '2-6' 표지판처럼) */
+.door-plate {
+  position: absolute;
+  z-index: 1;
+  top: -3.5rem;
+  left: 50%;
+  display: block;
+  width: 5.5rem;
+  transform: translateX(-50%);
+}
+
+.plate-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.75rem;
+  padding: 0.1em 0.35em;
+  background: var(--white);
+  border-top: calc(var(--px) * 2) solid var(--board-ink);
+  box-shadow: 0 0 0 var(--px) var(--board-ink), 0 0 0 calc(var(--px) * 2) var(--ink);
+}
+
+.plate-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--board-ink);
+  font-family: var(--font-title);
+  font-size: var(--fs-1);
+  line-height: 1.2;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 문틀과 교실 안: 문이 열리면 안이 보인다. 들어갈 수 있는 교실은 불이 켜져 있다 */
+.door-way {
+  position: relative;
+  display: block;
+  height: 9.5rem;
+  background: linear-gradient(#6c5a70 0 62%, #57475a 0);
+  box-shadow:
+    0 0 0 var(--px) var(--ink),
+    0 0 0 calc(var(--px) * 3) var(--wood-dark),
+    0 0 0 calc(var(--px) * 4) var(--ink);
+}
+
+.classroom.is-open .door-way {
+  background: linear-gradient(#fff3c4 0 62%, #e8c98a 0);
+}
+
+/* 미닫이 문 두 짝: 나무 문짝마다 위쪽 유리창(십자 살). 오른쪽 문짝에 손잡이가 있고,
+   열 때는 오른쪽 문짝이 왼쪽 문짝 앞으로 드르륵 밀려 반쪽만 열린다 */
+.door-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: block;
+  width: 50%;
+  background: var(--wood);
+  box-shadow: 0 0 0 var(--px) var(--ink), inset 0 calc(var(--px) * -3) 0 0 var(--wood-dark);
+}
+
+.door-fixed {
+  left: 0;
+}
+
+.door-slide {
+  left: 50%;
+  z-index: 1;
+  transition: transform 0.5s steps(5);
+}
+
+.door-window {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.45rem;
+  right: 0.45rem;
+  height: 3.6rem;
+  background:
+    linear-gradient(transparent 46%, var(--wood-dark) 0 54%, transparent 0),
+    linear-gradient(90deg, transparent 45%, var(--wood-dark) 0 55%, transparent 0),
+    var(--glass-dark);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
+.door-handle {
+  position: absolute;
+  top: 55%;
+  right: 0.4rem;
+  width: calc(var(--px) * 2);
+  height: 1.4rem;
+  background: var(--ink);
+}
+
+/* 들어갈 수 있는 교실은 유리창에 불빛이 비친다. 아니면 불이 꺼져 유리창이 어둡다 (위 기본값 --glass-dark) */
+.classroom.is-open .door-window {
+  background:
+    linear-gradient(transparent 46%, var(--wood-dark) 0 54%, transparent 0),
+    linear-gradient(90deg, transparent 45%, var(--wood-dark) 0 55%, transparent 0),
+    #ffe9a3;
+}
+
+/* 문에 붙은 쪽지: 승인 대기. 자물쇠(오른쪽 문짝 손잡이)와 문 앞에 선 캐릭터(오른쪽 문짝 앞)를 피해 왼쪽 문짝 아래쪽에 */
+.door-note {
+  position: absolute;
+  z-index: 2;
+  left: 25%;
+  top: 6.4rem;
+  padding: 0.1em 0.45em;
+  background: var(--memo-yellow);
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--pixel-outline);
+  transform: translateX(-50%) rotate(-3deg);
+}
+
+/* 들어갈 수 없는 교실(참여하지 않음·승인 대기): 오른쪽 문짝 손잡이에 작은 자물쇠가 걸려 있다.
+   고리가 손잡이(문 높이 55%~, 오른쪽에서 0.4rem)를 감싸도록 손잡이 한가운데 아래에 매단다.
+   그림은 작지만 누르는 곳은 44px. 누르면 내 캐릭터가 걸어가 자물쇠를 덜컹거리고 참여를 요청한다 */
+.door-lock {
+  position: absolute;
+  z-index: 3;
+  top: 5.5rem;
+  left: calc(100% - 0.4rem - var(--px));
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.door-lock img {
+  display: block;
+  width: 1.25rem;
+  height: auto;
+  image-rendering: pixelated;
+  transform-origin: 50% 0;
+}
+
+.door-lock:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * -1);
+}
+
+/* 자물쇠에 마우스를 올리면 살랑, 문 앞에 가서 열어 보려 할 때는 덜컹덜컹 */
+.door-lock:hover img,
+.door-lock:focus-visible img {
+  animation: lock-swing 0.6s steps(1) infinite;
+}
+
+.classroom.knocking .door-lock img {
+  animation: lock-jiggle 0.2s steps(1) infinite;
+}
+
+@keyframes lock-swing {
+  50% {
+    transform: translateX(var(--px));
+  }
+}
+
+@keyframes lock-jiggle {
+  0% {
+    transform: translate(calc(var(--px) * -2), 0);
+  }
+
+  50% {
+    transform: translate(calc(var(--px) * 2), var(--px));
+  }
+}
+
+/* 들어갈 수 있는 교실 문에 마우스를 올리면 문이 옆으로 한 칸 드르륵, 들어갈 때는 열리고, 잠긴 문을 열어 보려 하면 덜컹덜컹 */
+a.classroom-door:hover .door-slide,
+a.classroom-door:focus-visible .door-slide {
+  animation: door-rattle 0.5s steps(1) infinite;
+}
+
+.classroom.opening .door-slide {
+  animation: none;
+  transform: translateX(-100%);
+}
+
+.classroom.knocking .door-slide {
+  animation: door-rattle 0.2s steps(1) infinite;
+}
+
+@keyframes door-rattle {
+  0% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(calc(var(--px) * 2));
+  }
+}
+
+/* 새 교실 만들기 단추: 복도 그림 바로 아래 오른쪽 */
+.lobby-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}
+
+/* 복도의 내 캐릭터: 발밑 가운데를 기준으로 서고, 머리 위에 '나' 이름표 */
+.hall-me {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  align-items: flex-start;
-  padding: var(--space-4);
+  align-items: center;
+  pointer-events: none;
+  transition: opacity 0.35s steps(3);
+}
+
+.hall-me > .char {
+  width: 3rem;
+  height: auto;
+}
+
+.hall-me-tag {
+  order: -1;
+  margin-bottom: 0.2rem;
+  padding: 0 0.4em;
+  background: var(--accent-deep);
+  color: var(--white);
+  font-family: var(--font-title);
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  box-shadow: var(--pixel-outline);
+}
+
+.hall-me.entering {
+  opacity: 0;
+}
+
+/* 매점 안 계단을 오르내릴 때는 천천히 사라지고 나타난다 */
+.hall-me.stairs-out {
+  opacity: 0;
+  transition-duration: 1s;
+  transition-timing-function: steps(5);
+}
+
+/* 매점: 복도 아래층. 같은 도트 벽·굽도리·바닥 위에 왼쪽은 복도로 올라가는 계단, 가운데는 가게 앞
+   (간판·줄무늬 차양·내려진 셔터 그림 shop-front.svg). 상품은 아직 없어 셔터에 '준비중..' 쪽지만 붙어 있다 */
+.shop-hall {
+  --hall-row: 21rem;
+  --hall-floor: 3.5rem;
+  --front-width: 22rem;
+
+  position: relative;
+  height: var(--hall-row);
+  margin: var(--px);
+  overflow: hidden;
+  box-shadow: var(--pixel-box);
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(var(--hall-row) - var(--hall-floor) - 3.5rem),
+      var(--wood) 0 calc(var(--hall-row) - var(--hall-floor) - 3.25rem),
+      var(--cream) 0 calc(var(--hall-row) - var(--hall-floor)),
+      var(--ink) 0 calc(var(--hall-row) - var(--hall-floor) + var(--px)),
+      var(--floor-classroom) 0 var(--hall-row)
+    ),
+    var(--paper);
+}
+
+/* 왼쪽 계단: 누르면 내 캐릭터가 계단을 올라가 복도로 간다. 위쪽 화살표는 나가는 화살표를 위로 돌린 것 */
+.shop-stairs {
+  position: absolute;
+  z-index: 1;
+  bottom: var(--hall-floor);
+  left: 0;
+  display: block;
+  width: 6rem;
+  height: 9rem;
+}
+
+.stairs-img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 6rem;
+  height: 6rem;
+}
+
+.stairs-arrow {
+  position: absolute;
+  top: 0;
+  left: 1.25rem;
+  width: 2.25rem;
+  height: auto;
+  transform: rotate(90deg);
+}
+
+.shop-stairs:hover .stairs-arrow,
+.shop-stairs:focus-visible .stairs-arrow {
+  animation: arrow-nudge-up 0.6s steps(1) infinite;
+}
+
+.shop-stairs:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * -2);
+}
+
+@keyframes arrow-nudge-up {
+  0% {
+    transform: rotate(90deg);
+  }
+
+  50% {
+    transform: rotate(90deg) translateX(calc(var(--px) * -2));
+  }
+}
+
+/* 가게 앞: 그림(64×48 도트) 위에 간판 글자와 셔터 쪽지를 같은 비율 자리에 올린다 */
+.shop-front {
+  position: absolute;
+  bottom: var(--hall-floor);
+  left: 50%;
+  width: var(--front-width);
+  transform: translateX(-50%);
+}
+
+.shop-front-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.shop-sign {
+  position: absolute;
+  top: 4.17%;
+  left: 18.75%;
+  display: grid;
+  place-items: center;
+  width: 62.5%;
+  height: 14.6%;
+  font-family: var(--font-title);
+  font-size: var(--fs-5);
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: var(--accent-deep);
+}
+
+/* 셔터에 테이프로 붙인 쪽지 */
+.shop-note {
+  position: absolute;
+  top: 60%;
+  left: 50%;
+  margin: 0;
+  padding: 0.5em 1.1em;
+  background: var(--white);
+  font-family: var(--font-title);
+  font-size: var(--fs-4);
+  white-space: nowrap;
+  box-shadow: var(--pixel-outline);
+  transform: translateX(-50%) rotate(-3deg);
+}
+
+.shop-note::before,
+.shop-note::after {
+  content: "";
+  position: absolute;
+  top: -0.45em;
+  width: 1.6em;
+  height: 0.7em;
+  background: rgb(255 226 122 / 85%);
+}
+
+.shop-note::before {
+  left: -0.5em;
+  transform: rotate(-20deg);
+}
+
+.shop-note::after {
+  right: -0.5em;
+  transform: rotate(20deg);
+}
+
+@media (max-width: 768px) {
+  /* 좁은 화면: 교실 한 칸 옆에 복도 첫머리 계단까지 들어가도록 복도를 화면 가장자리 가까이까지 쓴다 */
+  .page.lobby {
+    padding-inline: var(--space-3);
+  }
+
+  .hallway {
+    --door-slot: 16rem;
+    --hall-side: 2.5rem;
+    --landing: 1rem;
+    --stair-run: 0.75rem;
+    --stair-rise: 0.5625rem;
+    --hall-start: 5.5rem;
+  }
+
+  .classroom {
+    gap: 1.25rem;
+    padding: 0 0.5rem var(--hall-floor);
+  }
+
+  .classroom-door {
+    width: 6rem;
+  }
+
+  .hall-window {
+    --window-width: 4.25rem;
+    --window-basis: 5.5rem;
+  }
+
+  .prop-cactus {
+    right: 0.25rem;
+    width: 3rem;
+  }
+
+  .hall-arrow img {
+    width: 2rem;
+  }
+
+  .stairs-down-arrow {
+    --arrow: 1.75rem;
+  }
+
+  /* 좁은 화면: 가게를 조금 작게, 왼쪽 계단과 겹치지 않게 오른쪽으로 */
+  .shop-hall {
+    --hall-row: 17rem;
+    --front-width: 15rem;
+  }
+
+  .shop-front {
+    left: auto;
+    right: 0.75rem;
+    transform: none;
+  }
+
+  .shop-stairs {
+    width: 4.5rem;
+    height: 7rem;
+  }
+
+  .stairs-img {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+
+  .stairs-arrow {
+    left: 0.75rem;
+    width: 1.75rem;
+  }
+
+  .shop-sign {
+    font-size: var(--fs-3);
+  }
+
+  /* 가게가 작아져 쪽지를 조금 올린다 (가게 앞에 선 내 캐릭터 이름표와 겹치지 않게) */
+  .shop-note {
+    top: 47%;
+    font-size: var(--fs-3);
+  }
 }
 
 /* 관리 화면 */
@@ -467,4 +1827,8 @@
   flex-wrap: wrap;
   padding: var(--space-2) 0;
   border-bottom: var(--px) dotted var(--line);
+}
+
+.danger-zone h2 {
+  color: var(--danger);
 }

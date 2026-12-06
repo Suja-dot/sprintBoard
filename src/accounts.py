@@ -196,6 +196,15 @@ def change_password(conn: sqlite3.Connection, user_id: int, old: str, new: str) 
         )
 
 
+def change_display_name(conn: sqlite3.Connection, user_id: int, name: str) -> User:
+    """내 정보에서 내 이름(화면에 보이는 이름)을 바꾼다. 아이디는 바꾸지 않는다."""
+    cleaned = validate_display_name(name)
+    get_user(conn, user_id)
+    with transaction(conn):
+        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (cleaned, user_id))
+    return get_user(conn, user_id)
+
+
 def _check_self_change(actor_id: int, user_id: int, changes: UserChanges) -> None:
     # 관리자가 자기 자신을 막거나 권한을 빼면 아무도 관리할 수 없게 될 수 있다.
     if actor_id == user_id and (changes.is_active is False or changes.is_admin is False):

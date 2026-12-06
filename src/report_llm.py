@@ -97,10 +97,15 @@ def summarize(report: dict, client: Any, model: str) -> Summary:
     return to_summary(response_json(response))
 
 
-def with_llm(report: dict, settings: Settings) -> tuple[dict, str | None]:
-    """LLM 총평과 분류를 넣은 보고서. 실패하면 원래(규칙 분류) 보고서와 이유."""
+def with_llm(
+    report: dict, settings: Settings, api_key: str | None = None
+) -> tuple[dict, str | None]:
+    """LLM 총평과 분류를 넣은 보고서. 실패하면 원래(규칙 분류) 보고서와 이유.
+
+    api_key 는 보고서를 연 사람이 내 정보에 등록한 키(없으면 서버 키를 쓴다).
+    """
     summary, reason = run_llm(
-        settings, lambda client: summarize(report, client, settings.llm_model), "보고서"
+        settings, lambda client: summarize(report, client, settings.llm_model), "보고서", api_key
     )
     if summary is None:
         return report, f"{reason}. 낱말 규칙으로 나눈 보고서를 보여 드려요."

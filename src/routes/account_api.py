@@ -1,11 +1,11 @@
-"""계정·내 캐릭터 API (F1, F2)."""
+"""계정·내 캐릭터·내 AI 키 API (F1, F2)."""
 
 from flask import Blueprint, Response, jsonify, request, session
 
-from src import accounts, characters
+from src import accounts, ai_keys, characters, coins
 from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
-from src.projects import shares_project
+from src.projects import bump_rooms_of, shares_project
 from src.routes.common import (
     conn,
     current_user,
@@ -13,6 +13,7 @@ from src.routes.common import (
     json_body,
     login_api,
     me,
+    settings,
     start_session,
 )
 
@@ -63,8 +64,16 @@ def get_me():
             "user": user.public(),
             "character": character_json(user.id),
             "catalog": characters.preset_catalog(),
+            "coins": coins.coins_of(conn(), user.id),
         }
     )
+
+
+@bp.get("/api/me/coins")
+@login_api
+def get_coins():
+    """위 막대의 코인 칸. 할 일을 완료하면 1개씩 는다."""
+    return jsonify({"coins": coins.coins_of(conn(), me().id)})
 
 
 @bp.put("/api/me/character")
@@ -98,6 +107,15 @@ def delete_character_image():
     return jsonify({"character": character_json(me().id)})
 
 
+@bp.put("/api/me/name")
+@login_api
+def put_name():
+    """내 정보에서 이름 바꾸기 {"name": "..."}. 함께하는 교실 보드에도 바로 새 이름이 보인다."""
+    user = accounts.change_display_name(conn(), me().id, get_str(json_body(), "name"))
+    bump_rooms_of(conn(), user.id)
+    return jsonify({"user": user.public()})
+
+
 @bp.put("/api/me/password")
 @login_api
 def put_password():
@@ -105,6 +123,40 @@ def put_password():
     accounts.change_password(conn(), me().id, get_str(body, "old"), get_str(body, "new"))
     start_session(me().id)  # 다른 기기의 세션은 끊기고 지금 세션만 이어진다
     return jsonify({"ok": True})
+
+
+@bp.get("/api/me/ai-key")
+@login_api
+def get_ai_key():
+    """내 AI 키 상태 {registered, hint: 끝 네 글자, broken, server_key}.
+
+    키 자체는 돌려주지 않는다."""
+    status = ai_keys.key_status(conn(), me().id, settings().secret_key)
+    status["server_key"] = bool(settings().anthropic_api_key)
+    return jsonify(status)
+
+
+@bp.put("/api/me/ai-key")
+@login_api
+def put_ai_key():
+    """{"key": "sk-ant-..."} 를 감춰서 저장한다(있던 키는 바꾼다)."""
+    status = ai_keys.save_key(conn(), me().id, get_str(json_body(), "key"), settings().secret_key)
+    status["server_key"] = bool(settings().anthropic_api_key)
+    return jsonify(status)
+
+
+@bp.delete("/api/me/ai-key")
+@login_api
+def delete_ai_key():
+    ai_keys.remove_key(conn(), me().id)
+    return jsonify(
+        {
+            "registered": False,
+            "hint": None,
+            "broken": False,
+            "server_key": bool(settings().anthropic_api_key),
+        }
+    )
 
 
 @bp.get("/avatars/<int:user_id>.png")

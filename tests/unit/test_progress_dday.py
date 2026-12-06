@@ -6,13 +6,13 @@ import pytest
 
 from src.board_rules import progress
 from src.errors import ValidationError
-from src.sprints import check_range, dday_label, is_editable, next_start_date
+from src.sprints import check_range, dday_label, is_editable, is_past, next_start_date
 
 TODAY = date(2026, 12, 4)
 
 
 def test_progress_empty_is_zero():
-    assert progress([]) == {"todo": 0, "doing": 0, "review": 0, "done": 0, "total": 0, "percent": 0}
+    assert progress([]) == {"todo": 0, "doing": 0, "done": 0, "total": 0, "percent": 0}
 
 
 def test_progress_excludes_discarded_and_carried():
@@ -22,13 +22,13 @@ def test_progress_excludes_discarded_and_carried():
         {"status": "todo"},
         {"status": "doing"},
         {"status": "todo", "discarded_at": "2026-12-01T00:00:00+00:00"},
-        {"status": "review", "carried_to_id": 9},
+        {"status": "doing", "carried_to_id": 9},
     ]
     result = progress(tasks)
     assert result["total"] == 4
     assert result["done"] == 2
     assert result["percent"] == 50
-    assert result["review"] == 0
+    assert result["doing"] == 1
 
 
 def test_progress_rounds():
@@ -69,8 +69,16 @@ def test_end_before_start_rejected():
         check_range(TODAY, date(2026, 12, 3))
 
 
-def test_only_last_sprint_editable():
-    sprints = [{"id": 1}, {"id": 2}]
-    assert is_editable({"id": 2}, sprints)
-    assert not is_editable({"id": 1}, sprints)
-    assert not is_editable({"id": 1}, [])
+def test_past_is_decided_by_todays_date():
+    """지난 스프린트인지는 오늘 날짜로: 종료일이 오늘보다 앞이면 지났다. 끝나는 날 당일은 아직."""
+    first = {"id": 1, "end_date": date(2026, 12, 12)}
+    second = {"id": 2, "end_date": date(2026, 12, 26)}
+    sprints = [first, second]
+    assert not is_past(first, date(2026, 12, 12))
+    assert is_past(first, date(2026, 12, 13))
+    # 다음 스프린트를 미리 만들어 둬도 아직 끝나지 않은 스프린트는 계속 쓴다
+    assert is_editable(first, sprints, TODAY)
+    assert not is_editable(first, sprints, date(2026, 12, 13))
+    # 마지막 스프린트는 종료일이 지나도 다음 스프린트를 만들 때까지 쓴다
+    assert is_editable(second, sprints, date(2027, 1, 5))
+    assert not is_editable(first, [], TODAY)

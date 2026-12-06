@@ -121,10 +121,12 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
       # SprintPlan(end_date, start_date=None, carry_over=True)
       # 첫 스프린트만 start_date 필요, 이후 start = 이전 end + 1일(인자로 주면 ValidationError)
       # carry_over: 이전 스프린트의 버리지 않은 미완료 일을 새 스프린트에 복사(B6.carry_over 호출)
-  update_end_date(conn, actor_id, sprint_id, end_date) -> Sprint   # 마지막 스프린트만, end ≥ start
+  update_end_date(conn, actor_id, sprint_id, end_date) -> Sprint   # 마지막 스프린트만(이어 붙인 날짜), end ≥ start
   list_sprints(conn, project_id) -> list[Sprint]
   current_sprint(conn, project_id) -> Sprint | None                # 마지막 스프린트
-  is_editable(sprint, sprints) -> bool                             # 마지막 스프린트만 보드 수정 가능
+  is_past(sprint, today) -> bool                                   # 종료일 < 오늘 (오늘 날짜로 지난 스프린트 판단)
+  is_editable(sprint, sprints, today) -> bool                      # 마지막 스프린트 또는 아직 끝나지 않은 스프린트
+  set_clock(clock) / today() -> date                               # '오늘'은 설정(시간대)의 today, 앱 만들 때 연결
   dday_label(end_date, today) -> str                               # "D-8" | "D-DAY" | "D+2"
   ```
 - 의존: B2, B4(require_owner), B6(carry_over)
@@ -149,7 +151,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   task_history(conn, actor_id, task_id) -> list[HistoryEntry]
   get_board(conn, actor_id, sprint_id, today) -> BoardView   # 칸·줄 묶음, 참여자(캐릭터·working), 진행률, dday, version
   board_version(conn, actor_id, project_id) -> int
-  list_trash(conn, actor_id, sprint_id) -> list[Task]
+  list_trash(conn, actor_id, sprint_id) -> list[Task]       # 비운(purged_at) 일은 빼고
+  empty_trash(conn, actor_id, sprint_id) -> int             # 담당자·관리자만. 지우지 않고 purged_at 만 찍는다(되살리기 불가, 보고서 '버린 일' 수는 유지)
   empty_board(conn, actor_id, project_id) -> BoardView   # 스프린트가 아직 없는 방(캐릭터·메모판은 보임)
   progress(tasks) -> Progress                               # 순수 함수
   ```
@@ -167,6 +170,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   commit_minutes(conn, actor_id, sprint_id, upload: MinutesUpload) -> list[Task]  # requester="all"
   run_llm(settings, call, purpose) -> (result | None, reason | None)  # 키 없음·거절·잘림·한도·서버·연결 실패를 이유 문장으로 (B12 도 씀)
   llm_parser.response_json(response) -> dict   # 구조화 출력 응답의 JSON, 거절·잘림·형식 오류는 ParseError (B12 도 씀)
+  llm_parser.items_schema(fields) -> dict      # {"items": [{칸...}]} 구조화 출력 스키마, 칸은 모두 필수 (막 적은 글 정리 task_ai 도 씀)
       # MinutesUpload(filename, text, candidates, parser)
   ```
 - 규칙 파서 인식: `- [ ] …`, `* [ ] …`, `TODO:`·`할 일:`·`할일:`·`AI:` 로 시작하는 줄, `## 액션 아이템`·`## Action Items`·`## 할 일` 제목 아래 글머리표. 우선순위 표시 `[높음]·[보통]·[낮음]`, `(P1)·(P2)·(P3)`, 끝의 `!!`(높음)·`!`(보통 위) → 없으면 보통. 표시는 제목에서 뺀다. 같은 제목은 하나로.
@@ -232,18 +236,19 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 공개 인터페이스: `create_app(settings: Settings, conn_factory=None) -> Flask` 와 아래 HTTP 계약
   | 메서드 경로 | 설명 |
   |---|---|
-  | GET `/login` `/signup` `/` `/p/<id>` `/p/<id>/manage` `/admin` `/me` | 페이지 (로그인 필요한 곳은 `/login` 으로) |
+  | GET `/login` `/signup` `/` `/p/<id>` `/p/<id>/manage` `/admin` `/me` `/shop` | 페이지 (로그인 필요한 곳은 `/login` 으로, `/shop` 은 매점) |
   | POST `/api/login` `/api/logout` `/api/signup` | 인증 |
   | GET `/api/me` · PUT `/api/me/character` · POST `/api/me/character/image` · PUT `/api/me/password` | 내 정보·캐릭터 |
   | GET `/api/lobby` · POST `/api/projects/<id>/join` | 로비 |
   | GET `/api/projects/<id>/board?sprint=<sid>` · GET `/api/projects/<id>/board/version` | 보드·폴링 |
   | POST `/api/sprints/<sid>/tasks` · PATCH `/api/tasks/<tid>` · POST `/api/tasks/<tid>/move` · `/discard` · `/restore` · GET `/api/tasks/<tid>/history` | 포스트잇 |
-  | GET `/api/sprints/<sid>/trash` | 쓰레기통 |
+  | GET `/api/sprints/<sid>/trash` · POST `/api/sprints/<sid>/trash/empty` | 쓰레기통 · 비우기(담당자) |
   | POST `/api/projects/<id>/memos` · DELETE `/api/memos/<mid>` | 메모판 (목록은 보드 응답의 `memos`) |
   | POST `/api/sprints/<sid>/minutes/parse` · POST `/api/sprints/<sid>/minutes/commit` | 회의록 |
   | GET/POST `/api/projects/<id>/members` · POST `/api/projects/<id>/sprints` · PATCH `/api/sprints/<sid>` | 담당자 관리 |
   | GET/POST/PATCH `/api/admin/users…` `/api/admin/projects…` | 관리자 |
   | DELETE `/api/me/character/image` | 사진 얼굴 빼기 |
+  | GET `/api/me/coins` | 내 코인 수 `{coins}` (`/api/me`·move 응답에도 `coins`) |
   | GET `/p/<id>/sprints/<sid>/report[?ai=1]` | 스프린트 정리 보고서 페이지(A4 인쇄용, 서버에서 그림). ai=1 이면 LLM 총평 시도 — `Sec-Fetch-Site` 가 cross-site·same-site 면 무시(다른 사이트 링크로 호출 유도 방지) |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
@@ -257,10 +262,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   ```
   ┌ 머리: 방 이름 · 스프린트 고르기(지난 것은 "읽기 전용" 표시) · 진행률 막대 · [회의록] [+할 일] ┐
   │ ┌──────────────── 화이트보드 (화면의 약 70%) ───────────────── D-8 ┐ │
-  │ │ 해야할일      │ 진행중          │ 검증중   │ 완료          │ │
-  │ │ ─높음─────    │ ─🐱 수진─────   │          │ 결과 한 줄    │ │
-  │ │ ─보통─────    │ ─🐻 민수─────   │          │ ✔ 완료자      │ │
-  │ │ ─낮음─────    │                 │          │          🗑   │ │
+  │ │ 해야할일      │ 진행중              │ 완료          │ │
+  │ │ ─높음─────    │ ─🐱 수진─────       │ 결과 한 줄    │ │
+  │ │ ─보통─────    │ ─🐻 민수─────       │ ✔ 완료자      │ │
+  │ │ ─낮음─────    │                     │          🗑   │ │
   │ └───────────────────────────────────────────────────────────┘ │
   │   ↑ 화이트보드 오른쪽 벽에 세로로 긴 코르크 메모판(📌 메모, [+메모])   │
   │  (보드 앞) 일이 없는 캐릭터들이 서서 보드를 바라봄               │
@@ -271,10 +276,17 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 드래그: Pointer Events 로 직접 구현(마우스·터치 같음). 놓은 곳(칸·줄·쓰레기통)에 따라 move/discard API. 완료 칸에 놓으면 결과 입력 창, 취소하면 원래 자리. 실패(409 등)면 원래 자리로 되돌리고 안내 후 보드 다시 받기.
 - 메모판: 화이트보드 오른쪽 벽의 코르크판에 작은 포스트잇(압정)으로 붙음. [+메모] 창에 글·색·"익명" 체크(기본 켬). 익명이면 서명 자리에 "익명의 동료", 아니면 이름. 내 메모·떼기 권한이 있으면 ✕ 단추. 좁은 화면에서는 보드 아래로 내려가고 접을 수 있다. 할 일 포스트잇과 섞이지 않게 모양(작은 정사각·압정)과 판을 따로 둔다.
 - 프린터기(F20): 사무실 바닥 왼쪽에 작은 책상 위 프린터(SVG). 누르면 종이가 나오는 짧은 움직임 뒤 지금 보고 있는 스프린트의 보고서를 새 탭으로 연다. 스프린트가 없으면 흐리게.
-- 보고서 페이지: 목록은 한 항목 한 줄(넘치면 …), 종이는 높이를 고정하지 않고 min-height(넘쳐도 잘라 버리지 않음) — 분량 상한(분류 6·남은 일 8·사람 10)으로 한 장에 들어가게. `@page { size: A4; margin: 12mm }`, 화면에서는 A4 비율 종이 한 장처럼 보이고 위쪽에 '인쇄·PDF 저장'(window.print)·'AI 총평 넣기'(키 있을 때만, 외부 전송 안내) 단추, 인쇄할 때는 단추를 숨긴다. 구성: 머리(방·스프린트 번호·기간·진행 중이면 '중간 정리' 표시) → 숫자 비교 표(이전 대비 ▲▼) → 분류별 완료 목록 → 넘어갈 일 → 참여자별 완료 수 → (AI 총평이면) 총평·핵심 3줄. 귀여운 톤은 유지하되 인쇄용이라 색을 옅게.
+- 보고서 페이지: 목록은 한 항목 한 줄(넘치면 …), 종이는 높이를 고정하지 않고 min-height(넘쳐도 잘라 버리지 않음) — 분량 상한(분류 6·남은 일 8·사람 10)으로 한 장에 들어가게. `@page { size: A4; margin: 12mm }`, 화면에서는 A4 비율 종이 한 장처럼 보이고 위쪽에 'AI 총평 넣기'(키 있을 때만, 외부 전송 안내), 오른쪽 위에 인쇄·저장 아이콘(저장은 문서 제목을 파일 이름으로 바꾸고 window.print → 'PDF로 저장'), 인쇄할 때는 단추를 숨긴다. 뽑은 날짜는 종이 오른쪽 위·왼쪽 아래에 날짜만. 구성: 머리(방·스프린트 번호·기간·진행 중이면 '중간 정리' 표시) → 숫자 비교 표(이전 대비 ▲▼) → 분류별 완료 목록 → 넘어갈 일 → 참여자별 완료 수 → (AI 총평이면) 총평·핵심 3줄. 귀여운 톤은 유지하되 인쇄용이라 색을 옅게.
 - 일 가져오는 모션(F22): `office.js` 의 순수 함수 `pickups(oldBoard, newBoard)` 가 이전 보드에서 todo 였고 새 보드에서 doing 인 일을 찾아 `[{taskId, assigneeId, wasWorking}]` 로 돌려준다(사람마다 하나). 새 보드를 그린 직후, 그 사람의 새 자리(책상 캐릭터)를 잠깐 숨기고 화면 위 층(`position: fixed`)에 움직임용 캐릭터를 띄워 이전 위치(보드 앞 서 있던 자리, 없으면 포스트잇이 있던 칸)에서 새 책상 위치로 `steps()` 로 옮긴 뒤(약 1.5초) 지우고 책상 캐릭터를 보인다. wasWorking 이면 캐릭터 대신 작은 도트 포스트잇만 날아간다. `prefers-reduced-motion` 이면 건너뛴다. 움직임 중에 다시 그려지면 진행 중인 움직임을 지우고 새 상태를 그대로 보인다. `character.js` 에 자세 "carrying"(앞모습, 두 팔을 들어 머리 위에 노란 포스트잇, 다리 2프레임 걷기) 추가. 서버·API·데이터 변경 없음.
 - 이름표(F23): `.person`(보드 앞)과 `.desk` 를 `tabindex=0` 으로 두고 이름표·진행 글을 말풍선(캐릭터 머리 위 absolute, 최대 폭·말줄임)으로 기본 숨김. 보이는 조건: 마우스는 `:hover`(단 `@media (hover: hover)` 기기만 — 터치는 누른 뒤 :hover 가 남는다), 키보드는 `:focus-visible`, 터치는 office.js 가 pointerup 의 `pointerType === "touch"` 일 때 `.show-name` 토글(혼합 기기 포함), 바깥을 누르면 지움. 3초 다시 그리기 전에 초점·`.show-name` 을 기억했다가 되살린다. 이름과 진행 수는 캐릭터 SVG aria-label("이름, 할 일 n개 진행 중")에 늘 있고 말풍선은 aria-hidden.
-- 클릭: 포스트잇 상세 창 — 내용·요청자(ALL 또는 이름)·담당자·결과·이력, 상태 버튼(해야할일/진행중/검증중/완료/버리기), 담당자 고르기.
+- 확인 창: 브라우저 `window.confirm` 은 쓰지 않는다. `base.html` 의 `#confirm-dialog`(도트풍, 머리줄 X)를 `api.js` 의 `askConfirm({title, message, hint, ok, danger, icon})` 가 채워 열고 Promise<boolean> 으로 답한다 (참여 요청·쓰레기통 비우기·메모 떼기·내보내기).
+- 위 막대: 화면 이름 TeamSchool, 내 캐릭터는 얼굴(`initTopbar` 가 `/api/me` 로 받아 `miniAvatar` 로 그림, 꾸미기에서 바꾸면 `setTopbarFace`), 내 코인 칸(`#coin-chip`, 처음 수는 `pages.py` 의 `coin_count(user)` 로 서버가 그림, 완료 이동 응답의 `coins` 로 `setTopbarCoins` 가 고치고 늘면 동전이 돌며 `코인 +n` 알림), 나가기는 도트 아이콘 단추.
+- 코인(`src/coins.py`): 할 일이 완료가 아니다가 완료로 옮겨지면 `move_task` 가 같은 트랜잭션에서 완료한 사람(`completed_by` = 옮긴 사람)에게 1개(`coin_ledger`). 한 일에 한 번: 이월 사슬의 처음 일(`chain_root`)을 `task_id` 로 쓰고 완료 코인은 `task_id` 부분 UNIQUE 라 `INSERT OR IGNORE`. 버리기·되돌리기로 걷지 않고, 방을 없애면 `task_id` 만 NULL(코인은 남음). `coins_of` 는 합계. API: `/api/me` 의 `coins`, `GET /api/me/coins`, `POST /api/tasks/<id>/move` 응답의 `coins`.
+- 매점(`/shop`, `shop.html`·`shop.js`): 복도(`lobby.html`) 첫머리 — 첫 쪽 복도 맨 왼쪽, 첫 교실 앞 — 의 내려가는 계단 `#to-shop`(lobby.js `stairsItem`)으로 간다. 옆에서 본 계단: 맨 위 계단참(`--landing`)과 6단(`span.stair-step`, `--i` 단마다 복도와 같은 벽·굽도리·바닥 선·바닥 무늬를 `--stair-rise` 만큼 내려 그림, 왼쪽 가장자리 테두리 = 한 단 위 디딤판 끝, 내려갈수록 디딤판을 `color-mix` 로 어둡게)이 왼쪽 아래로 내려가 복도 아래 끝 밖으로 이어지고, 벽에 같은 기울기(3/4)의 쇠 난간 `stair-rail.svg`, 그 위에 글자 없이 아래쪽 초록 화살표(`exit-arrow.svg` 를 돌린 것). 교실이 늘면 복도가 오른쪽으로 길어지므로 계단은 첫머리에 두고, `doorsOf(0)` 의 맨 앞 칸(`li.hall-start`, `.classrooms` 왼쪽 여백 `--hall-start` 안에 절대 위치)이라 옆 복도로 넘어가면 첫 쪽 문들과 함께 밀려 간다. 다음 쪽부터는 그 왼쪽 여백이 앞 복도 화살표 자리. 벽·굽도리·바닥 무늬는 가로로 같아 `.hallway` 에 한 번 칠한다. 한 쪽의 문 수는 `--hall-start`·`--hall-side` 를 뺀 너비로 센다. 이 자리 때문에 로비 화면은 `max-width: 80rem`(1440px 에서도 한 쪽 교실 3개). 내 캐릭터는 계단참까지 걸어가 옆모습으로 계단 기울기대로 왼쪽 아래로 내려가 복도 아래 끝 밖으로 사라진 뒤 이동(`.hallway` 가 `overflow: hidden` 이라 잘림), 돌아오면 `/?from=shop` 으로 복도 아래 끝 밖에서 계단을 따라 올라와 계단 옆 바닥에 서서 앞을 본다. 매점 장면은 복도와 같은 벽·굽도리·바닥 위에 왼쪽 계단(`stairs-up.svg`, 위 화살표, 누르면 계단을 올라가 복도로)과 가게 앞(`shop-front.svg`: 간판·줄무늬 차양·내려진 셔터, 간판 글자 `매점`과 셔터에 테이프로 붙인 `준비중..` 쪽지만 HTML). 상품·가격·사기 기능은 아직 없다 (사용자가 상품을 정해 주면 넣는다).
+- 클릭: 포스트잇 상세 창(`task-detail.js`, 오른쪽 위 X 로 닫기) — 내용·요청자(ALL 또는 이름)·하는 사람·결과·붙인 사람과 `+N Day`(붙인 날부터 달력 날짜로 센 날 수), 담당자만 `담당자 지정하기`(얼굴·이름 단추, move API 로 그 사람 진행중 줄), 제목·설명은 글자를 눌러 그 자리에서 고치기(PATCH, Enter·바깥 누르기 저장, Esc 그만두기), 댓글(B14), 이력은 X 옆 시계 단추로 여는 따로 창(옮김은 빼고). 상태 바꾸기·버리기 단추는 없다 — 상태는 끌어서만, 버리기는 쓰레기통으로 끌어서.
+- 할 일 붙이기 창: `하나씩 쓰기` / `막 적고 정리하기`(`task-organize.js`) 탭. 정리하기는 `POST /api/sprints/<id>/tasks/organize {text}` 로 후보 `{candidates:[{title, description, priority}], used:'llm'|'lines', reason}` 를 받아 고친 뒤 `POST /tasks/bulk {items}` 로 한 트랜잭션에 붙인다(하나라도 틀리면 하나도 안 붙음, 50개까지).
+- AI 키: 내 정보에서 등록한 사용자 키(`users.ai_key`, FLASK_SECRET_KEY 에서 나눈 열쇠로 HMAC-SHA256 키 흐름 XOR + HMAC 꼬리표, 표준 라이브러리만)를 먼저, 없으면 서버 `ANTHROPIC_API_KEY`. 회의록·정리하기·보고서 총평이 모두 같은 `my_ai_key()` 를 쓴다. API 는 등록 여부와 끝 네 글자만 돌려준다.
+- 복사기: 보고서를 `?embed=1`(위 막대·방으로 링크 없음)로 교실 위 `<dialog>` 의 iframe 에 띄운다. 그래서 `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`(다른 사이트는 못 넣음).
 - 폴링: 3초마다 `board/version`, 바뀌었을 때만 보드 전체를 다시 받음. 탭이 안 보이면 멈춤.
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
@@ -291,13 +303,19 @@ users(id PK, login_id UNIQUE, password_hash, display_name, is_admin, is_active, 
 login_failures(login_id PK, count, locked_until)
 characters(user_id PK→users, kind 'preset'|'upload', preset_key, colors_json, accessory, image_png BLOB, updated_at)
 projects(id PK, name UNIQUE, room_theme 'office'|'classroom', board_version, created_by→users, created_at)
+         -- 판 6 에서 더했던 desk_layout(줄·모둠)은 판 7 에서 뺐다 (책상은 줄 배치 하나)
 memberships(project_id, user_id, role 'owner'|'member', status 'pending'|'approved'|'rejected',
             requested_at, decided_by, decided_at, PK(project_id, user_id))
 sprints(id PK, project_id, number, start_date, end_date, created_by, created_at, UNIQUE(project_id, number))
-tasks(id PK, sprint_id→sprints, title, description, status 'todo'|'doing'|'review'|'done',
+users.ai_key           -- 판 5: 내 AI API 키(감춘 값, 없으면 NULL)
+task_comments(id PK, task_id→tasks, author_id→users, body, created_at)   -- 판 5: 할 일 댓글
+tasks(id PK, sprint_id→sprints, title, description, status 'todo'|'doing'|'done' (판 5부터 'review' 안 씀),
       priority 1|2|3, position REAL, requester_kind 'user'|'all', requester_id, created_by, created_at,
       assignee_id, result, completed_by, completed_at, discarded_by, discarded_at, discard_reason,
-      carried_from_id, carried_to_id, minutes_id→minutes, version)
+      carried_from_id, carried_to_id, minutes_id→minutes, version,
+      purged_at)   -- 판 8: 쓰레기통 비우기(지우지 않고 시각만)
+coin_ledger(id PK, user_id→users, amount, reason 'task_done', task_id→tasks ON DELETE SET NULL, created_at)
+      -- 판 9: 코인 장부. 완료 코인은 task_id(이월 사슬의 처음 일) 부분 UNIQUE. 판 9 로 올릴 때 이미 완료한(버리지 않은) 일도 1개씩
 task_history(id PK, task_id, actor_id, action 'create'|'edit'|'move'|'discard'|'restore'|'carry',
              from_status, to_status, from_priority, to_priority, from_assignee, to_assignee, detail, at)
 memos(id PK, project_id→projects, author_id→users, anonymous, text, color, created_at, removed_by, removed_at)
@@ -308,12 +326,12 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 - 진행률: 해당 스프린트에서 `discarded_at IS NULL AND carried_to_id IS NULL` 인 일만.
 - 보드 응답(`GET /board`) 요약:
   ```json
-  {"project": {"id", "name", "room_theme"}, "sprint": {"id", "number", "start_date", "end_date", "dday", "editable"},
+  {"project": {"id", "name", "room_theme"}, "sprint": {"id", "number", "start_date", "end_date", "dday", "past", "editable"},
    "sprints": [...], "version": 42, "me": {"id", "role"},
    "members": [{"id", "name", "character": {...}, "working": true, "doing_count": 2}],
-   "columns": {"todo": {"1": [task], "2": [...], "3": [...]}, "doing": {"<user_id>": [...]},
-               "review": [...], "done": [...]},
-   "progress": {"todo": 5, "doing": 3, "review": 1, "done": 6, "total": 15, "percent": 40},
+   "columns": {"todo": {"1": [task], "2": [...], "3": [...]}, "doing": {"<user_id>": [...]}, "done": [...]},
+   "progress": {"todo": 5, "doing": 4, "done": 6, "total": 15, "percent": 40},
+   "llm_available": true,
    "trash_count": 2,
    "memos": [{"id", "text", "color", "created_at", "author": null, "mine": true, "removable": true}]}
   ```
@@ -375,6 +393,7 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | Block | B4 projects | `tests/block/test_b4_projects.py` | 관리자만 생성, 참여 요청→담당자 승인, 일반 멤버 승인 불가, 거절·내보내기 후 require_member 실패 |
 | Block | B5 sprints | `tests/block/test_b5_sprints.py` | 첫 스프린트 시작일 필요, 다음 시작일 자동, 종료일 수정은 마지막만, 이월 |
 | Block | B6 board | `tests/block/test_b6_board.py` | 등록 requester, 이동마다 이력·이동자, version 충돌 409, done 결과·완료자, 버리기·되살리기, 지난 스프린트 수정 거부, 보드 묶음·working·progress |
+| Block | B15 coins | `tests/block/test_b15_coins.py` | 완료한 사람에게 1개, 완료 칸 안 옮기기·되돌렸다 다시 완료·버렸다 되살려 완료는 더 안 줌, 이월된 일은 같은 일, 방을 없애도 코인 남음, `/api/me`·`/api/me/coins`·move 응답의 coins, 위 막대 코인 칸 |
 | Block | B7 minutes | `tests/block/test_b7_minutes.py` | 파싱→등록 시 requester ALL·원문 저장·올린 사람, LLM 실패 대체 |
 | Block | B8 characters | `tests/block/test_b8_characters.py` | 프리셋 저장·색 검증, 업로드 저장·조회 |
 | Unit | 보고서 규칙 | `tests/unit/test_report_rules.py` | 낱말 분류(버그·개선·새 기능·기타, 겹칠 때 순서), 증감 계산(첫 스프린트·0 나누기), 분류별 6개 넘침 '외 n건' |

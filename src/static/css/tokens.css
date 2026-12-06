@@ -45,6 +45,7 @@
   --mint: #7fd1b9;
   --sky: #8fc7ff;
   --lemon: #ffe27a;
+  --glass-dark: #39415a;  /* 불 꺼진 교실 유리창 (로비) */
   --lavender: #c7b0f5;
   --wood: #c98b55;
   --wood-dark: #8e5a33;
@@ -57,6 +58,12 @@
   --board-ink-soft: #5a6f86;
   --pin-blue: #4f8fd6;
   --cork: #d9a86c;
+
+  /* 완료도 HP 막대: 빈 칸, 완료(초록) · 진행중(노랑) · 아직 시작 안 한 해야할일(까망) */
+  --hp-empty: #4a3b48;
+  --hp-high: #4fbf7a;
+  --hp-mid: #f5c542;
+  --hp-todo: #1a1418;
 
   /* 포스트잇: 우선순위별 */
   --note-high: #ffc2d1;

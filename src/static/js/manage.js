@@ -1,6 +1,6 @@
-// 담당자 관리: 참여 요청 승인·거절, 참여자 내보내기, 스프린트 만들기·종료일 바꾸기.
+// 담당자 관리: 참여 요청 승인·거절, 참여자 내보내기, 스프린트 만들기·종료일 바꾸기, 교실 없애기.
 
-import { act, api, byId, el, initTopbar, showError } from "./api.js";
+import { act, api, askConfirm, byId, el, initTopbar, showError } from "./api.js";
 
 const projectId = Number(document.body.dataset.projectId);
 const $ = byId;
@@ -37,8 +37,10 @@ function memberItem(member) {
     member.role === "owner" ? el("span", { class: "badge", text: "담당자" }) : null,
     el("span", { class: "spacer" }),
     member.role === "owner" ? null : el("button", { class: "btn btn-small btn-danger", type: "button",
-      text: "내보내기", onclick: () => {
-        if (window.confirm(`${member.name} 님을 이 방에서 내보낼까요?`)) decide(member, "remove", "내보냈어요.");
+      text: "내보내기", onclick: async () => {
+        const yes = await askConfirm({ title: "내보내기", message: `${member.name} 님을 이 교실에서 내보낼까요?`,
+          ok: "내보내기", danger: true });
+        if (yes) decide(member, "remove", "내보냈어요.");
       } }));
 }
 
@@ -89,5 +91,19 @@ $("sprint-form").addEventListener("submit", (event) => {
   run(() => api(`/api/projects/${projectId}/sprints`, { method: "POST", body }), "새 스프린트를 만들었어요.");
 });
 
+// 실수로 지우지 않게 교실 이름을 그대로 적어야 한다 (서버도 같은지 다시 본다)
+async function deleteRoom(event) {
+  const { name } = event.currentTarget.dataset;
+  const typed = window.prompt(`없애려면 교실 이름 '${name}' 을(를) 그대로 적어 주세요. 되돌릴 수 없어요.`);
+  if (typed === null) return;
+  try {
+    await api(`/api/projects/${projectId}`, { method: "DELETE", body: { confirm_name: typed } });
+    window.location.href = "/";
+  } catch (error) {
+    showError(errorBox(), error);
+  }
+}
+
+$("delete-room").addEventListener("click", deleteRoom);
 initTopbar();
 load().catch((error) => showError(errorBox(), error));

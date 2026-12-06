@@ -4,7 +4,7 @@ import pytest
 
 from src.errors import ValidationError
 from src.minutes.rule_parser import parse_rules, split_priority
-from src.minutes.service import MAX_MINUTES_BYTES, decode_minutes
+from src.minutes.service import MAX_MINUTES_BYTES, decode_minutes, readable_minutes
 from src.models import PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_NORMAL
 
 MINUTES = """# 12/4 주간 회의
@@ -74,6 +74,14 @@ def test_long_title_is_cut():
         ("서버 점검 (p2)", ("서버 점검", PRIORITY_NORMAL)),
         ("서버 점검!!", ("서버 점검", PRIORITY_HIGH)),
         ("서버 점검", ("서버 점검", PRIORITY_NORMAL)),
+        # 보드에 보이는 이름으로 적어도 같은 우선순위
+        ("서버 점검 [급해요!]", ("서버 점검", PRIORITY_HIGH)),
+        ("서버 점검 (급해요)", ("서버 점검", PRIORITY_HIGH)),
+        ("서버 점검 [보통이에요]", ("서버 점검", PRIORITY_NORMAL)),
+        ("서버 점검 [곧 해요]", ("서버 점검", PRIORITY_NORMAL)),
+        ("서버 점검 (곧해요)", ("서버 점검", PRIORITY_NORMAL)),
+        ("서버 점검 [여유 있어요]", ("서버 점검", PRIORITY_LOW)),
+        ("서버 점검 (여유)", ("서버 점검", PRIORITY_LOW)),
     ],
 )
 def test_split_priority(text, expected):
@@ -90,3 +98,39 @@ def test_decode_rejects_too_big_and_empty():
         decode_minutes(b"a" * (MAX_MINUTES_BYTES + 1))
     with pytest.raises(ValidationError, match="비어"):
         decode_minutes(b"   ")
+
+
+VTT = """WEBVTT
+Kind: captions
+
+1
+00:00:01.000 --> 00:00:04.000
+<v 민지>로그인 화면은 이번 주에 다듬을게요</v>
+
+2
+00:00:04.500 --> 00:00:07.000
+<v.loud 철수>TODO: 배포 스크립트 정리
+"""
+
+SRT = """1
+00:00:01,000 --> 00:00:03,000
+- [ ] 알림 문구 고치기
+
+2
+00:00:03,000 --> 00:00:05,000
+- [ ] 알림 문구 고치기
+"""
+
+
+def test_subtitle_transcripts_keep_only_spoken_lines():
+    """화상회의 자막(.vtt·.srt)은 번호·시각·머리말을 빼고 말한 줄만, 말한 사람은 '이름: ' 으로
+    남긴다.
+    """
+    assert (
+        readable_minutes(VTT)
+        == "민지: 로그인 화면은 이번 주에 다듬을게요\n철수: TODO: 배포 스크립트 정리"
+    )
+    assert readable_minutes(SRT) == "- [ ] 알림 문구 고치기"  # 겹친 자동 자막 줄은 하나로
+    assert [c.title for c in parse_rules(readable_minutes(SRT))] == ["알림 문구 고치기"]
+    plain = "# 회의\n1\n- [ ] 그대로 둔다\n시간 10:30 에 만나요"
+    assert readable_minutes(plain) == plain  # 보통 회의록(숫자만 있는 줄 포함)은 그대로

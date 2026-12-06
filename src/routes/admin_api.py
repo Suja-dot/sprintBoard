@@ -54,7 +54,6 @@ def _project_json(project: dict) -> dict:
     return {
         "id": project["id"],
         "name": project["name"],
-        "room_theme": project["room_theme"],
         "owners": [{"id": owner["id"], "name": owner["name"]} for owner in owners],
     }
 
@@ -72,13 +71,11 @@ def list_projects():
 @bp.post("/api/admin/projects")
 @login_api
 def create_project():
+    """관리자가 담당자를 정해 방을 만든다 (담당자를 고르지 않으면 관리자가 담당자)."""
+    accounts.require_admin(conn(), me().id)
     body = json_body()
     project = projects.create_project(
-        conn(),
-        me().id,
-        get_str(body, "name"),
-        get_str(body, "room_theme"),
-        _owner_ids(body, required=True),
+        conn(), me().id, get_str(body, "name"), _owner_ids(body, required=False) or ()
     )
     return jsonify({"project": _project_json(project)}), 201
 
@@ -89,7 +86,6 @@ def update_project(project_id: int):
     body = json_body()
     changes = ProjectChanges(
         name=get_str(body, "name", required=False),
-        room_theme=get_str(body, "room_theme", required=False),
         owner_ids=_owner_ids(body, required=False),
     )
     project = projects.update_project(conn(), me().id, project_id, changes)

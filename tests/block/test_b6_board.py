@@ -1,5 +1,7 @@
 """B6 board 블록 시험: 등록·이동·이력·충돌·완료·버리기·보드 묶음."""
 
+from datetime import date
+
 import pytest
 
 from src import board, projects, sprints
@@ -37,13 +39,15 @@ def test_every_move_recorded_with_mover(conn, people, sprint):
         conn, owner.id, task["id"], MoveRequest("todo", priority=1), task["version"]
     )
     task = board.move_task(conn, member.id, task["id"], MoveRequest("doing"), task["version"])
-    task = board.move_task(conn, owner.id, task["id"], MoveRequest("review"), task["version"])
+    task = board.move_task(
+        conn, owner.id, task["id"], MoveRequest("done", result="끝"), task["version"]
+    )
     history = board.task_history(conn, member.id, task["id"])
     assert [(h["action"], h["actor"], h["to_status"]) for h in history] == [
         ("create", "참여", "todo"),
         ("move", "담당", "todo"),
         ("move", "참여", "doing"),
-        ("move", "담당", "review"),
+        ("move", "담당", "done"),
     ]
     assert history[1]["to_priority"] == 1
     assert history[2]["to_assignee"] == "참여"
@@ -53,9 +57,7 @@ def test_stale_version_conflicts(conn, people, sprint):
     task = create(conn, people["member"], sprint)
     board.move_task(conn, people["owner"].id, task["id"], MoveRequest("doing"), task["version"])
     with pytest.raises(Conflict):
-        board.move_task(
-            conn, people["member"].id, task["id"], MoveRequest("review"), task["version"]
-        )
+        board.move_task(conn, people["member"].id, task["id"], MoveRequest("todo"), task["version"])
 
 
 def test_doing_shows_assignee_and_lane(conn, people, sprint):
@@ -74,6 +76,60 @@ def test_doing_shows_assignee_and_lane(conn, people, sprint):
     assert members["참여"]["working"] is True
     assert members["참여"]["doing_count"] == 1
     assert members["담당"]["working"] is False
+
+
+def test_admin_outside_room_only_watches(conn, people, sprint):
+    # 과제 진행은 그 방 참여자만: 참여자가 아닌 관리자는 보드를 볼 수만 있다
+    admin = people["admin"]
+    task = create(conn, people["member"], sprint)
+    with pytest.raises(PermissionDenied, match="참여자"):
+        board.move_task(conn, admin.id, task["id"], MoveRequest("doing"), task["version"])
+    with pytest.raises(PermissionDenied, match="참여자"):
+        create(conn, admin, sprint)
+    view = board.get_board(conn, admin.id, sprint["id"], TODAY)
+    assert view["me"]["role"] == "admin"
+    assert view["me"]["participant"] is False
+    assert admin.id not in projects.approved_member_ids(conn, sprint["project_id"])
+
+
+def test_admin_works_after_joining(conn, people, sprint):
+    admin = people["admin"]
+    projects.request_join(conn, admin.id, sprint["project_id"])
+    task = create(conn, people["member"], sprint)
+    moved = board.move_task(conn, admin.id, task["id"], MoveRequest("doing"), task["version"])
+    assert moved["assignee"]["id"] == admin.id
+    view = board.get_board(conn, admin.id, sprint["id"], TODAY)
+    assert view["me"]["participant"] is True
+    assert projects.can_manage(conn, admin.id, sprint["project_id"])  # 관리자 권한은 그대로
+
+
+def test_admin_assigning_someone_else_needs_to_join(conn, people, sprint):
+    admin, member = people["admin"], people["member"]
+    task = create(conn, member, sprint)
+    with pytest.raises(PermissionDenied):
+        board.move_task(
+            conn, admin.id, task["id"], MoveRequest("doing", assignee_id=member.id), task["version"]
+        )
+
+
+def test_owner_creating_sprint_carries_over_without_admin_joining(conn, people, sprint):
+    create(conn, people["member"], sprint)
+    plan = SprintPlan(end_date=date(2026, 12, 30))
+    created = sprints.create_sprint(conn, people["admin"].id, sprint["project_id"], plan, TODAY)
+    view = board.get_board(conn, people["owner"].id, created["id"], TODAY)
+    assert sum(len(tasks) for tasks in view["columns"]["todo"].values()) == 1
+
+
+def test_non_admin_outsider_cannot_be_assignee(conn, people, sprint):
+    task = create(conn, people["member"], sprint)
+    with pytest.raises(ValidationError, match="승인된 참여자"):
+        board.move_task(
+            conn,
+            people["owner"].id,
+            task["id"],
+            MoveRequest("doing", assignee_id=people["outsider"].id),
+            task["version"],
+        )
 
 
 def test_done_needs_result_and_records_completer(conn, people, sprint):
@@ -112,6 +168,32 @@ def test_discard_and_restore(conn, people, sprint):
     assert actions == ["create", "discard", "restore"]
 
 
+def test_empty_trash_is_for_managers_and_keeps_report_counts(conn, people, sprint):
+    from src import report
+
+    kept = create(conn, people["member"], sprint, "남길 일")
+    for title in ("버릴 일 1", "버릴 일 2"):
+        task = create(conn, people["member"], sprint, title)
+        board.discard_task(conn, people["member"].id, task["id"], None, task["version"])
+    with pytest.raises(PermissionDenied):
+        board.empty_trash(conn, people["member"].id, sprint["id"])
+    before = board.get_board(conn, people["member"].id, sprint["id"], TODAY)["version"]
+    assert board.empty_trash(conn, people["owner"].id, sprint["id"]) == 2
+    view = board.get_board(conn, people["member"].id, sprint["id"], TODAY)
+    assert view["version"] > before
+    assert view["trash_count"] == 0
+    assert board.list_trash(conn, people["member"].id, sprint["id"]) == []
+    purged = conn.execute("SELECT id FROM tasks WHERE purged_at IS NOT NULL").fetchall()
+    assert len(purged) == 2
+    with pytest.raises(ValidationError, match="비운 쓰레기통"):
+        board.restore_task(conn, people["owner"].id, purged[0]["id"])
+    # 정리 리포트의 '버린 일' 수는 비운 뒤에도 그대로다
+    stats = report.build_report(conn, people["member"].id, sprint["id"], TODAY)["stats"]
+    assert next(row["now"] for row in stats if row["key"] == "discarded") == 2
+    assert board.empty_trash(conn, people["owner"].id, sprint["id"]) == 0
+    assert kept["id"] not in {row["id"] for row in purged}
+
+
 def test_edit_task(conn, people, sprint):
     task = create(conn, people["member"], sprint)
     edited = board.edit_task(
@@ -134,16 +216,16 @@ def test_board_groups_columns_and_progress(conn, people, sprint):
     create(conn, member, sprint, "보통", 2)
     low = create(conn, member, sprint, "천천히", 3)
     board.move_task(conn, member.id, low["id"], MoveRequest("done", result="끝"), low["version"])
-    board.move_task(conn, member.id, high["id"], MoveRequest("review"), high["version"])
+    board.move_task(conn, member.id, high["id"], MoveRequest("doing"), high["version"])
     view = board.get_board(conn, member.id, sprint["id"], TODAY)
     assert [t["title"] for t in view["columns"]["todo"]["2"]] == ["보통"]
     assert view["columns"]["todo"]["1"] == []
-    assert [t["title"] for t in view["columns"]["review"]] == ["급함"]
+    assert set(view["columns"]) == {"todo", "doing", "done"}  # 검증중 칸은 없다
+    assert [t["title"] for t in view["columns"]["doing"][str(member.id)]] == ["급함"]
     assert [t["title"] for t in view["columns"]["done"]] == ["천천히"]
     assert view["progress"] == {
         "todo": 1,
-        "doing": 0,
-        "review": 1,
+        "doing": 1,
         "done": 1,
         "total": 3,
         "percent": 33,
@@ -227,9 +309,7 @@ def test_reorder_inside_done_keeps_completion(conn, people, sprint):
 
 
 def test_carry_over_rejects_other_room(conn, people, room, sprint):
-    other = projects.create_project(
-        conn, people["admin"].id, "옆방", "office", (people["owner"].id,)
-    )
+    other = projects.create_project(conn, people["admin"].id, "옆방", (people["owner"].id,))
     other_sprint = sprints.create_sprint(
         conn, people["owner"].id, other["id"], SprintPlan(end_date=TODAY, start_date=TODAY), TODAY
     )

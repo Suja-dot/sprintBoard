@@ -1,4 +1,5 @@
 // 회의록 대화상자: 올리기(파일·붙여넣기) → 후보 미리보기(고치기·빼기) → 보드에 붙이기(요청자 ALL).
+// 'AI로 뽑기'는 내 정보에 등록한 내 AI API 키(없으면 서버 키)로 한다. 둘 다 없으면 단추를 끄고 내 정보로 안내한다.
 
 import { api, byId, el, showError, toast } from "./api.js";
 import { PRIORITY_LABELS } from "./board.js";
@@ -10,6 +11,7 @@ function showStep(review) {
   $("minutes-step-input").hidden = review;
   $("minutes-step-review").hidden = !review;
   $("minutes-parse").hidden = review;
+  $("minutes-ai").hidden = review;
   $("minutes-back").hidden = !review;
   $("minutes-commit").hidden = !review;
 }
@@ -26,7 +28,7 @@ function candidateRow(candidate, index) {
 }
 
 function renderCandidates(result) {
-  const summary = [`${result.parser_used === "llm" ? "LLM" : "규칙"}으로 ${result.candidates.length}개를 찾았어요.`];
+  const summary = [`${result.parser_used === "llm" ? "AI" : "규칙"}으로 ${result.candidates.length}개를 찾았어요.`];
   if (result.fallback_reason) summary.push(result.fallback_reason);
   if (result.candidates.length === 0) summary.push("'- [ ] 할 일', 'TODO: …' 같은 형식이면 규칙으로 찾을 수 있어요.");
   $("minutes-summary").textContent = summary.join(" ");
@@ -34,9 +36,9 @@ function renderCandidates(result) {
   $("minutes-commit").disabled = result.candidates.length === 0;
 }
 
-async function parse(sprintId) {
+// useLlm: AI 로 뽑기 (키는 서버가 내 정보에서 찾는다)
+async function parse(sprintId, useLlm = false) {
   const file = $("minutes-file").files[0];
-  const useLlm = $("minutes-llm").checked;
   let request;
   if (file) {
     const form = new FormData();
@@ -47,14 +49,18 @@ async function parse(sprintId) {
     request = { method: "POST", body: { text: $("minutes-text").value, use_llm: useLlm } };
   }
   $("minutes-parse").disabled = true;
+  $("minutes-ai").disabled = true;
   try {
     parsed = await api(`/api/sprints/${sprintId}/minutes/parse`, request);
     renderCandidates(parsed);
     showStep(true);
   } finally {
     $("minutes-parse").disabled = false;
+    $("minutes-ai").disabled = !aiReady;
   }
 }
+
+let aiReady = false;  // 내 키나 서버 키가 있어 AI 로 뽑을 수 있는지 (창을 열 때 보드에서 읽는다)
 
 function chosenItems() {
   return [...$("minutes-candidates").children].flatMap((row) => {
@@ -87,19 +93,18 @@ export function initMinutes({ getState, onCommitted }) {
     }
   };
   $("open-minutes").addEventListener("click", () => {
-    const llm = Boolean(getState().data?.llm_available);
+    aiReady = Boolean(getState().data?.llm_available);
     $("minutes-file").value = "";
     $("minutes-text").value = "";
-    $("minutes-llm").checked = false;
-    $("minutes-llm").disabled = !llm;
-    $("minutes-llm-hint").textContent = llm
-      ? "LLM 을 쓰면 회의록 내용이 외부 AI 서비스(Anthropic)로 보내져요."
-      : "LLM 키가 설정되지 않아 규칙으로만 뽑아요.";
     $("minutes-error").textContent = "";
+    $("minutes-ai").disabled = !aiReady;
+    $("minutes-ai-note").hidden = !aiReady;
+    $("minutes-key-hint").hidden = aiReady;
     showStep(false);
     $("minutes-dialog").showModal();
   });
-  $("minutes-parse").addEventListener("click", guard(parse));
+  $("minutes-parse").addEventListener("click", guard((sprintId) => parse(sprintId)));
+  $("minutes-ai").addEventListener("click", guard((sprintId) => parse(sprintId, true)));
   $("minutes-back").addEventListener("click", () => showStep(false));
   $("minutes-commit").addEventListener("click", guard((sprintId) => commit(sprintId, onCommitted)));
 }

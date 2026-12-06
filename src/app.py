@@ -9,6 +9,7 @@ from flask import Flask, current_app, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from src import sprints
 from src.config import Settings
 from src.db import connect, init_schema
 from src.errors import DomainError
@@ -27,11 +28,12 @@ SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 ALLOWED_BODY_TYPES = ("application/json", "multipart/form-data")
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
+    # 보고서는 교실의 복사기 창 안(같은 사이트 iframe)에 뜬다. 다른 사이트는 여전히 못 넣는다.
+    "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": (
         "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; "
-        "script-src 'self'; font-src 'self'; frame-ancestors 'none'"
+        "script-src 'self'; font-src 'self'; frame-ancestors 'self'"
     ),
 }
 log = logging.getLogger(__name__)
@@ -114,6 +116,7 @@ def create_app(
     init_schema(setup_conn)
     setup_conn.close()
     app.extensions["sprintboard_settings"] = settings
+    sprints.set_clock(settings.today)  # 지난 스프린트인지는 설정 시간대의 오늘로 정한다
     app.extensions["sprintboard_conn_factory"] = factory
     # Cloudflare Tunnel 뒤에서 https·원래 호스트를 알아보게 한다 (프록시 한 단계).
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)

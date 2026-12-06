@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}매점{% endblock %}
+{% block content %}
+<main class="page shop">
+  <div class="row lobby-head">
+    <h1>매점</h1>
+  </div>
+  {# 복도에서 계단으로 내려오면 매점 앞. 상품은 아직 없어 내려진 셔터에 '준비중..' 쪽지만 붙어 있다 #}
+  <section class="shop-hall" id="shop-hall" aria-label="매점 앞">
+    <a class="shop-stairs" id="to-hall" href="{{ url_for('pages.lobby') }}?from=shop" aria-label="복도로 올라가기" title="복도로 올라가기">
+      <img class="stairs-img" src="{{ url_for('static', filename='img/stairs-up.svg') }}" alt="" width="96" height="96">
+      <img class="stairs-arrow" src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+    </a>
+    <div class="shop-front" id="shop-front">
+      <img class="shop-front-img" src="{{ url_for('static', filename='img/shop-front.svg') }}" alt="" width="352" height="264">
+      <span class="shop-sign" aria-hidden="true">매점</span>
+      <p class="shop-note">준비중..</p>
+    </div>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/shop.js') }}"></script>{% endblock %}

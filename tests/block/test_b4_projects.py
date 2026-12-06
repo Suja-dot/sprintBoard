@@ -7,25 +7,81 @@ from src.errors import PermissionDenied, ValidationError
 from src.models import ProjectChanges
 
 
-def test_only_admin_creates(conn, people):
+def test_anyone_creates_and_becomes_owner(conn, people):
+    # 관리자가 아니면 담당자를 남으로 정해도 무시하고 만든 사람이 담당자가 된다
+    made = projects.create_project(conn, people["outsider"].id, "새교실", (people["owner"].id,))
+    assert made["room_theme"] == "classroom"
+    assert projects.require_member(conn, people["outsider"].id, made["id"]) == "owner"
     with pytest.raises(PermissionDenied):
-        projects.create_project(conn, people["owner"].id, "몰래방", "office", (people["owner"].id,))
+        projects.require_member(conn, people["owner"].id, made["id"])
+
+
+def test_room_quota_for_non_admin(conn, people):
+    for number in range(projects.MAX_ROOMS_PER_USER):
+        projects.create_project(conn, people["member"].id, f"방{number}")
+    with pytest.raises(ValidationError, match="개까지"):
+        projects.create_project(conn, people["member"].id, "하나더")
+    projects.create_project(conn, people["admin"].id, "관리자방")  # 관리자는 한도 없음
 
 
 def test_create_sets_owner(conn, people, room):
-    assert room["room_theme"] == "office"
+    assert room["room_theme"] == "classroom"
     assert projects.require_member(conn, people["owner"].id, room["id"]) == "owner"
     assert projects.require_member(conn, people["member"].id, room["id"]) == "member"
     assert projects.require_member(conn, people["admin"].id, room["id"]) == "admin"
 
 
-def test_theme_and_name_validated(conn, people):
+def test_name_validated_and_admin_owns_when_no_owner_given(conn, people, room):
     with pytest.raises(ValidationError):
-        projects.create_project(conn, people["admin"].id, "방", "castle", (people["owner"].id,))
-    with pytest.raises(ValidationError):
-        projects.create_project(conn, people["admin"].id, " ", "office", (people["owner"].id,))
-    with pytest.raises(ValidationError, match="담당자"):
-        projects.create_project(conn, people["admin"].id, "빈방", "office", ())
+        projects.create_project(conn, people["admin"].id, " ")
+    with pytest.raises(ValidationError, match="같은 이름"):
+        projects.create_project(conn, people["owner"].id, "우리방")
+    made = projects.create_project(conn, people["admin"].id, "빈방")
+    assert projects.is_participant(conn, people["admin"].id, made["id"])
+
+
+def test_delete_project_by_owner_or_admin_only(conn, people, room):
+    with pytest.raises(PermissionDenied):
+        projects.delete_project(conn, people["member"].id, room["id"], "우리방")
+    with pytest.raises(ValidationError, match="이름"):
+        projects.delete_project(conn, people["owner"].id, room["id"], "우리")
+    projects.delete_project(conn, people["owner"].id, room["id"], "우리방")
+    assert projects.list_lobby(conn, people["admin"].id) == []
+    other = projects.create_project(conn, people["member"].id, "옆방")
+    projects.delete_project(conn, people["admin"].id, other["id"], " 옆방 ")
+    assert projects.list_lobby(conn, people["admin"].id) == []
+
+
+def test_delete_project_removes_everything(conn, people, sprint):
+    from src import board, memos, presence
+    from src.models import MemoDraft, MoveRequest, TaskDraft
+
+    task = board.create_task(conn, people["member"].id, sprint["id"], TaskDraft(title="일"))
+    board.move_task(conn, people["member"].id, task["id"], MoveRequest("doing"), task["version"])
+    memos.post_memo(
+        conn, people["member"].id, sprint["project_id"], MemoDraft(text="메모", pin="1234")
+    )
+    presence.set_writing(conn, people["owner"].id, sprint["project_id"], "memo", True)
+    presence.set_writing(conn, people["member"].id, sprint["project_id"], "task", True)
+    projects.delete_project(conn, people["owner"].id, sprint["project_id"], "우리방")
+    for table in (
+        "projects",
+        "memberships",
+        "sprints",
+        "tasks",
+        "task_history",
+        "memos",
+        "writers",
+        "minutes",
+    ):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table  # noqa: S608
+
+
+def test_admin_join_is_approved_at_once(conn, people, room):
+    assert not projects.is_participant(conn, people["admin"].id, room["id"])
+    projects.request_join(conn, people["admin"].id, room["id"])
+    assert projects.is_participant(conn, people["admin"].id, room["id"])
+    assert projects.require_member(conn, people["admin"].id, room["id"]) == "admin"
 
 
 def test_outsider_blocked_until_approved(conn, people, room):
@@ -78,9 +134,9 @@ def test_owner_cannot_be_removed(conn, people, room):
 
 
 def test_change_owners_keeps_old_owner_as_member(conn, people, room):
-    changes = ProjectChanges(owner_ids=(people["member"].id,), room_theme="classroom")
+    changes = ProjectChanges(owner_ids=(people["member"].id,), name="새이름")
     updated = projects.update_project(conn, people["admin"].id, room["id"], changes)
-    assert updated["room_theme"] == "classroom"
+    assert updated["name"] == "새이름"
     assert projects.require_member(conn, people["owner"].id, room["id"]) == "member"
     assert projects.require_member(conn, people["member"].id, room["id"]) == "owner"
 

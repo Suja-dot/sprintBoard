@@ -1,0 +1,14 @@
+{# 대화상자 오른쪽 위 X 닫기 단추 (도트 X). 대화상자 머리줄(.dialog-head) 안 제목 옆에 둔다 #}
+{% macro close_x() -%}
+<button class="dialog-x" type="button" data-close aria-label="닫기" title="닫기">
+  <svg viewBox="0 0 8 7" width="16" height="14" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0 0h2v1h-2zM6 0h2v1h-2zM1 1h2v1h-2zM5 1h2v1h-2zM2 2h2v1h-2zM4 2h2v1h-2zM3 3h2v1h-2zM3 3h2v1h-2zM4 4h2v1h-2zM2 4h2v1h-2zM5 5h2v1h-2zM1 5h2v1h-2zM6 6h2v1h-2zM0 6h2v1h-2z"/></svg>
+</button>
+{%- endmacro %}
+
+{# 대화상자 머리줄: 제목과 오른쪽 위 X #}
+{% macro dialog_head(title_id, title="") -%}
+<div class="dialog-head">
+  <h2 id="{{ title_id }}">{{ title }}</h2>
+  {{ close_x() }}
+</div>
+{%- endmacro %}

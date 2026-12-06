@@ -37,6 +37,11 @@
       </form>
     </section>
   </div>
+  <section class="card danger-zone">
+    <h2>교실 없애기</h2>
+    <p class="hint">교실과 그 안의 스프린트·할 일·회의록·메모가 모두 지워지고 되돌릴 수 없어요. 담당자와 관리자만 할 수 있어요.</p>
+    <button class="btn btn-danger" id="delete-room" type="button" data-name="{{ project.name }}">이 교실 없애기</button>
+  </section>
 </main>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/manage.js') }}"></script>{% endblock %}

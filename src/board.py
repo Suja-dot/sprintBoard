@@ -4,13 +4,26 @@ import sqlite3
 from datetime import date
 
 from src import board_rules as rules
+from src import coins, presence
+from src.accounts import get_user
 from src.db import transaction, utc_now_iso
 from src.errors import Conflict, NotFound, PermissionDenied, ValidationError
 from src.models import PRIORITY_HIGH, PRIORITY_LOW, MoveRequest, TaskDraft, TaskEdit
-from src.projects import approved_member_ids, bump_version, get_project, require_member
+from src.projects import (
+    approved_member_ids,
+    bump_version,
+    can_manage,
+    get_project,
+    is_participant,
+    require_member,
+    require_owner,
+    require_participant,
+)
 from src.sprints import get_sprint, is_editable, list_sprints, sprint_json
+from src.sprints import today as sprint_today
 
 POSITION_STEP = 1.0
+MAX_BULK_TASKS = 50
 CONFLICT_MSG = "다른 분이 먼저 바꿨어요. 보드를 새로 불러올게요."
 PAST_SPRINT_MSG = "지난 스프린트는 볼 수만 있어요."
 REQUESTER_ALL = "all"
@@ -20,7 +33,8 @@ TASK_SELECT = (
     "SELECT t.*, s.project_id,"
     " ru.display_name AS requester_name, au.display_name AS assignee_name,"
     " cu.display_name AS completed_by_name, du.display_name AS discarded_by_name,"
-    " mu.display_name AS created_by_name"
+    " mu.display_name AS created_by_name,"
+    " (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count"
     " FROM tasks t JOIN sprints s ON s.id = t.sprint_id"
     " LEFT JOIN users ru ON ru.id = t.requester_id"
     " LEFT JOIN users au ON au.id = t.assignee_id"
@@ -64,6 +78,7 @@ def task_view(row: dict) -> dict:
         "carried_to": bool(row["carried_to_id"]),
         "carried_from": bool(row["carried_from_id"]),
         "from_minutes": bool(row["minutes_id"]),
+        "comment_count": row["comment_count"],
         "version": row["version"],
     }
 
@@ -75,12 +90,24 @@ def _load_task(conn: sqlite3.Connection, task_id: int) -> dict:
     return dict(row)
 
 
-def _require_editable_sprint(conn: sqlite3.Connection, actor_id: int, sprint_id: int) -> dict:
+def _require_editable_sprint(
+    conn: sqlite3.Connection, actor_id: int, sprint_id: int, *, participant: bool = True
+) -> dict:
+    """할 일을 바꿀 수 있는 스프린트. 할 일을 붙이고 옮기는 건 그 방 참여자만 한다(participant).
+    새 스프린트로 일을 넘기는 이월은 스프린트를 만든 담당자·관리자 권한으로 이미 검사했다."""
     sprint = get_sprint(conn, sprint_id)
-    require_member(conn, actor_id, sprint["project_id"])
-    if not is_editable(sprint, list_sprints(conn, sprint["project_id"])):
+    if participant:
+        require_participant(conn, actor_id, sprint["project_id"])
+    else:
+        require_member(conn, actor_id, sprint["project_id"])
+    if not is_editable(sprint, list_sprints(conn, sprint["project_id"]), sprint_today()):
         raise PermissionDenied(PAST_SPRINT_MSG)
     return sprint
+
+
+# 다른 블록(댓글 B14)이 쓰는 이름
+load_task = _load_task
+require_editable_sprint = _require_editable_sprint
 
 
 def _require_live_task(
@@ -166,8 +193,24 @@ def create_task(conn: sqlite3.Connection, actor_id: int, sprint_id: int, draft: 
                 "detail": "회의록에서 등록" if draft.minutes_id else None,
             },
         )
+        # 다 붙였으니 화이트보드 앞에서 쓰던 모습도 거둔다
+        presence.stop_writing(conn, actor_id, sprint["project_id"], presence.SPOT_TASK)
         bump_version(conn, sprint["project_id"])
     return task_view(_load_task(conn, task_id))
+
+
+def create_tasks(
+    conn: sqlite3.Connection, actor_id: int, sprint_id: int, drafts: list[TaskDraft]
+) -> list[dict]:
+    """여러 할 일을 한꺼번에 붙인다 (막 적은 글을 AI 로 정리한 목록). 하나라도 틀리면 하나도 붙이지
+    않는다.
+    """
+    if not drafts:
+        raise ValidationError("붙일 할 일을 하나 이상 골라 주세요.")
+    if len(drafts) > MAX_BULK_TASKS:
+        raise ValidationError(f"한 번에 {MAX_BULK_TASKS}개까지 붙일 수 있어요.")
+    with transaction(conn):
+        return [create_task(conn, actor_id, sprint_id, draft) for draft in drafts]
 
 
 def _update_task(conn: sqlite3.Connection, task_id: int, updates: dict) -> None:
@@ -188,7 +231,8 @@ def _changed_text(task: dict, edit: TaskEdit) -> dict:
         candidates["title"] = rules.clean_title(edit.title)
     if edit.description is not None:
         candidates["description"] = rules.clean_optional_text(
-            edit.description, rules.MAX_DESCRIPTION, "설명")
+            edit.description, rules.MAX_DESCRIPTION, "설명"
+        )
     return {field: value for field, value in candidates.items() if value != task[field]}
 
 
@@ -219,8 +263,13 @@ def move_task(
 ) -> dict:
     with transaction(conn):
         task = _require_live_task(conn, actor_id, task_id, version)
+        member_ids = approved_member_ids(conn, task["project_id"])
         updates = rules.resolve_move(
-            task, req, actor_id, approved_member_ids(conn, task["project_id"])
+            task,
+            req,
+            actor_id,
+            member_ids,
+            can_assign=can_manage(conn, actor_id, task["project_id"]),
         )
         if updates["status"] == rules.STATUS_DONE and updates["completed_at"] is None:
             updates["completed_at"] = utc_now_iso()
@@ -228,6 +277,9 @@ def move_task(
             req.position if req.position is not None else _next_position(conn, task["sprint_id"])
         )
         _update_task(conn, task_id, updates)
+        if updates["status"] == rules.STATUS_DONE and task["status"] != rules.STATUS_DONE:
+            # 새로 완료했으면 완료한 사람에게 코인 1개 (이 일로 이미 받았으면 주지 않는다)
+            coins.award_task_done(conn, updates["completed_by"], task_id)
         _record(
             conn,
             task_id,
@@ -279,6 +331,8 @@ def restore_task(conn: sqlite3.Connection, actor_id: int, task_id: int) -> dict:
         _require_editable_sprint(conn, actor_id, task["sprint_id"])
         if not task["discarded_at"]:
             raise ValidationError("쓰레기통에 있는 일이 아니에요.")
+        if task["purged_at"]:
+            raise ValidationError("비운 쓰레기통의 일은 되살릴 수 없어요.")
         _update_task(
             conn,
             task_id,
@@ -326,7 +380,7 @@ def carry_over(
 ) -> int:
     """끝나지 않은 일을 새 스프린트에 복사하고 원래 일에 이어진 곳을 남긴다. 옮긴 수를 돌려준다."""
     with transaction(conn):
-        target = _require_editable_sprint(conn, actor_id, to_sprint_id)
+        target = _require_editable_sprint(conn, actor_id, to_sprint_id, participant=False)
         if get_sprint(conn, from_sprint_id)["project_id"] != target["project_id"]:
             raise ValidationError("같은 방의 스프린트끼리만 넘길 수 있어요.")
         rows = conn.execute(
@@ -399,10 +453,10 @@ def sprint_tasks(conn: sqlite3.Connection, sprint_id: int) -> list[dict]:
 
 
 def group_columns(tasks: list[dict], member_ids: list[int]) -> dict:
-    """칸·줄별 묶음. 해야할일은 우선순위 줄, 진행중은 담당자 줄 (F7, F11)."""
+    """칸·줄별 묶음. 해야할일은 우선순위 줄, 진행중은 담당자 줄 (F7, F11), 완료는 한 줄."""
     todo = {str(priority): [] for priority in range(PRIORITY_HIGH, PRIORITY_LOW + 1)}
     doing = {str(member_id): [] for member_id in member_ids}
-    columns = {"todo": todo, "doing": doing, "review": [], "done": []}
+    columns = {"todo": todo, "doing": doing, "done": []}
     for task in tasks:
         view = task_view(task)
         if task["status"] == rules.STATUS_TODO:
@@ -437,24 +491,35 @@ def _members(conn: sqlite3.Connection, project_id: int, tasks: list[dict]) -> li
     ]
 
 
-def _board_payload(conn: sqlite3.Connection, actor_id: int, project_id: int,
-                   all_tasks: list[dict]) -> dict:
+def _board_payload(
+    conn: sqlite3.Connection, actor_id: int, project_id: int, all_tasks: list[dict]
+) -> dict:
     """보드 응답의 공통 부분. 스프린트가 있으면 get_board 가 sprint 정보를 덧붙인다."""
     role = require_member(conn, actor_id, project_id)
     project = get_project(conn, project_id)
     live = [task for task in all_tasks if not task["discarded_at"]]
     members = _members(conn, project_id, live)
     return {
-        "project": {"id": project["id"], "name": project["name"],
-                    "room_theme": project["room_theme"]},
+        "project": {
+            "id": project["id"],
+            "name": project["name"],
+            "room_theme": project["room_theme"],
+        },
         "sprint": None,
         "sprints": [],
         "version": project["board_version"],
-        "me": {"id": actor_id, "role": role},
+        "me": {
+            "id": actor_id,
+            "role": role,
+            "name": get_user(conn, actor_id).display_name,
+            "participant": is_participant(conn, actor_id, project_id),
+        },
         "members": members,
         "columns": group_columns(live, [member["id"] for member in members]),
         "progress": rules.progress(live),
-        "trash_count": len(all_tasks) - len(live),
+        "trash_count": sum(
+            1 for task in all_tasks if task["discarded_at"] and not task["purged_at"]
+        ),
     }
 
 
@@ -478,10 +543,28 @@ def list_trash(conn: sqlite3.Connection, actor_id: int, sprint_id: int) -> list[
     require_member(conn, actor_id, sprint["project_id"])
     rows = conn.execute(
         f"{TASK_SELECT} WHERE t.sprint_id = ? AND t.discarded_at IS NOT NULL"  # noqa: S608
-        " ORDER BY t.discarded_at DESC",
+        " AND t.purged_at IS NULL ORDER BY t.discarded_at DESC",
         (sprint_id,),
     ).fetchall()
     return [task_view(dict(row)) for row in rows]
+
+
+def empty_trash(conn: sqlite3.Connection, actor_id: int, sprint_id: int) -> int:
+    """쓰레기통 비우기 (교실 담당자·관리자, 바꿀 수 있는 스프린트). 비운 일은 쓰레기통에서 빠지고
+    되살릴 수 없다.
+    지우지는 않아서 스프린트 정리의 '버린 일' 수와 다른 일의 이월 기록은 그대로 남는다. 비운 수를
+    돌려준다."""
+    with transaction(conn):
+        sprint = _require_editable_sprint(conn, actor_id, sprint_id, participant=False)
+        require_owner(conn, actor_id, sprint["project_id"])
+        cursor = conn.execute(
+            "UPDATE tasks SET purged_at = ? WHERE sprint_id = ? AND discarded_at IS NOT NULL"
+            " AND purged_at IS NULL",
+            (utc_now_iso(), sprint_id),
+        )
+        if cursor.rowcount:
+            bump_version(conn, sprint["project_id"])
+    return cursor.rowcount
 
 
 def empty_board(conn: sqlite3.Connection, actor_id: int, project_id: int) -> dict:

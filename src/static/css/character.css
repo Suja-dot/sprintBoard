@@ -9,9 +9,52 @@
   image-rendering: pixelated;
 }
 
-/* 서 있을 때: 머리가 한 칸씩 위아래로 (보드를 올려다보는 숨쉬기) */
-.char-standing .char-head {
-  animation: pixel-bob 1.6s steps(1) infinite;
+/* 서 있을 때: 머리가 한 칸 아래로 끄덕 (보드를 읽는 숨쉬기).
+   머리를 위로 올리면 목과 몸 사이에 빈 줄이 생겨 떨어져 보이므로, 어깨 쪽으로 살짝 내려 겹치게 한다 */
+.char-standing .char-head,
+.char-front .char-head {
+  animation: head-nod 1.6s steps(1) infinite;
+}
+
+/* 화이트보드 앞에서 생각하기: 머리를 한 칸 옆으로 갸웃했다가 끄덕 */
+.person.thinking .char-head {
+  animation: think-tilt 3.2s steps(1) infinite;
+}
+
+@keyframes think-tilt {
+  0%,
+  45% {
+    transform: translateX(-1px);
+  }
+
+  70% {
+    transform: translateY(1px);
+  }
+}
+
+/* 메모판 앞에서 두리번거리기: 머리를 왼쪽·가운데·오른쪽으로 */
+.person.looking .char-head {
+  animation: look-around 2.4s steps(1) infinite;
+}
+
+@keyframes look-around {
+  0% {
+    transform: translateX(-1px);
+  }
+
+  33% {
+    transform: translateX(0);
+  }
+
+  66% {
+    transform: translateX(1px);
+  }
+}
+
+@keyframes head-nod {
+  50% {
+    transform: translateY(1px);
+  }
 }
 
 @keyframes pixel-bob {
@@ -34,17 +77,167 @@
   animation: frame-b 0.5s steps(1) infinite;
 }
 
-/* 일 들고 걷기(F22): 다리 두 프레임을 빠르게 번갈아 */
-.char-carrying .char-frame-a {
+/* 교실 책상(모니터 뒤 앞모습): 책상의 기분(.mood-*)에 맞는 팔·눈 층만 보인다. 기분이 없으면 타자 */
+.char-working .arms,
+.char-working .face {
+  display: none;
+}
+
+.desk:not(.mood-hold, .mood-fight, .mood-think, .mood-doze, .mood-cheer) .char-working .arms-type,
+.desk.mood-hold .char-working .arms-hold,
+.desk.mood-hold .char-working .face-hold,
+.desk.mood-hold .char-working .face-tears,
+.desk.mood-cheer .char-working .arms-cheer,
+.desk.mood-cheer .char-working .face-cheer,
+.desk.mood-fight .char-working .arms-fight,
+.desk.mood-think .char-working .arms-think,
+.desk.mood-doze .char-working .arms-doze,
+.desk.mood-doze .char-working .face-doze {
+  display: inline;
+}
+
+/* 타자: 팔꿈치가 오르내린다. 일이 많을수록 빨라진다 */
+.char-working .arms-type.char-frame-a {
+  animation: frame-a 0.5s steps(1) infinite;
+}
+
+.char-working .arms-type.char-frame-b {
+  animation: frame-b 0.5s steps(1) infinite;
+}
+
+.desk.busy-2 .char-working .arms-type {
+  animation-duration: 0.34s;
+}
+
+.desk.busy-3 .char-working .arms-type,
+.desk.busy-4 .char-working .arms-type {
+  animation-duration: 0.22s;
+}
+
+/* 머리 싸매기: 두 손으로 머리를 비비고 눈을 질끈 */
+.char-working .arms-hold.char-frame-a {
+  animation: frame-a 0.4s steps(1) infinite;
+}
+
+.char-working .arms-hold.char-frame-b {
+  animation: frame-b 0.4s steps(1) infinite;
+}
+
+/* 눈물: 질끈 감은 눈 밑에 맺혔다가 번졌다가 */
+.desk.mood-hold .char-working .face-tears.char-frame-a {
+  animation: frame-a 0.5s steps(1) infinite;
+}
+
+.desk.mood-hold .char-working .face-tears.char-frame-b {
+  animation: frame-b 0.5s steps(1) infinite;
+}
+
+/* 화이팅: 주먹을 번쩍번쩍 */
+.char-working .arms-fight.char-frame-a {
+  animation: frame-a 0.36s steps(1) infinite;
+}
+
+.char-working .arms-fight.char-frame-b {
+  animation: frame-b 0.36s steps(1) infinite;
+}
+
+/* 생각: 머리를 긁적이며 갸웃 */
+.desk.mood-think .char-working .char-head {
+  animation: think-tilt 3.2s steps(1) infinite;
+}
+
+/* 졸기: 눈을 감고 고개가 꾸벅 (모니터 뒤로 살짝 숨는다) */
+.desk.mood-doze .char-working .char-head {
+  animation: doze-nod 2.4s steps(1) infinite;
+}
+
+@keyframes doze-nod {
+  40% {
+    transform: translateY(1px);
+  }
+
+  70% {
+    transform: translateY(2px);
+  }
+
+  90% {
+    transform: translateY(0);
+  }
+}
+
+/* 만세 (할 일을 끝낸 순간): 두 팔을 번쩍번쩍 들며 통통 뛴다. 책상에서도, 서 있을 때도 */
+.desk.mood-cheer .char-working .arms-cheer.char-frame-a,
+.char-cheer .char-frame-a {
   animation: frame-a 0.3s steps(1) infinite;
 }
 
-.char-carrying .char-frame-b {
+.desk.mood-cheer .char-working .arms-cheer.char-frame-b,
+.char-cheer .char-frame-b {
   animation: frame-b 0.3s steps(1) infinite;
+}
+
+.desk.mood-cheer .char-working .char-all,
+.char-cheer .char-all {
+  animation: cheer-hop 0.3s steps(1) infinite;
+}
+
+@keyframes cheer-hop {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+/* 모니터 뒷면 전원 불: 켜져 있으면 천천히 깜박 */
+.monitor-on .power-led {
+  animation: frame-a 2.4s steps(1) infinite;
+}
+
+/* 일 들고 걷기(F22)·돌아다니기: 다리 두 프레임을 빠르게 번갈아 */
+.char-carrying .char-frame-a,
+.char-carrying-side .char-frame-a,
+.char-walking .char-frame-a,
+.char-walking-side .char-frame-a,
+.char-walking-back .char-frame-a {
+  animation: frame-a 0.3s steps(1) infinite;
+}
+
+.char-carrying .char-frame-b,
+.char-carrying-side .char-frame-b,
+.char-walking .char-frame-b,
+.char-walking-side .char-frame-b,
+.char-walking-back .char-frame-b {
+  animation: frame-b 0.3s steps(1) infinite;
+}
+
+/* 옆모습은 오른쪽을 보고 그려져 있어, 왼쪽으로 걸을 때는 좌우로 뒤집는다 */
+.face-left > .char {
+  transform: scaleX(-1);
+}
+
+/* 마주 보고 이야기할 때는 고개를 끄덕끄덕 (둘이 반 박자 어긋나게) */
+.person.talking .char-standing-side .char-head {
+  animation: head-nod 0.8s steps(1) infinite;
+}
+
+.talk-1 .char-standing-side .char-head {
+  animation-delay: -0.4s;
 }
 
 .char-carrying .char-note {
   animation: pixel-bob 0.3s steps(1) infinite;
+}
+
+/* 메모 쓰기: 펜 든 팔 두 프레임을 빠르게 번갈아 끄적이고, 머리는 천천히 끄덕 */
+.char-writing .char-frame-a {
+  animation: frame-a 0.36s steps(1) infinite;
+}
+
+.char-writing .char-frame-b {
+  animation: frame-b 0.36s steps(1) infinite;
+}
+
+.char-writing .char-head {
+  animation: head-nod 1.1s steps(1) infinite;
 }
 
 /* 페이지 좌표로 띄워 스크롤해도 보드·책상과 함께 움직인다 */
@@ -90,28 +283,101 @@
   }
 }
 
-/* 캐릭터 꾸미기 화면 */
+/* 캐릭터 꾸미기 화면: 왼쪽은 미리보기와 저장(내려도 따라온다), 오른쪽은 1 모양 · 2 색과 소품 · 3 사진 얼굴 */
+.me-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.me-head .hint {
+  margin: 0;
+}
+
 .char-editor {
   display: grid;
-  grid-template-columns: 16rem 1fr;
+  grid-template-columns: 19rem minmax(0, 1fr);
   gap: var(--space-5);
+  align-items: start;
 }
 
+.char-stage {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 미리보기: 교실 벽과 바닥 위에 앞·옆·뒷모습 셋이 나란히 */
 .char-preview {
   display: flex;
-  justify-content: center;
+  justify-content: space-around;
   align-items: flex-end;
-  gap: var(--space-5);
   margin: var(--px);
-  padding: var(--space-5) var(--space-4);
-  background:
-    linear-gradient(var(--wall-office) 70%, var(--floor-office) 70%);
-  box-shadow: var(--pixel-box);
+  padding: var(--space-5) var(--space-2) var(--space-2);
+  background: linear-gradient(var(--wall-office) 64%, var(--floor-office) 64%);
+  box-shadow: var(--pixel-outline);
 }
 
-.char-preview svg {
-  width: 6rem;
+.char-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.char-figure svg {
+  width: 4.25rem;
   height: auto;
+}
+
+.char-figure figcaption {
+  padding: 0 0.35em;
+  font-size: var(--fs-1);
+  color: var(--ink);
+  background: rgb(255 255 255 / 70%);
+}
+
+.char-save {
+  width: calc(100% - var(--px) * 2);
+}
+
+.char-stage .error-text:empty {
+  display: none;
+}
+
+.option-block + .option-block {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: var(--px) dashed var(--line);
+}
+
+.option-block h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-3);
+}
+
+.option-block h2 small {
+  font-size: var(--fs-1);
+}
+
+/* 단계 번호: 잉크색 네모 칸 */
+.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6em;
+  height: 1.6em;
+  font-size: var(--fs-2);
+  color: var(--white);
+  background: var(--ink);
 }
 
 .preset-grid {
@@ -146,24 +412,86 @@
   height: auto;
 }
 
+/* 색 셋과 소품을 같은 너비 칸에 나란히 (이름은 칸 아래) */
 .color-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.swatch-field {
   display: flex;
-  gap: var(--space-4);
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  margin: 0;
+  text-align: center;
+  cursor: pointer;
 }
 
 .color-row input[type="color"] {
-  width: var(--tap);
+  width: calc(100% - var(--px) * 2);
   height: var(--tap);
   margin: var(--px);
   padding: 0;
   border: none;
   background: var(--white);
+  cursor: pointer;
   box-shadow: var(--pixel-outline);
+}
+
+.accessory-field {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.accessory-field label {
+  margin: 0;
+}
+
+.accessory-field select {
+  margin: var(--px);
+  width: calc(100% - var(--px) * 2);
+}
+
+/* 사진 얼굴: 파일 칸 대신 '사진 고르기' 단추와 고른 파일 이름 */
+.photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.photo-row label.btn {
+  margin-bottom: var(--px);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.photo-row input[type="file"]:focus-visible + label {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * 2);
+}
+
+.photo-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-2);
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 768px) {
   .char-editor {
     grid-template-columns: 1fr;
+  }
+
+  .char-stage {
+    position: static;
   }
 }

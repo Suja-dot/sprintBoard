@@ -56,7 +56,7 @@ def test_only_last_sprint_end_date_editable(conn, people, room, sprint):
     sprints.create_sprint(
         conn, people["owner"].id, room["id"], SprintPlan(end_date=date(2026, 12, 30)), TODAY
     )
-    with pytest.raises(PermissionDenied, match="지난"):
+    with pytest.raises(PermissionDenied, match="다음 스프린트"):
         sprints.update_end_date(conn, people["owner"].id, sprint["id"], date(2026, 12, 16))
 
 
@@ -84,8 +84,10 @@ def test_carry_over_unfinished(conn, people, room, sprint):
     assert [task["title"] for task in carried_doing] == ["하던 일"]
     assert carried_doing[0]["carried_from"] is True
 
-    old_board = board.get_board(conn, member, sprint["id"], TODAY)
+    # 첫 스프린트가 끝난 다음날
+    old_board = board.get_board(conn, member, sprint["id"], date(2026, 12, 13))
     assert old_board["sprint"]["editable"] is False
+    assert old_board["sprint"]["past"] is True
     old_todo = old_board["columns"]["todo"]["2"]
     assert old_todo[0]["id"] == todo["id"]
     assert old_todo[0]["carried_to"] is True
@@ -107,7 +109,27 @@ def test_no_carry_when_turned_off(conn, people, room, sprint):
     assert new_board["progress"]["total"] == 0
 
 
-def test_past_sprint_is_read_only(conn, people, room, sprint):
+def test_running_sprint_stays_editable_until_its_end_date(conn, people, room, sprint, monkeypatch):
+    """다음 스프린트를 미리 만들어 둬도, 오늘 날짜로 아직 끝나지 않은 스프린트는 지난 스프린트가
+    아니다.
+    """
+    monkeypatch.setattr(sprints, "_clock", lambda: TODAY)
+    task = _task(conn, people, sprint, "하던 일")
+    sprints.create_sprint(
+        conn,
+        people["owner"].id,
+        room["id"],
+        SprintPlan(end_date=date(2026, 12, 26), carry_over=False),
+        TODAY,
+    )
+    view = board.get_board(conn, people["member"].id, sprint["id"], TODAY)
+    assert view["sprint"]["past"] is False and view["sprint"]["editable"] is True
+    board.move_task(conn, people["member"].id, task["id"], MoveRequest("doing"), task["version"])
+
+
+def test_past_sprint_is_read_only(conn, people, room, sprint, monkeypatch):
+    # 첫 스프린트(12/1~12/12)가 끝난 다음날
+    monkeypatch.setattr(sprints, "_clock", lambda: date(2026, 12, 13))
     task = _task(conn, people, sprint, "옛 일")
     sprints.create_sprint(
         conn,

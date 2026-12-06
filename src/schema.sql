@@ -1,4 +1,4 @@
--- sprintBoard 스키마 v1. 시각은 UTC ISO8601, 날짜는 YYYY-MM-DD.
+-- sprintBoard 스키마 v3. 시각은 UTC ISO8601, 날짜는 YYYY-MM-DD.
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY,
     login_id      TEXT NOT NULL UNIQUE,
@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
     display_name  TEXT NOT NULL,
     is_admin      INTEGER NOT NULL DEFAULT 0,
     is_active     INTEGER NOT NULL DEFAULT 1,
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    ai_key        TEXT  -- 내 정보에서 등록한 AI(Anthropic) API 키. 서버 비밀값으로 암호화해 둔다 (ai_keys)
 );
 
 CREATE TABLE IF NOT EXISTS login_failures (
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS characters (
 CREATE TABLE IF NOT EXISTS projects (
     id            INTEGER PRIMARY KEY,
     name          TEXT NOT NULL UNIQUE,
-    room_theme    TEXT NOT NULL CHECK (room_theme IN ('office', 'classroom')),
+    room_theme    TEXT NOT NULL CHECK (room_theme IN ('office', 'classroom')),  -- 판 3부터 모두 classroom
     board_version INTEGER NOT NULL DEFAULT 0,
     created_by    INTEGER NOT NULL REFERENCES users(id),
     created_at    TEXT NOT NULL
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     sprint_id       INTEGER NOT NULL REFERENCES sprints(id),
     title           TEXT NOT NULL,
     description     TEXT NOT NULL DEFAULT '',
+    -- review(검증중)는 예전 판에만 있었다. 지금은 해야할일·진행중·완료만 쓴다
     status          TEXT NOT NULL CHECK (status IN ('todo', 'doing', 'review', 'done')),
     priority        INTEGER NOT NULL CHECK (priority IN (1, 2, 3)),
     position        REAL NOT NULL,
@@ -85,6 +87,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     discarded_by    INTEGER REFERENCES users(id),
     discarded_at    TEXT,
     discard_reason  TEXT,
+    purged_at       TEXT,  -- 판 8: 쓰레기통을 비운 때 (쓰레기통에서 빠지고 되살릴 수 없다)
     carried_from_id INTEGER REFERENCES tasks(id),
     carried_to_id   INTEGER REFERENCES tasks(id),
     minutes_id      INTEGER REFERENCES minutes(id),
@@ -118,6 +121,45 @@ CREATE TABLE IF NOT EXISTS memos (
     color      TEXT NOT NULL,
     created_at TEXT NOT NULL,
     removed_by INTEGER REFERENCES users(id),
-    removed_at TEXT
+    removed_at TEXT,
+    pos_x      REAL,   -- 메모판 위 자리 0~1 (왼쪽→오른쪽). 비면 화면이 빈자리에 놓는다
+    pos_y      REAL,   -- 메모판 위 자리 0~1 (위→아래)
+    pin_hash   TEXT,   -- 메모를 뗄 때 쓰는 4자리 비밀번호의 해시. 없으면(예전 메모) 담당자·관리자만 뗀다
+    pin_failures INTEGER NOT NULL DEFAULT 0  -- 비밀번호를 틀린 횟수. 한도를 넘으면 담당자·관리자만 뗀다
 );
 CREATE INDEX IF NOT EXISTS idx_memos_project ON memos (project_id);
+
+-- 지금 무언가를 쓰는 중인 사람: 메모판 앞에서 메모(spot 'memo'), 화이트보드 앞에서 할 일 포스트잇(spot 'task').
+-- 쓰는 동안 화면이 seen_at 을 새로 하고, 오래 소식이 없는 줄(창을 닫은 경우)은 지운다. 한 사람은 한 자리에서만 쓴다.
+CREATE TABLE IF NOT EXISTS writers (
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    spot       TEXT NOT NULL CHECK (spot IN ('memo', 'task')),
+    seen_at    TEXT NOT NULL,
+    PRIMARY KEY (project_id, user_id)
+);
+
+-- 할 일 댓글: 진행 중에 함께 알아야 할 내용(링크·막힌 점·정한 것)을 남긴다. 지우면 줄째 지운다
+CREATE TABLE IF NOT EXISTS task_comments (
+    id         INTEGER PRIMARY KEY,
+    task_id    INTEGER NOT NULL REFERENCES tasks(id),
+    author_id  INTEGER NOT NULL REFERENCES users(id),
+    body       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_task_comments_task ON task_comments (task_id);
+
+-- 판 9: 코인 장부. 할 일을 완료한 사람에게 1개 (src/coins.py). 매점에서 쓴다 (상품은 아직 없다)
+-- task_id 는 이월 사슬의 처음 일. 한 일에 한 번만 주려고 완료 코인은 task_id 가 겹치지 않는다.
+-- 방을 없애 일이 지워져도 받은 코인은 남는다 (task_id 만 비운다)
+CREATE TABLE IF NOT EXISTS coin_ledger (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    amount     INTEGER NOT NULL,
+    reason     TEXT NOT NULL CHECK (reason IN ('task_done')),
+    task_id    INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_coin_ledger_user ON coin_ledger (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_ledger_task_done ON coin_ledger (task_id)
+    WHERE reason = 'task_done';

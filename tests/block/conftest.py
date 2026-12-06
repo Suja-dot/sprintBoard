@@ -24,7 +24,7 @@ def app(tmp_path):
     owner = signup(conn, "owner", PASSWORD, "담당")
     member = signup(conn, "member", PASSWORD, "참여")
     signup(conn, "outsider", PASSWORD, "바깥")
-    project = create_project(conn, admin.id, "우리방", "office", (owner.id,))
+    project = create_project(conn, admin.id, "우리방", (owner.id,))
     request_join(conn, member.id, project["id"])
     decide_member(conn, owner.id, project["id"], member.id, "approve")
     sprint = create_sprint(

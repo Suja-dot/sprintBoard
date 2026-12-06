@@ -1,4 +1,5 @@
-// 관리자: 사용자 관리(관리자 지정·사용 중지·비밀번호 초기화), 프로젝트 방 만들기·담당자 지정.
+// 관리자: 사용자 관리(관리자 지정·사용 중지·비밀번호 초기화), 교실 이름·담당자 바꾸기·없애기.
+// (새 교실은 로비의 프로젝트 추가로 만든다)
 
 import { act, api, byId, el, initTopbar, showError, wireDialogCloses } from "./api.js";
 
@@ -34,19 +35,26 @@ function userRow(user) {
       onclick: () => openReset(user) })));
 }
 
+function deleteProject(project) {
+  const typed = window.prompt(`없애려면 교실 이름 '${project.name}' 을(를) 그대로 적어 주세요. 되돌릴 수 없어요.`);
+  if (typed === null) return;
+  run(() => api(`/api/projects/${project.id}`, { method: "DELETE", body: { confirm_name: typed } }),
+    "교실을 없앴어요.");
+}
+
 function projectItem(project) {
-  const theme = project.room_theme === "classroom" ? "교실" : "사무실";
   return el("li", {},
     el("strong", { text: project.name }),
-    el("span", { class: "hint", text: `${theme} · 담당 ${project.owners.map((owner) => owner.name).join(", ")}` }),
+    el("span", { class: "hint", text: `담당 ${project.owners.map((owner) => owner.name).join(", ")}` }),
     el("span", { class: "spacer" }),
-    el("button", { class: "btn btn-small", type: "button", text: "설정", onclick: () => openOwners(project) }));
+    el("button", { class: "btn btn-small", type: "button", text: "설정", onclick: () => openOwners(project) }),
+    el("button", { class: "btn btn-small btn-danger", type: "button", text: "없애기",
+      onclick: () => deleteProject(project) }));
 }
 
 function openOwners(project) {
   state.editing = project;
   $("edit-name").value = project.name;
-  $("edit-theme").value = project.room_theme;
   $("edit-owners").replaceChildren(...userOptions(project.owners.map((owner) => owner.id)));
   $("owner-error").textContent = "";
   $("owner-dialog").showModal();
@@ -66,26 +74,15 @@ async function load() {
   state.projects = projects;
   $("user-rows").replaceChildren(...users.map(userRow));
   $("project-list").replaceChildren(...(projects.length ? projects.map(projectItem)
-    : [el("li", { class: "hint", text: "아직 방이 없어요." })]));
-  const owners = $("project-owners");
-  const keep = selectedIds(owners);
-  owners.replaceChildren(...userOptions(keep));
+    : [el("li", { class: "hint", text: "아직 교실이 없어요." })]));
 }
 
 function wire() {
   wireDialogCloses();
-  $("project-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const done = await run(() => api("/api/admin/projects", { method: "POST", body: {
-      name: $("project-name").value, room_theme: $("project-theme").value,
-      owner_ids: selectedIds($("project-owners")) } }), "방을 만들었어요.");
-    if (done) event.target.reset();
-  });
   $("owner-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const done = await run(() => api(`/api/admin/projects/${state.editing.id}`, { method: "PATCH", body: {
-      name: $("edit-name").value, room_theme: $("edit-theme").value,
-      owner_ids: selectedIds($("edit-owners")) } }), "저장했어요.", $("owner-error"));
+      name: $("edit-name").value, owner_ids: selectedIds($("edit-owners")) } }), "저장했어요.", $("owner-error"));
     if (done) $("owner-dialog").close();
   });
   $("reset-form").addEventListener("submit", async (event) => {

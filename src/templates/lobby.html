@@ -1,13 +1,45 @@
 {% extends "base.html" %}
 {% block title %}로비{% endblock %}
 {% block content %}
-<main class="page">
+<main class="page lobby">
   <div class="row lobby-head">
     <h1>복도</h1>
-    <p class="hint">문을 골라 방에 들어가요. 처음 가는 방은 담당자 승인이 필요해요.</p>
   </div>
   <p class="error-text" id="lobby-message" role="status"></p>
-  <ul class="doors" id="doors" aria-label="프로젝트 방 목록"></ul>
+  <section class="hallway" id="hallway" aria-label="교실 목록">
+    {# 보이는 창: 옆 복도로 밀리는 문들은 여기서 잘린다. 첫 쪽 복도 맨 왼쪽(첫 교실 앞)에는 매점 계단 입구가 있다 (lobby.js) #}
+    <div class="hall-view" id="hall-view">
+      <div class="hall-track" id="hall-track">
+        <ul class="classrooms" id="doors"></ul>
+      </div>
+    </div>
+    <button class="hall-arrow hall-prev tool" id="hall-prev" type="button" aria-label="앞 교실들로 가기" hidden>
+      <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+    </button>
+    <button class="hall-arrow hall-next tool" id="hall-next" type="button" aria-label="다음 교실들로 가기" hidden>
+      <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+    </button>
+    <span class="hall-page" id="hall-page" hidden></span>
+  </section>
+  <div class="lobby-actions">
+    <button class="btn btn-primary create-class" id="create-class" type="button">프로젝트 추가</button>
+  </div>
 </main>
+
+<dialog id="new-room-dialog" aria-labelledby="new-room-title">
+  <h2 id="new-room-title">프로젝트 추가</h2>
+  <form id="new-room-form" method="dialog" novalidate>
+    <div class="field">
+      <label for="new-room-name">교실(프로젝트) 이름</label>
+      <input id="new-room-name" type="text" maxlength="30" required>
+    </div>
+    <p class="hint">만든 사람이 이 교실의 담당자가 돼요. 참여 요청을 받아 사람을 들이고 스프린트를 만들 수 있어요.</p>
+    <p class="error-text" id="new-room-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-primary" type="submit">만들기</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/lobby.js') }}"></script>{% endblock %}

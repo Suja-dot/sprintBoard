@@ -21,12 +21,48 @@
   margin-bottom: var(--space-4);
 }
 
+/* 인쇄·저장 아이콘은 오른쪽 위 */
+.report-tools {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.icon-tool {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: none;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: var(--pixel-outline);
+  cursor: pointer;
+}
+
+.icon-tool svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.icon-tool:hover {
+  color: var(--white);
+  background: var(--accent-deep);
+}
+
+.icon-tool:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
 .report-notice {
   margin: 0 0 var(--space-3);
 }
 
 /* A4 비율 종이 */
 .sheet {
+  position: relative;
   /* 넘치면 잘라 버리지 않고 늘어난다(데이터 쪽에서 한 장 분량으로 묶어 둔다) */
   min-height: calc(var(--sheet-width) * 297 / 210);
   margin: var(--px);
@@ -185,12 +221,27 @@
 }
 
 .sheet-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
   margin-top: auto;
   padding-top: var(--space-2);
   border-top: var(--px) dotted var(--line);
   font-size: var(--fs-1);
   color: var(--ink-soft);
-  text-align: right;
+}
+
+/* 뽑은 날: 종이 오른쪽 위와 왼쪽 아래에 날짜만 작게 */
+.sheet-stamp {
+  font-size: var(--fs-1);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-stamp-top {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
 }
 
 @media (max-width: 768px) {
@@ -200,9 +251,10 @@
     font-size: var(--fs-3);
   }
 
+  /* minmax(0, …): 긴 한 줄 항목이 칸을 넓혀 종이 밖으로 나가지 않고 … 로 줄게 */
   .groups,
   .sheet-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -235,4 +287,14 @@
   .sheet-section h2 {
     background: none;
   }
+
+  .sheet-stamp-top {
+    top: 0;
+    right: 0;
+  }
+}
+
+/* 교실 복사기 창 안(iframe, ?embed=1): 위 막대 없이 종이만, 여백을 줄인다 */
+body[data-embed] .report-wrap {
+  padding-top: var(--space-3);
 }

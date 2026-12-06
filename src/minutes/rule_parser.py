@@ -15,15 +15,24 @@ BULLET = re.compile(r"^(?:[-*+•]|\d+[.)])\s+(?P<body>.+)$")
 HEADING = re.compile(r"^#{1,6}\s*(?P<body>.+?)\s*:?\s*$")
 ACTION_HEADINGS = ("액션아이템", "actionitems", "actionitem", "할일", "할일목록", "todo", "todos")
 
+# 보드에 보이는 이름(급해요!·곧 해요·여유 있어요)으로 적어도 알아듣는다. 예전 이름 '보통이에요'도.
 PRIORITY_WORDS = {
     "높음": PRIORITY_HIGH,
+    "급해요": PRIORITY_HIGH,
     "보통": PRIORITY_NORMAL,
+    "보통이에요": PRIORITY_NORMAL,
+    "곧해요": PRIORITY_NORMAL,
     "낮음": PRIORITY_LOW,
+    "여유": PRIORITY_LOW,
+    "여유있어요": PRIORITY_LOW,
     "P1": PRIORITY_HIGH,
     "P2": PRIORITY_NORMAL,
     "P3": PRIORITY_LOW,
 }
-PRIORITY_TAG = re.compile(r"[\[(]\s*(높음|보통|낮음|P[123])\s*[\])]", re.IGNORECASE)
+PRIORITY_TAG = re.compile(
+    r"[\[(]\s*(높음|급해요!?|보통이에요|보통|곧\s*해요|낮음|여유\s*있어요|여유|P[123])\s*[\])]",
+    re.IGNORECASE,
+)
 TRAILING_BANG = re.compile(r"\s*!+\s*$")
 
 
@@ -36,7 +45,8 @@ def split_priority(text: str) -> tuple[str, int]:
     priority = PRIORITY_NORMAL
     match = PRIORITY_TAG.search(text)
     if match:
-        priority = PRIORITY_WORDS.get(match.group(1).upper(), PRIORITY_WORDS.get(match.group(1)))
+        word = re.sub(r"[\s!]", "", match.group(1))
+        priority = PRIORITY_WORDS.get(word.upper(), PRIORITY_WORDS.get(word))
         text = PRIORITY_TAG.sub("", text, count=1)
     if TRAILING_BANG.search(text):
         # 끝의 느낌표는 "급함" 표시로 보고 높음으로 둔다.

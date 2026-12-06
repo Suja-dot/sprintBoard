@@ -18,7 +18,6 @@ class UserChanges:
 @dataclass(frozen=True)
 class ProjectChanges:
     name: str | None = None
-    room_theme: str | None = None
     owner_ids: tuple[int, ...] | None = None
 
 
@@ -71,6 +70,10 @@ class MinutesUpload:
 
 @dataclass(frozen=True)
 class MemoDraft:
+    """메모는 언제나 익명이다. pin 은 나중에 쓴 사람이 메모를 뗄 때 쓰는 4자리 숫자."""
+
     text: str
-    anonymous: bool = True
+    pin: str | None = None
     color: str | None = None
+    pos_x: float | None = None  # 메모판 위 자리 0~1, 없으면 화면이 빈자리에 놓는다
+    pos_y: float | None = None

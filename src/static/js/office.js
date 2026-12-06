@@ -1,23 +1,38 @@
-// 사무실 화면: 보드 불러오기·그리기, 캐릭터 자리, 3초 폴링, 포스트잇 옮기기·상세·완료·버리기, 메모판.
+// 교실 화면: 보드 불러오기·그리기, 캐릭터 자리, 3초 폴링, 포스트잇 옮기기·완료·버리기.
+// 메모판은 memo-board.js, 스프린트를 바꿀 때 지우고 다시 쓰는 연출은 board-wipe.js,
+// 쉬는 사람들이 교실을 돌아다니는 것은 wander.js. 할 일 붙이기 창을 연 사람은 화이트보드 앞에서 쓰는 모습(writing.js).
+// 포스트잇 자세히 보기(맡기기·댓글·이력)는 task-detail.js, 막 적은 글을 할 일로 정리하기는 task-organize.js.
 
-import { api, ApiError, byId, el, formatTime, initTopbar, showError, toast, wireDialogCloses } from "./api.js";
-import { findTask, PRIORITY_LABELS, renderColumns, STATUS_LABELS } from "./board.js";
-import { drawCharacter, miniAvatar } from "./character.js";
+import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarCoins, showError, toast,
+  wireDialogCloses } from "./api.js";
+import { findTask, renderColumns } from "./board.js";
+import { eraseBoard, writeBoard } from "./board-wipe.js";
+import { drawCharacter, drawEmptySeat, drawMonitor, miniAvatar } from "./character.js";
 import { enableDrag } from "./drag.js";
+import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
+import { initTaskDetail } from "./task-detail.js";
+import { initTaskOrganize } from "./task-organize.js";
+import { remPx, walkFacing } from "./walk.js";
+import { createWander } from "./wander.js";
+import { writingSignal } from "./writing.js";
 
 const POLL_MS = 3000;
-const MEMO_COLORS = ["yellow", "pink", "mint", "sky", "lavender"];
-const ACTION_LABELS = { create: "붙임", edit: "고침", move: "옮김", discard: "버림", restore: "되살림", carry: "이월" };
-const DESK_DECOS = ["☕", "🪴", "📚", "🧸", "🍩"];
+const SHEETS_PER_TASK = 3;  // 진행 중인 일이 하나 늘 때마다 책상 옆 서류가 이만큼 쌓인다
+const MAX_SHEETS = 12;
+const MAX_BUSY_LEVEL = 4;   // 진행 중인 일 3개부터 땀, 4개부터 머리를 감싸 쥐고 한숨
 
 const projectId = Number(document.body.dataset.projectId);
 const $ = byId;
 // followLatest: 지난 스프린트를 직접 고르지 않았으면 새 스프린트가 생길 때 따라간다.
-const state = { data: null, sprintId: null, version: null, openTaskId: null, pending: null, followLatest: true };
+// expanded: 펼쳐 둔 완료 포스트잇 id (다시 그려도 펼친 채로 둔다). switching: 스프린트 바꾸는 연출 중.
+const state = { data: null, sprintId: null, version: null, pending: null, followLatest: true,
+  expanded: new Set(), switching: false };
+const stackSizes = new Map();  // 사람마다 지난번에 그린 서류 장 수 (새로 쌓인 장만 떨어지는 모습으로)
 
+// 할 일을 붙이고 옮기는 건 지금 스프린트에서, 그 방 참여자만 (관리자도 참여해야 한다)
 function editable() {
-  return Boolean(state.data?.sprint?.editable);
+  return Boolean(state.data?.sprint?.editable && state.data?.me?.participant);
 }
 
 function membersById() {
@@ -25,25 +40,35 @@ function membersById() {
 }
 
 // --- 불러오기·폴링 ---------------------------------------------------------------------------
-async function loadBoard() {
+function fetchBoard() {
   const query = !state.followLatest && state.sprintId ? `?sprint=${state.sprintId}` : "";
-  const data = await api(`/api/projects/${projectId}/board${query}`);
+  return api(`/api/projects/${projectId}/board${query}`);
+}
+
+async function loadBoard() {
+  applyBoard(await fetchBoard());
+}
+
+function applyBoard(data) {
   const previous = state.data;
   // 내가 옮긴 뒤 다시 받기와 폴링이 겹치면 같은 보드를 두 번 받는다. 이미 그린 것이면 그대로 둬서
   // 막 시작한 움직임(F22)을 지우지 않는다. 버전은 방 단위라 스프린트도 함께 본다.
   if (previous && data.version === previous.version && data.sprint?.id === previous.sprint?.id) return;
   const moves = reducedMotion.matches ? [] : pickups(previous, data);
   const positions = moves.length ? snapshotPositions() : null;
+  const finished = completions(previous, data);
   state.data = data;
   state.version = data.version;
   state.sprintId = data.sprint?.id ?? null;
   clearPickups();
   render();
   moves.forEach((item) => playPickup(item, positions));
+  finished.forEach(celebrate);
+  detail.refresh();
 }
 
 async function poll() {
-  if (document.hidden || drag.isDragging()) return;
+  if (document.hidden || drag.isDragging() || state.switching) return;
   try {
     const { version } = await api(`/api/projects/${projectId}/board/version`);
     if (version !== state.version) await loadBoard();
@@ -63,59 +88,127 @@ function render() {
   renderHead(data);
   renderBoard(data);
   renderScene(data);
-  renderMemos(data);
+  memoBoard.render(data);
 }
 
 function renderHead(data) {
   const select = $("sprint-select");
   select.replaceChildren(...data.sprints.slice().reverse().map((sprint) => el("option", {
     value: sprint.id, selected: sprint.id === state.sprintId,
-    text: `스프린트 ${sprint.number} (${sprint.start_date.slice(5)}~${sprint.end_date.slice(5)})${sprint.editable ? "" : " · 지난"}`,
+    text: `스프린트 ${sprint.number} (${sprint.start_date.slice(5)}~${sprint.end_date.slice(5)})${sprint.past ? " · 지난" : ""}`,
   })));
   select.hidden = data.sprints.length === 0;
   $("manage-link").hidden = !data.can_manage;
   $("new-task").disabled = !editable();
   $("open-minutes").disabled = !editable();
-  renderProgress(data.progress);
+  renderProgress(data.progress, state.sprintId);
 }
 
-function renderProgress(progress) {
-  const total = progress.total || 1;
-  const segment = (key) => el("span", { class: `seg-${key}` });
+// 완료도: 도트 게임 체력 막대 하나를 완료(초록) · 진행중(노랑) · 아직 시작 안 한 해야할일(까망) 순서로 나눠 채운다.
+// 막대 옆에 글자 범례는 두지 않고 색으로만 보인다(칸에 마우스를 올리면 '완료 3개'처럼, 화면 읽기에는 숨긴 글로).
+// 같은 스프린트에서 완료가 늘면 초록 칸이 차오르며 반짝인다 (칸은 그대로 두고 너비만 바꿔 차오르는 게 보이게)
+const HP_PARTS = [["done", "완료"], ["doing", "진행중"], ["todo", "해야할일"]];
+const SPARKS = [0, -0.22, -0.48, -0.75];  // 반짝이 자리: 차오른 끝에서부터 막대 안쪽으로 (끝 위치에 곱한다)
+const SPARKLE_MS = 1800;
+let shownProgress = null;  // { sprintId, done } 지난번에 그린 완료 수
+let sparkleTimer = null;
+
+function hpPart(bar, key) {
+  let part = bar.querySelector(`:scope > .hp-${key}`);
+  if (!part) {
+    part = el("span", { class: `hp-part hp-${key}` });
+    const spark = bar.querySelector(":scope > .hp-spark");
+    if (spark) spark.before(part);
+    else bar.append(part);
+  }
+  return part;
+}
+
+function renderProgress(progress, sprintId) {
+  const share = (count) => (progress.total ? (count / progress.total) * 100 : 0);
   const bar = $("progress-bar");
-  const parts = ["done", "review", "doing"].map((key) => {
-    const node = segment(key);
-    node.style.width = `${(progress[key] / total) * 100}%`;
-    return node;
+  for (const [key, label] of HP_PARTS) {
+    const part = hpPart(bar, key);
+    part.style.width = `${share(progress[key])}%`;
+    part.title = `${label} ${progress[key]}개`;
+  }
+  const summary = `완료도: 전체 ${progress.total}개 중 완료 ${progress.done}개, `
+    + `진행중 ${progress.doing}개, 해야할일 ${progress.todo}개 (${progress.percent}% 완료)`;
+  bar.setAttribute("aria-label", summary);
+  bar.title = `완료 ${progress.done} · 진행중 ${progress.doing} · 해야할일 ${progress.todo}`;
+  $("progress-label").textContent = summary;
+  const gained = shownProgress?.sprintId === sprintId && progress.done > shownProgress.done;
+  shownProgress = { sprintId, done: progress.done };
+  if (gained && !reducedMotion.matches) sparkle(bar, share(progress.done));
+}
+
+function sparkle(bar, percent) {
+  clearTimeout(sparkleTimer);
+  bar.querySelectorAll(".hp-spark").forEach((node) => node.remove());
+  bar.classList.remove("hp-gain");
+  void bar.offsetWidth;  // 이어서 또 끝내도 반짝임을 처음부터 다시
+  bar.classList.add("hp-gain");
+  const sparks = SPARKS.map((share, index) => {
+    const spark = el("span", { class: `hp-spark s${index}`, "aria-hidden": "true" });
+    spark.style.left = `${Math.min(98, Math.max(2, percent * (1 + share)))}%`;
+    return spark;
   });
-  bar.replaceChildren(...parts);
-  bar.setAttribute("aria-label", `완료 ${progress.done} / 전체 ${progress.total} (${progress.percent}%)`);
-  const dot = (cls) => el("span", { class: `legend-dot ${cls}` });
-  $("progress-label").replaceChildren(
-    el("strong", { text: `완료 ${progress.done} / 전체 ${progress.total} (${progress.percent}%)` }),
-    el("span", {}, dot("seg-review"), `검증중 ${progress.review}`),
-    el("span", {}, dot("seg-doing"), `진행중 ${progress.doing}`),
-    el("span", { text: `해야할일 ${progress.todo}` }));
+  bar.append(...sparks);
+  sparkleTimer = setTimeout(() => {
+    bar.classList.remove("hp-gain");
+    sparks.forEach((node) => node.remove());
+  }, SPARKLE_MS);
 }
 
 function renderBoard(data) {
   const empty = $("wb-empty");
   const dday = $("dday");
-  $("readonly-badge").hidden = !data.sprint || data.sprint.editable;
-  $("trash-count").textContent = String(data.trash_count);
+  renderTrash(data.trash_count);
+  // 스프린트가 아직 없으면 화이트보드는 그냥 비어 있다
   if (!data.sprint) {
     $("columns").replaceChildren();
     dday.textContent = "";
-    empty.hidden = false;
-    empty.replaceChildren(el("p", { text: data.can_manage
-      ? "아직 스프린트가 없어요. '담당자 관리'에서 첫 스프린트를 만들어 주세요."
-      : "담당자가 첫 스프린트를 만들면 화이트보드가 시작돼요." }));
+    empty.hidden = true;
     return;
   }
   empty.hidden = true;
   dday.textContent = data.sprint.dday;
   dday.classList.toggle("past", data.sprint.dday.startsWith("D+"));
-  renderColumns($("columns"), data);
+  renderColumns($("columns"), data, { expanded: state.expanded });
+  markHiddenNotes();
+}
+
+// 쓰레기통은 개수를 적지 않고 모습으로 알린다: 많이 쌓이면 종이가 솟고, 더 쌓이면 넘친다
+const TRASH_HEAPED = 4;
+const TRASH_OVERFLOW = 8;
+
+function renderTrash(count) {
+  const trash = $("trash");
+  const overflow = count >= TRASH_OVERFLOW;
+  trash.classList.toggle("trash-heaped", count >= TRASH_HEAPED && !overflow);
+  trash.classList.toggle("trash-overflow", overflow);
+  trash.setAttribute("aria-label", count >= TRASH_HEAPED ? "쓰레기통 열기 · 많이 쌓였어요" : "쓰레기통 열기");
+}
+
+// 줄은 모두 같은 높이라 포스트잇이 넘칠 수 있다. 아래에 가려진 포스트잇이 남은 줄은 끝을 흐리게 해 알린다
+function markHiddenNotes(lanes = document.querySelectorAll("#columns .lane")) {
+  for (const lane of lanes) {
+    lane.classList.toggle("more", lane.scrollHeight - lane.scrollTop - lane.clientHeight > 2);
+  }
+}
+
+// 완료 포스트잇 펼치기·접기. 다시 그린 뒤에도 키보드 초점은 같은 포스트잇에 둔다.
+function toggleDoneNote(taskId) {
+  if (state.expanded.has(taskId)) state.expanded.delete(taskId);
+  else state.expanded.add(taskId);
+  renderBoard(state.data);
+  document.querySelector(`#columns .note[data-task-id="${taskId}"]`)?.focus({ preventScroll: true });
+}
+
+function activateNote(note, target) {
+  const taskId = Number(note.dataset.taskId);
+  if (note.classList.contains("done") && !target.closest(".note-more")) toggleDoneNote(taskId);
+  else detail.open(taskId);
 }
 
 function nameTag(member) {
@@ -128,24 +221,41 @@ function nameBubble(member, ...extra) {
   return el("div", { class: "name-bubble", "aria-hidden": "true" }, nameTag(member), ...extra);
 }
 
+const POSE_LABELS = {
+  working: (member) => `${member.name}, 할 일 ${member.doing_count}개 진행 중`,
+  standing: (member) => `${member.name}, 쉬면서 보드를 둘러보는 중`,
+  front: (member) => `${member.name}, 교실에서 쉬는 중`,
+  walking: (member) => `${member.name}, 교실을 걷는 중`,
+  "walking-back": (member) => `${member.name}, 교실을 걷는 중`,
+  "walking-side": (member) => `${member.name}, 교실을 걷는 중`,
+  "standing-side": (member) => `${member.name}, 서서 이야기하는 중`,
+  writing: (member) => (member.writing === "task" ? `${member.name}, 화이트보드를 보며 할 일을 쓰는 중`
+    : `${member.name}, 메모를 쓰는 중`),
+  cheer: (member) => `${member.name}, 할 일을 끝내고 만세하는 중`,
+};
+
 function personNode(member, pose) {
-  const label = pose === "sitting" ? `${member.name}, 할 일 ${member.doing_count}개 진행 중`
-    : `${member.name}, 보드를 보는 중`;
-  const person = el("div", { class: "person", dataset: { memberId: member.id } },
-    drawCharacter(member.character, pose, label));
-  if (pose === "standing") {
+  const person = el("div", { class: "person", dataset: { memberId: member.id, pose } },
+    drawCharacter(member.character, pose, POSE_LABELS[pose](member)));
+  if (pose !== "working") {
     person.tabIndex = 0;
     person.append(nameBubble(member));
   }
+  // 쓰는 중(메모판 앞·화이트보드 앞): 펜 든 손 위 말풍선에 점이 하나씩 찍힌다
+  if (pose === "writing") person.append(el("span", { class: "write-bubble", "aria-hidden": "true" }));
   return person;
 }
 
 // 3초마다 다시 그려도 키보드 초점과 터치로 켠 이름이 사라지지 않게 기억했다가 되살린다
-const SCENE_HOLDERS = "#board-front .person, #floor .desk";
+// 돌아다니는 사람(#wander)은 다시 그려도 노드가 그대로라 초점·이름이 저절로 남는다
+const SCENE_HOLDERS = "#wander .person, #front-memo .person, #front-task .person, #floor .desk[data-member-id]";
 
 function holderSelector(node) {
-  const area = node.classList.contains("desk") ? "#floor .desk" : "#board-front .person";
-  return `${area}[data-member-id="${node.dataset.memberId}"]`;
+  const id = node.dataset.memberId;
+  if (node.classList.contains("desk")) return `#floor .desk[data-member-id="${id}"]`;
+  if (node.closest("#wander")) return `#wander .person[data-member-id="${id}"]`;
+  const spot = node.closest("#front-task") ? "#front-task" : "#front-memo";
+  return `${spot} .person[data-member-id="${id}"]`;
 }
 
 function sceneState() {
@@ -159,39 +269,259 @@ function restoreScene(saved) {
   if (saved.focused) document.querySelector(saved.focused)?.focus({ preventScroll: true });
 }
 
+// 진행 중인 일이 둘 이상이면 책상 옆에 서류가 쌓인다. 지난번보다 늘어난 장만 위에서 툭 떨어진다
+function paperStack(member) {
+  const sheets = Math.min(MAX_SHEETS, Math.max(0, member.doing_count - 1) * SHEETS_PER_TASK);
+  const before = stackSizes.get(member.id) ?? sheets;
+  stackSizes.set(member.id, sheets);
+  if (!sheets) return null;
+  return el("div", { class: "paper-stack", "aria-hidden": "true" },
+    ...Array.from({ length: sheets }, (_, index) => el("span", { class: index >= before ? "paper-sheet paper-sheet-new" : "paper-sheet" })));
+}
+
+// --- 책상에서 일하는 모습 -----------------------------------------------------------------------
+// 일하는 사람은 몇 초마다 하는 일을 바꾼다: 타자·머리 싸매기·화이팅·생각·졸기.
+// 맡은 일이 많을수록(1개 ~ 4개 이상) 머리를 싸매는 일이 잦아지고, 조는 일은 드물어진다
+const DESK_MOODS = {
+  type: { weights: [5, 4, 3, 2], stay: [6000, 10000], bubble: "" },
+  hold: { weights: [0.5, 1.5, 3, 5], stay: [3500, 6000], bubble: "ㅠㅠ" },
+  fight: { weights: [2, 2, 1.5, 1], stay: [2500, 4000], bubble: "화이팅!" },
+  think: { weights: [2, 2, 1.5, 1], stay: [4000, 7000], bubble: "?" },
+  doze: { weights: [1.5, 1, 0.5, 0.2], stay: [5000, 8000], bubble: "Zzz" },
+  cheer: { weights: [0, 0, 0, 0], stay: [3500, 3500], bubble: "만세!" },  // 일을 끝낸 순간에만 (celebrate)
+};
+const MOOD_TICK_MS = 1000;
+const deskMoods = new Map();  // 사람 → { mood, until } (3초마다 다시 그려도 하던 일을 이어 간다)
+
+function pickMood(level) {
+  const entries = Object.entries(DESK_MOODS);
+  let roll = Math.random() * entries.reduce((sum, [, mood]) => sum + mood.weights[level - 1], 0);
+  for (const [name, mood] of entries) {
+    roll -= mood.weights[level - 1];
+    if (roll < 0) return name;
+  }
+  return "type";
+}
+
+// 막 앉은 사람은 타자부터. 움직임 줄이기 설정이면 늘 타자
+function moodOf(memberId, level, now = performance.now()) {
+  if (reducedMotion.matches) return "type";
+  let entry = deskMoods.get(memberId);
+  if (!entry || now >= entry.until) {
+    const mood = entry ? pickMood(level) : "type";
+    const [min, max] = DESK_MOODS[mood].stay;
+    entry = { mood, until: now + min + Math.random() * (max - min) };
+    deskMoods.set(memberId, entry);
+  }
+  return entry.mood;
+}
+
+function showMood(desk, mood) {
+  for (const name of Object.keys(DESK_MOODS)) desk.classList.toggle(`mood-${name}`, name === mood && name !== "type");
+  const bubble = desk.querySelector(".mood-bubble");
+  if (bubble) bubble.textContent = DESK_MOODS[mood].bubble;
+}
+
+function tickMoods() {
+  if (document.hidden) return;
+  const now = performance.now();
+  document.querySelectorAll("#floor .desk[data-member-id]").forEach((desk) => {
+    showMood(desk, moodOf(Number(desk.dataset.memberId), Number(desk.dataset.level), now));
+  });
+}
+
+// 참여자마다 컴퓨터 책상이 하나씩 있다(사람이 늘면 책상도 는다). 일하는 사람은 책상 너머 의자에 앉아
+// 이쪽을 보고, 모니터는 그 사람 쪽을 봐서 우리에게는 모니터 뒷면과 그 뒤로 가려진 얼굴이 보인다.
+// 일이 많을수록 서류가 쌓이고 타자가 빨라지며 땀을 흘린다(3개~). 아니면 빈 의자와 꺼진 모니터만
+function computerDesk(member) {
+  const working = member.working && !member.writing;  // 쓰러 보드 앞에 나가 있으면 의자는 빈다
+  const top = el("div", { class: "desk-top" }, drawMonitor(working), working ? paperStack(member) : null);
+  if (!working) {
+    if (!member.working) stackSizes.delete(member.id);
+    deskMoods.delete(member.id);
+    return el("div", { class: "desk desk-empty", "aria-hidden": "true", dataset: { seatOf: member.id } },
+      el("div", { class: "seat" }, drawEmptySeat()), top, el("div", { class: "desk-legs" }));
+  }
+  const level = Math.max(1, Math.min(member.doing_count, MAX_BUSY_LEVEL));
+  const person = personNode(member, "working");
+  person.append(el("span", { class: "mood-bubble", "aria-hidden": "true" }));
+  if (level >= 3) person.append(el("span", { class: "sweat", "aria-hidden": "true" }));
+  const desk = el("div", { class: "desk", tabindex: 0, dataset: { memberId: member.id, level } },
+    person, top, el("div", { class: "desk-legs" }),
+    nameBubble(member, el("span", { class: "busy", text: `할 일 ${member.doing_count}개 진행 중` })));
+  desk.classList.add(`busy-${level}`);
+  showMood(desk, moodOf(member.id, level));
+  return desk;
+}
+
+// 책상은 교실 앞(우리 쪽)을 보고 줄지어 앉는다. 사람 수에 따라 한 줄에 놓는 책상 수:
+// 1명 하나, 2~4명 둘(2×2), 5~6명 셋(3×2), 7명부터 넷(8명이면 4×2). 좁은 화면에서는 CSS 가 줄인다(셋·둘)
+function perRow(count) {
+  if (count <= 1) return 1;
+  if (count <= 4) return 2;
+  if (count <= 6) return 3;
+  return 4;
+}
+
+function deskGrid(members) {
+  return el("div", { class: `desk-grid per-${perRow(members.length)}` }, ...members.map(computerDesk));
+}
+
+// 돌아다니는 층(#wander) 기준으로 잰 자리들. 사람은 발밑 가운데를 이 자리에 맞춰 선다
+function layerBox(node, base) {
+  const rect = node.getBoundingClientRect();
+  return { left: rect.left - base.left, right: rect.right - base.left, top: rect.top - base.top,
+    bottom: rect.bottom - base.top };
+}
+
+// 책상을 줄로 묶는다 (위쪽 끝이 같은 책상끼리)
+function deskRows(desks) {
+  const rows = [];
+  for (const desk of [...desks].sort((a, b) => a.top - b.top || a.left - b.left)) {
+    const row = rows.find((other) => Math.abs(other.top - desk.top) < 4);
+    if (row) {
+      row.desks.push(desk);
+      row.bottom = Math.max(row.bottom, desk.bottom);
+    } else {
+      rows.push({ top: desk.top, bottom: desk.bottom, desks: [desk] });
+    }
+  }
+  return rows;
+}
+
+// 세로 통로: 한 줄의 책상 사이(가운데 통로), 책상 무리 왼쪽·오른쪽, 넓은 화면이면 양쪽 빈 바닥
+function aisles(rows, floorX, rem) {
+  const lanes = [];
+  const add = (x) => {
+    if (x >= floorX[0] && x <= floorX[1] && lanes.every((other) => Math.abs(other - x) > rem * 3)) lanes.push(x);
+  };
+  const leftmost = floorX[0];
+  if (!rows.length) {
+    add(leftmost + rem);
+    return lanes;
+  }
+  const desks = rows.flatMap((row) => row.desks);
+  const left = Math.min(...desks.map((desk) => desk.left));
+  const right = Math.max(...desks.map((desk) => desk.right));
+  rows[0].desks.slice(1).forEach((desk, index) => add((rows[0].desks[index].right + desk.left) / 2));
+  if (left - rem * 2.4 >= leftmost) add(left - rem * 2.4);
+  add(right + rem * 2.4);
+  if (floorX[1] - right > rem * 10) add((right + floorX[1]) / 2);
+  if (left - leftmost > rem * 10) add((leftmost + left) / 2);
+  if (!lanes.length) add((left + right) / 2);
+  return lanes.sort((a, b) => a - b);
+}
+
+function wanderPlaces() {
+  const base = $("wander").getBoundingClientRect();
+  const rem = remPx();
+  const box = (node) => layerBox(node, base);
+  const front = box($("board-front"));
+  const board = box(document.querySelector(".front-board"));
+  const memo = box($("front-memo"));
+  const floor = box($("floor"));
+  const exit = box($("exit-room"));
+  const trash = box($("trash"));
+  const copier = box($("printer"));
+  const writers = [...$("front-task").children].map(box);
+  const rows = deskRows([...document.querySelectorAll("#floor .desk")].map(box));
+  const standY = front.bottom - rem * 0.25;
+  const floorX = [floor.left + rem * 2, floor.right - rem * 2];
+  const boardRange = { x0: exit.right + rem * 2.5, x1: copier.left - rem * 2, y: standY };
+  // 좁은 화면에서는 메모판이 화이트보드 아래로 내려가 보드 앞 통로 전체가 메모판 앞이 된다
+  const memoWide = memo.right - memo.left > rem * 6;
+  const between = rows.slice(1).map((row, index) => (rows[index].bottom + row.top) / 2);
+  return {
+    rem,
+    board: boardRange,
+    memo: memoWide ? { x0: memo.left + rem * 2, x1: memo.right - rem * 2, y: standY } : boardRange,
+    front: { x0: exit.right + rem * 2.5, x1: front.right - rem * 2.5, y: standY },
+    corridors: [standY, ...between, floor.bottom - rem * 0.6],
+    lanes: aisles(rows, floorX, rem),
+    floorX,
+    exit: { x: (exit.left + exit.right) / 2, y: standY },
+    // 복합기·쓰레기통 앞, 화이트보드 앞에서 할 일을 쓰는 사람 자리에는 서지 않는다
+    avoid: [[copier.left - rem * 2, trash.right + rem * 2],
+      ...writers.map((writer) => [writer.left - rem * 2.5, writer.right + rem * 2.5])],
+  };
+}
+
+// 방금 일을 다 끝낸 사람은 자기 책상 앞(아래 통로)에서 일어나 돌아다니기 시작한다
+function deskSpot(memberId) {
+  const desk = document.querySelector(`#floor .desk[data-seat-of="${memberId}"]`);
+  if (!desk) return null;
+  const box = layerBox(desk, $("wander").getBoundingClientRect());
+  return { x: (box.left + box.right) / 2, y: box.bottom };
+}
+
+const wander = createWander({
+  layer: $("wander"),
+  places: wanderPlaces,
+  makePerson: (member, pose) => personNode(member, pose),
+  poseLabel: (member, pose) => POSE_LABELS[pose](member),
+  reduced: () => reducedMotion.matches,
+});
+
+// 쓰던 사람의 발밑 자리 (방금 쓰기를 마치고 돌아다니기 시작하는 사람은 거기서 출발한다)
+function writerSpots() {
+  const base = $("wander").getBoundingClientRect();
+  return new Map([...document.querySelectorAll("#front-memo .person, #front-task .person")].map((node) => {
+    const box = layerBox(node.querySelector(":scope > .char"), base);
+    return [Number(node.dataset.memberId), { x: (box.left + box.right) / 2, y: box.bottom }];
+  }));
+}
+
+// 메모를 쓰는 사람은 메모판 앞, 할 일을 쓰는 사람은 화이트보드 앞(해야할일 칸 쪽)에서 보드를 보며 쓰고,
+// 일하는 사람은 자기 컴퓨터 책상, 쉬는 사람은 교실을 돌아다닌다
 function renderScene(data) {
   const saved = sceneState();
-  const idle = data.members.filter((member) => !member.working);
-  const busy = data.members.filter((member) => member.working);
-  $("board-front").replaceChildren(...idle.map((member) => personNode(member, "standing")));
-  const desks = busy.map((member) => el("div", { class: "desk", tabindex: 0, dataset: { memberId: member.id } },
-    personNode(member, "sitting"),
-    el("div", { class: "desk-top" }, el("span", { class: "desk-deco", "aria-hidden": "true",
-      text: DESK_DECOS[member.id % DESK_DECOS.length] })),
-    el("div", { class: "desk-legs" }),
-    nameBubble(member, el("span", { class: "busy", text: `할 일 ${member.doing_count}개 진행 중` }))));
-  $("floor").replaceChildren(printerDesk, ...(desks.length ? desks
-    : [el("p", { class: "floor-empty", text: "지금 자리에서 일하는 사람이 없어요." })]));
-  printerDesk.querySelector(".printer").disabled = !data.sprint;
+  const wasWriting = writerSpots();
+  const writersAt = (spot) => data.members.filter((member) => member.writing === spot)
+    .map((member) => personNode(member, "writing"));
+  const idle = data.members.filter((member) => !member.working && !member.writing);
+  $("front-memo").replaceChildren(...writersAt("memo"));
+  $("front-task").replaceChildren(...writersAt("task"));
+  $("floor").replaceChildren(...(data.members.length ? [deskGrid(data.members)] : []));
+  $("printer").disabled = !data.sprint;
+  wander.sync(idle, (memberId) => wasWriting.get(memberId) ?? deskSpot(memberId));
+  if ($("front-task").children.length) wander.makeWay();  // 쓰는 사람 자리에 서 있던 사람은 비켜 선다
   restoreScene(saved);
 }
 
-function memoNode(memo) {
-  const sign = memo.author ? memo.author.name : "익명의 동료";
-  const item = el("li", { class: `memo c-${memo.color}` },
-    el("span", { text: memo.text }),
-    el("span", { class: "memo-sign", text: `— ${sign}${memo.mine ? " (나)" : ""}` }));
-  if (memo.removable) {
-    item.append(el("button", { class: "memo-remove", type: "button", "aria-label": "메모 떼기",
-      onclick: () => removeMemo(memo) }, el("span", { text: "✕" })));
-  }
-  return item;
+// --- 로비로 나가기 --------------------------------------------------------------------------
+// 내 캐릭터가 (앉아 있었으면 일어나서) 왼쪽 나가는 화살표까지 걸어가 사라진 뒤 복도로 간다.
+// 새 탭으로 열기(Ctrl·가운데 단추)는 그대로 둔다.
+let leaving = false;
+
+function standUp(memberId) {
+  const node = document.querySelector(
+    `#floor .desk[data-member-id="${memberId}"] .person, :is(#front-memo, #front-task) .person[data-member-id="${memberId}"]`);
+  if (!node) return null;
+  const box = layerBox(node.querySelector(":scope > .char"), $("wander").getBoundingClientRect());
+  if (node.closest(".desk")) node.replaceWith(el("div", { class: "seat" }, drawEmptySeat()));
+  else node.classList.add("pickup-waiting");
+  return { x: (box.left + box.right) / 2, y: box.bottom };
 }
 
-function renderMemos(data) {
-  const list = $("memo-list");
-  list.replaceChildren(...(data.memos.length ? data.memos.map(memoNode)
-    : [el("li", { class: "memo-empty", text: "아직 메모가 없어요. 첫 메모를 붙여 보세요!" })]));
+async function leaveRoom(event) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (leaving) return;
+  leaving = true;
+  const href = $("exit-room").href;
+  const { data } = state;
+  if (!data || reducedMotion.matches) {
+    window.location.href = href;
+    return;
+  }
+  state.switching = true;  // 나가는 동안에는 보드를 다시 그리지 않는다
+  const member = data.members.find((person) => person.id === data.me.id)
+    || { id: data.me.id, name: data.me.name, character: data.me.character };
+  try {
+    await wander.walkOut(member, wander.has(member.id) ? null : standUp(member.id));
+  } finally {
+    window.location.href = href;
+  }
 }
 
 // --- 일 가져오는 모션 (F22) ------------------------------------------------------------------
@@ -226,6 +556,25 @@ function pickups(oldData, newData) {
   return [...found.values()];
 }
 
+// 이전 보드에서 아직 완료가 아니던 일이 새 보드에서 완료가 된 것: 끝낸 사람마다 한 번 (같은 스프린트일 때만)
+function completions(oldData, newData) {
+  if (!oldData?.sprint || !newData?.sprint || oldData.sprint.id !== newData.sprint.id) return [];
+  const before = statusById(oldData);
+  const finishers = newData.columns.done
+    .filter((task) => before.has(task.id) && before.get(task.id) !== "done" && task.completed_by)
+    .map((task) => task.completed_by.id);
+  return [...new Set(finishers)];
+}
+
+// 끝낸 사람이 만세한다: 책상에서 일하던 사람은 모니터 너머에서, 쉬는 사람은 서 있던 자리에서
+function celebrate(memberId) {
+  if (reducedMotion.matches || wander.cheer(memberId)) return;
+  const desk = document.querySelector(`#floor .desk[data-member-id="${memberId}"]`);
+  if (!desk) return;
+  deskMoods.set(memberId, { mood: "cheer", until: performance.now() + DESK_MOODS.cheer.stay[0] });
+  showMood(desk, "cheer");
+}
+
 // 다시 그리기 전 자리: 보드 앞에 서 있던 캐릭터와 포스트잇의 화면 위치
 function pageRect(node) {
   const rect = node.getBoundingClientRect();
@@ -236,7 +585,7 @@ function pageRect(node) {
 function snapshotPositions() {
   const rectsBy = (selector, key, inner) => new Map([...document.querySelectorAll(selector)].map((node) =>
     [Number(node.dataset[key]), pageRect(inner ? node.querySelector(inner) : node)]));
-  return { people: rectsBy("#board-front .person", "memberId", ".char"),
+  return { people: rectsBy("#wander .person, #front-memo .person, #front-task .person", "memberId", ".char"),
     notes: rectsBy("#columns .note", "taskId", null) };
 }
 
@@ -267,16 +616,20 @@ function launch(node, from, to, timing) {
 
 // 서 있던 사람은 포스트잇을 들고 책상까지 걷고, 이미 일하던 사람에게는 포스트잇이 날아간다
 function playPickup(item, positions) {
-  const seat = document.querySelector(`#floor .desk[data-member-id="${item.assigneeId}"] .char`);
+  const seat = document.querySelector(`#floor .desk[data-member-id="${item.assigneeId}"] .person > .char`);
   const member = state.data.members.find((person) => person.id === item.assigneeId);
   if (!seat || !member) return;
+  // 앉은 그림과 걷는 그림은 크기(16×22칸)가 같아 그 자리에 그대로 겹친다
   const target = pageRect(seat);
   const note = positions.notes.get(item.taskId);
   // 설계: 서 있던 자리에서, 그 자리를 모르면(방금 들어온 사람) 포스트잇이 있던 칸에서 출발
   const start = positions.people.get(item.assigneeId) || note;
   if (!item.wasWorking && start) {
+    // 옆으로 더 많이 가면 옆모습으로 포스트잇을 앞에 들고, 아니면 앞모습으로 머리 위에 들고 걷는다
+    const facing = walkFacing(target.left - start.left, target.top - start.top);
     const walker = el("div", { class: "pickup-walker", "aria-hidden": "true" },
-      drawCharacter(member.character, "carrying"));
+      drawCharacter(member.character, facing.view === "side" ? "carrying-side" : "carrying"));
+    walker.classList.toggle("face-left", facing.left);
     walker.style.width = `${target.width}px`;
     seat.classList.add("pickup-waiting");
     launch(walker, start, target, { duration: PICKUP_WALK_MS, steps: WALK_STEPS })
@@ -290,25 +643,31 @@ function playPickup(item, positions) {
     { duration: PICKUP_FLY_MS, steps: FLY_STEPS });
 }
 
-// --- 프린터기 (F20) ----------------------------------------------------------------------------
+// --- 복합기 (F20): 쓰레기통 옆 바닥에 서 있다. 누르면 종이가 나오고, 스프린트 정리가 교실 위 창(팝업)에 뜬다 ----
+// 창 안은 같은 사이트의 보고서 페이지(?embed=1, 위 막대 없이 종이만)라 인쇄·AI 총평도 그 안에서 한다.
 const PRINT_ANIMATION_MS = 900;
-const printerDesk = $("printer-template").content.firstElementChild.cloneNode(true);
 
 function printReport() {
   if (!state.sprintId) return;
-  const button = printerDesk.querySelector(".printer");
-  // 팝업 차단을 피하려고 누른 순간 바로 새 탭을 열고, 종이 나오는 움직임은 함께 보여 준다.
-  window.open(`/p/${projectId}/sprints/${state.sprintId}/report`, "_blank", "noopener");
+  const button = $("printer");
   button.classList.add("printing");
   setTimeout(() => button.classList.remove("printing"), PRINT_ANIMATION_MS);
+  $("report-frame").src = `/p/${projectId}/sprints/${state.sprintId}/report?embed=1`;
+  $("report-dialog").showModal();
 }
 
-printerDesk.querySelector(".printer").addEventListener("click", printReport);
+$("printer").addEventListener("click", printReport);
+// 닫으면 창 안 페이지를 비워 다음에 열 때 지난 보고서가 잠깐 보이지 않게
+$("report-dialog").addEventListener("close", () => {
+  $("report-frame").src = "about:blank";
+});
 
 // --- 포스트잇 옮기기 ------------------------------------------------------------------------------
 async function sendMove(task, body) {
   try {
-    await api(`/api/tasks/${task.id}/move`, { method: "POST", body: { ...body, version: task.version } });
+    const { coins } = await api(`/api/tasks/${task.id}/move`, { method: "POST",
+      body: { ...body, version: task.version } });
+    setTopbarCoins(coins);  // 새로 완료했으면 내 코인이 1개 는다
     await loadBoard();
   } catch (error) {
     await reloadWithMessage(error);
@@ -338,6 +697,12 @@ function moveBody(target) {
   return body;
 }
 
+// 남의 진행중 줄에 넣는 것(일을 맡기기)은 교실 담당자만. 내 줄로 가져오기와 이미 하던 사람 줄 안에서 옮기기는 누구나
+function handsToOther(task, body) {
+  if (body.to_status !== "doing" || !body.assignee_id) return false;
+  return body.assignee_id !== state.data.me.id && body.assignee_id !== task.assignee?.id;
+}
+
 function onDrop(taskId, target) {
   const task = findTask(state.data, taskId);
   if (!task) return;
@@ -346,6 +711,10 @@ function onDrop(taskId, target) {
     return;
   }
   const body = moveBody(target);
+  if (handsToOther(task, body) && !state.data.can_manage) {
+    toast("다른 사람에게 일을 맡기는 건 교실 담당자만 할 수 있어요. 내 줄로 가져와 주세요.");
+    return;
+  }
   if (body.to_status === "done" && task.status !== "done") askDone(task, body);
   else sendMove(task, body);
 }
@@ -359,90 +728,8 @@ const drag = enableDrag($("whiteboard"), {
   positionOf: (taskId) => findTask(state.data, taskId)?.position ?? null,
 });
 
-// --- 포스트잇 상세 --------------------------------------------------------------------------------
-function metaRow(term, value) {
-  return [el("dt", { text: term }), el("dd", {}, value ?? "—")];
-}
-
-function historyLine(entry) {
-  const parts = [`${entry.actor} · ${ACTION_LABELS[entry.action] || entry.action}`];
-  if (entry.from_status !== entry.to_status && entry.to_status) {
-    parts.push(`${STATUS_LABELS[entry.from_status] || "새로"} → ${STATUS_LABELS[entry.to_status]}`);
-  }
-  if (entry.to_assignee && entry.from_assignee !== entry.to_assignee) parts.push(`담당 ${entry.to_assignee}`);
-  if (entry.from_priority && entry.to_priority && entry.from_priority !== entry.to_priority) {
-    parts.push(`우선순위 ${PRIORITY_LABELS[entry.to_priority]}`);
-  }
-  if (entry.detail) parts.push(`“${entry.detail}”`);
-  return el("li", {}, el("time", { text: formatTime(entry.at) }), parts.join(" · "));
-}
-
-function fillTaskMeta(task) {
-  $("task-dialog-title").textContent = task.title;
-  $("task-meta").replaceChildren(
-    ...metaRow("상태", STATUS_LABELS[task.status]),
-    ...metaRow("요청", task.requester.kind === "all" ? "ALL (회의록)" : task.requester.name),
-    ...metaRow("우선순위", PRIORITY_LABELS[task.priority]),
-    ...metaRow("담당", task.assignee?.name),
-    ...metaRow("설명", task.description || null),
-    ...(task.status === "done" ? [...metaRow("결과", task.result), ...metaRow("완료한 사람", task.completed_by?.name)] : []),
-    ...metaRow("붙인 사람", `${task.created_by?.name || ""} · ${formatTime(task.created_at)}`));
-}
-
-function fillTaskControls(task) {
-  const canEdit = editable() && !task.carried_to;
-  $("task-edit-fields").hidden = !canEdit;
-  $("task-move-fields").hidden = !canEdit;
-  $("task-discard").hidden = !canEdit;
-  if (!canEdit) return;
-  $("task-edit-title").value = task.title;
-  $("task-edit-desc").value = task.description;
-  $("task-priority").value = String(task.priority);
-  const assignee = $("task-assignee");
-  assignee.replaceChildren(...state.data.members.map((member) => el("option", {
-    value: member.id, text: `담당: ${member.name}`,
-    selected: member.id === (task.assignee?.id ?? state.data.me.id) })));
-  $("status-buttons").replaceChildren(...Object.entries(STATUS_LABELS).map(([status, label]) => el("button", {
-    class: `btn btn-small ${status === task.status ? "btn-lemon" : ""}`, type: "button", text: label,
-    onclick: () => moveFromDialog(task, status) })));
-}
-
-async function openTask(taskId) {
-  const task = findTask(state.data, taskId);
-  if (!task) return;
-  state.openTaskId = taskId;
-  fillTaskMeta(task);
-  fillTaskControls(task);
-  $("task-error").textContent = "";
-  $("task-history").replaceChildren(el("li", { text: "불러오는 중…" }));
-  $("task-dialog").showModal();
-  try {
-    const { history } = await api(`/api/tasks/${taskId}/history`);
-    $("task-history").replaceChildren(...history.slice().reverse().map(historyLine));
-  } catch (error) {
-    showError($("task-error"), error);
-  }
-}
-
-function moveFromDialog(task, status) {
-  const body = { to_status: status, priority: Number($("task-priority").value) };
-  if (status === "doing") body.assignee_id = Number($("task-assignee").value);
-  $("task-dialog").close();
-  if (status === "done") askDone(task, body);
-  else sendMove(task, body);
-}
-
-async function saveTaskText() {
-  const task = findTask(state.data, state.openTaskId);
-  try {
-    await api(`/api/tasks/${task.id}`, { method: "PATCH", body: {
-      title: $("task-edit-title").value, description: $("task-edit-desc").value, version: task.version } });
-    $("task-dialog").close();
-    await loadBoard();
-  } catch (error) {
-    showError($("task-error"), error);
-  }
-}
+// --- 포스트잇 상세 (task-detail.js) ------------------------------------------------------------
+const detail = initTaskDetail({ getData: () => state.data, editable, reload: loadBoard, reloadWithMessage });
 
 // --- 대화상자 처리 ------------------------------------------------------------------------------
 async function submitDone(event) {
@@ -472,6 +759,11 @@ async function submitDiscard(event) {
   }
 }
 
+// 할 일 붙이기 창이 열린 동안 내 캐릭터는 화이트보드 앞에서 보드를 보며 쓰는 모습으로 보인다
+const taskWriting = writingSignal(projectId, "task", loadBoard);
+// 같은 창의 '막 적고 정리하기' 탭
+const organizer = initTaskOrganize({ getState: () => state, onCreated: loadBoard });
+
 async function submitNewTask(event) {
   event.preventDefault();
   try {
@@ -491,18 +783,45 @@ function trashItem(task) {
     el("div", { class: "what" },
       el("strong", { text: task.title }),
       el("div", { class: "hint", text: `${who} 님이 버림 · ${formatTime(task.discarded_at)}${task.discard_reason ? ` · “${task.discard_reason}”` : ""}` })),
-    editable() ? el("button", { class: "btn btn-small btn-mint", type: "button", text: "되살리기",
-      onclick: () => restoreTask(task) }) : null);
+    editable() ? el("button", { class: "restore-btn", type: "button", title: "되살리기",
+      "aria-label": `${task.title} 되살리기`, onclick: () => restoreTask(task) },
+    el("img", { src: $("trash-dialog").dataset.restoreIcon, alt: "", width: 24, height: 24, draggable: "false" })) : null);
+}
+
+// 쓰레기통 비우기는 교실 담당자(·관리자)만, 아직 쓰는 스프린트에서만
+const canEmptyTrash = () => Boolean(state.data?.sprint?.editable && state.data?.can_manage);
+
+async function fillTrash() {
+  const { tasks } = await api(`/api/sprints/${state.sprintId}/trash`);
+  $("trash-list").replaceChildren(...(tasks.length ? tasks.map(trashItem)
+    : [el("li", { text: "쓰레기통이 비어 있어요." })]));
+  $("trash-actions").hidden = !(tasks.length && canEmptyTrash());
 }
 
 async function openTrash() {
   if (!state.sprintId) return;
   $("trash-error").textContent = "";
+  $("trash-list").replaceChildren();
+  $("trash-actions").hidden = true;
   $("trash-dialog").showModal();
   try {
-    const { tasks } = await api(`/api/sprints/${state.sprintId}/trash`);
-    $("trash-list").replaceChildren(...(tasks.length ? tasks.map(trashItem)
-      : [el("li", { text: "쓰레기통이 비어 있어요." })]));
+    await fillTrash();
+  } catch (error) {
+    showError($("trash-error"), error);
+  }
+}
+
+async function emptyTrash() {
+  if (!state.sprintId) return;
+  const yes = await askConfirm({ title: "쓰레기통 비우기", message: "쓰레기통을 비울까요?",
+    hint: "비운 일은 다시 되살릴 수 없어요.", ok: "비우기", danger: true, icon: "/static/img/trash.svg" });
+  if (!yes) return;
+  $("trash-error").textContent = "";
+  try {
+    await api(`/api/sprints/${state.sprintId}/trash/empty`, { method: "POST", body: {} });
+    toast("쓰레기통을 비웠어요.");
+    await loadBoard();
+    await fillTrash();
   } catch (error) {
     showError($("trash-error"), error);
   }
@@ -519,56 +838,12 @@ async function restoreTask(task) {
   }
 }
 
-// --- 메모판 ----------------------------------------------------------------------------------
-function openMemoDialog() {
-  $("memo-text").value = "";
-  $("memo-anonymous").checked = true;
-  $("memo-error").textContent = "";
-  $("memo-colors").replaceChildren(...MEMO_COLORS.map((color, index) => {
-    const swatch = el("span");
-    swatch.style.setProperty("background", `var(--memo-${color})`);
-    return el("label", {}, el("input", { type: "radio", name: "memo-color", value: color, checked: index === 0,
-      "aria-label": color }), swatch);
-  }));
-  $("memo-dialog").showModal();
-}
-
-async function submitMemo(event) {
-  event.preventDefault();
-  const color = document.querySelector("input[name=memo-color]:checked")?.value;
-  try {
-    await api(`/api/projects/${projectId}/memos`, { method: "POST", body: {
-      text: $("memo-text").value, anonymous: $("memo-anonymous").checked, color } });
-    $("memo-dialog").close();
-    await loadBoard();
-  } catch (error) {
-    showError($("memo-error"), error);
-  }
-}
-
-async function removeMemo(memo) {
-  if (!window.confirm("이 메모를 뗄까요?")) return;
-  try {
-    await api(`/api/memos/${memo.id}`, { method: "DELETE" });
-    await loadBoard();
-  } catch (error) {
-    await reloadWithMessage(error);
-  }
-}
-
 // --- 연결 -----------------------------------------------------------------------------------
 function wireDialogs() {
   wireDialogCloses();
   $("done-form").addEventListener("submit", submitDone);
   $("discard-form").addEventListener("submit", submitDiscard);
   $("new-task-form").addEventListener("submit", submitNewTask);
-  $("memo-form").addEventListener("submit", submitMemo);
-  $("task-save").addEventListener("click", saveTaskText);
-  $("task-discard").addEventListener("click", () => {
-    const task = findTask(state.data, state.openTaskId);
-    $("task-dialog").close();
-    askDiscard(task);
-  });
 }
 
 // 손가락으로 누르면(터치·혼합 기기 모두) 이름을 켜고 끄고, 다른 곳을 누르면 숨긴다.
@@ -586,27 +861,62 @@ function wireNameBubbles() {
 function wireBoard() {
   $("columns").addEventListener("click", (event) => {
     const note = event.target.closest(".note");
-    if (note && !note.dataset.justDragged) openTask(Number(note.dataset.taskId));
+    if (note && !note.dataset.justDragged) activateNote(note, event.target);
   });
   $("columns").addEventListener("keydown", (event) => {
     const note = event.target.closest(".note");
-    if (note && (event.key === "Enter" || event.key === " ")) {
+    // 포스트잇 안의 단추('자세히 보기')는 단추 스스로 Enter·Space 를 받는다.
+    if (!note || event.target.closest("button")) return;
+    if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      openTask(Number(note.dataset.taskId));
+      activateNote(note, event.target);
     }
   });
   $("trash").addEventListener("click", openTrash);
-  $("new-memo").addEventListener("click", openMemoDialog);
+  $("trash-empty").addEventListener("click", emptyTrash);
+  $("exit-room").addEventListener("click", leaveRoom);
+  document.querySelector(".topbar .logo")?.addEventListener("click", leaveRoom);
   $("new-task").addEventListener("click", () => {
     $("new-task-form").reset();
     $("new-task-error").textContent = "";
+    organizer.reset();
     $("new-task-dialog").showModal();
+    taskWriting.start();
+  });
+  // 붙였든 취소했든 창이 닫히면 화이트보드 앞에서 내려온다 (붙이면 서버가 먼저 거둔다)
+  $("new-task-dialog").addEventListener("close", async () => {
+    await taskWriting.stop();
+    await loadBoard().catch(() => {});  // 못 받으면 다음 폴링이 그린다
   });
   $("sprint-select").addEventListener("change", async (event) => {
     state.sprintId = Number(event.target.value);
     state.followLatest = event.target.selectedIndex === 0;
-    await loadBoard();
+    await switchSprint();
   });
+}
+
+// 다른 스프린트를 고르면 화이트보드를 지우개로 지우고(받아 오기와 함께), 새 글을 마커로 써 내려간다
+async function switchSprint() {
+  if (reducedMotion.matches) {
+    await loadBoard();
+    return;
+  }
+  const select = $("sprint-select");
+  const surface = $("wb-surface");
+  const extras = [$("dday")];
+  state.switching = true;
+  select.disabled = true;
+  try {
+    const [data, erased] = await Promise.all([fetchBoard(), eraseBoard($("whiteboard"), surface, extras)]);
+    applyBoard(data);
+    await writeBoard($("whiteboard"), surface, extras, erased, $("whiteboard").dataset.marker);
+  } catch (error) {
+    surface.getAnimations().forEach((animation) => animation.cancel());
+    await reloadWithMessage(error);
+  } finally {
+    state.switching = false;
+    select.disabled = false;
+  }
 }
 
 initTopbar();
@@ -614,5 +924,16 @@ wireNameBubbles();
 wireDialogs();
 wireBoard();
 initMinutes({ getState: () => state, onCommitted: loadBoard });
+$("columns").addEventListener("scroll", (event) => {
+  if (event.target.classList?.contains("lane")) markHiddenNotes([event.target]);
+}, true);
+window.addEventListener("resize", () => markHiddenNotes());
+
+const memoBoard = initMemoBoard({ projectId, getData: () => state.data, reload: loadBoard });
 loadBoard().catch((error) => toast(error.message));
 setInterval(poll, POLL_MS);
+setInterval(tickMoods, MOOD_TICK_MS);
+// 로비로 나간 뒤 뒤로 가기로 돌아오면(페이지 캐시) 나가던 모습 그대로 멈춰 있으므로 새로 불러온다
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) window.location.reload();
+});

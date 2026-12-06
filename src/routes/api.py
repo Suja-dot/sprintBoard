@@ -1,8 +1,8 @@
-"""로비·보드·포스트잇·회의록·메모판·담당자 관리 API."""
+"""로비·보드·포스트잇·댓글·회의록·메모판·담당자 관리 API."""
 
 from flask import Blueprint, jsonify, request
 
-from src import board, memos, projects, sprints
+from src import board, coins, comments, memos, presence, projects, sprints, task_ai
 from src.errors import ValidationError
 from src.minutes import service as minutes
 from src.models import (
@@ -25,6 +25,7 @@ from src.routes.common import (
     json_body,
     login_api,
     me,
+    my_ai_key,
     settings,
 )
 
@@ -35,7 +36,31 @@ bp = Blueprint("board_api", __name__)
 @bp.get("/api/lobby")
 @login_api
 def lobby():
-    return jsonify({"rooms": projects.list_lobby(conn(), me().id)})
+    """교실 목록과, 복도에 서 있을 내 캐릭터."""
+    user = me()
+    return jsonify(
+        {
+            "rooms": projects.list_lobby(conn(), user.id),
+            "me": {"name": user.display_name, "character": character_json(user.id)},
+        }
+    )
+
+
+@bp.post("/api/projects")
+@login_api
+def create_project():
+    """가입한 누구나 새 방(교실)을 만든다. 만든 사람이 그 방 담당자가 된다."""
+    project = projects.create_project(conn(), me().id, get_str(json_body(), "name"))
+    return jsonify({"project": {"id": project["id"], "name": project["name"]}}), 201
+
+
+@bp.delete("/api/projects/<int:project_id>")
+@login_api
+def delete_project(project_id: int):
+    """관리자나 그 방 담당자만. 본문의 confirm_name 이 방 이름과 같아야 한다."""
+    body = json_body()
+    projects.delete_project(conn(), me().id, project_id, get_str(body, "confirm_name"))
+    return jsonify({"ok": True})
 
 
 @bp.post("/api/projects/<int:project_id>/join")
@@ -58,11 +83,14 @@ def _board_json(project_id: int, sprint_id: int | None) -> dict:
         if sprint_id
         else board.empty_board(conn(), user_id, project_id)
     )
+    spots = presence.writer_spots(conn(), project_id)
     for member in data["members"]:
         member["character"] = character_json(member["id"])
+        member["writing"] = spots.get(member["id"])  # "memo"(메모판 앞)·"task"(화이트보드 앞)·None
+    data["me"]["character"] = character_json(user_id)
     data["memos"] = memos.list_memos(conn(), user_id, project_id)
     data["can_manage"] = projects.can_manage(conn(), user_id, project_id)
-    data["llm_available"] = bool(settings().anthropic_api_key)
+    data["llm_available"] = bool(my_ai_key())  # 내 키나 서버 키가 있으면 AI 기능을 쓸 수 있다
     return data
 
 
@@ -75,7 +103,11 @@ def get_board(project_id: int):
 @bp.get("/api/projects/<int:project_id>/board/version")
 @login_api
 def get_version(project_id: int):
-    return jsonify({"version": board.board_version(conn(), me().id, project_id)})
+    version = board.board_version(conn(), me().id, project_id)
+    # 창을 닫아 소식이 끊긴 '쓰는 중'(메모·할 일)은 여기서 거두고, 거뒀으면 올라간 버전을 알린다.
+    if presence.expire_writers(conn(), project_id):
+        version = board.board_version(conn(), me().id, project_id)
+    return jsonify({"version": version})
 
 
 # --- 포스트잇 ------------------------------------------------------------------------------
@@ -89,6 +121,60 @@ def create_task(sprint_id: int):
         priority=get_int(body, "priority"),
     )
     return jsonify({"task": board.create_task(conn(), me().id, sprint_id, draft)}), 201
+
+
+@bp.post("/api/sprints/<int:sprint_id>/tasks/organize")
+@login_api
+def organize_tasks(sprint_id: int):
+    """막 적은 글 {"text"} 를 할 일 후보로 정리한다. 붙이지는 않는다(사람이 고르고 고친 뒤
+    /tasks/bulk).
+
+    내 키(없으면 서버 키)로 AI 를 부르고, 키가 없거나 AI 가 안 되면 한 줄을 할 일 하나로 나눈다.
+    """
+    board.require_editable_sprint(conn(), me().id, sprint_id)
+    text = (get_str(json_body(), "text") or "").strip()
+    if not text:
+        raise ValidationError("정리할 글을 적어 주세요.")
+    if len(text) > task_ai.MAX_TEXT:
+        raise ValidationError(f"한 번에 {task_ai.MAX_TEXT}자까지 정리할 수 있어요.")
+    model = settings().llm_model
+    ideas, reason = minutes.run_llm(
+        settings(),
+        lambda client: task_ai.organize_llm(text, client, model),
+        "할 일 정리",
+        my_ai_key(),
+    )
+    used = "llm" if ideas is not None else "lines"
+    if ideas is None:
+        ideas = task_ai.organize_lines(text)
+    return jsonify(
+        {
+            "candidates": [idea.as_dict() for idea in ideas],
+            "used": used,
+            "reason": f"{reason}. 한 줄을 할 일 하나로 나눴어요." if reason else None,
+        }
+    )
+
+
+@bp.post("/api/sprints/<int:sprint_id>/tasks/bulk")
+@login_api
+def create_tasks(sprint_id: int):
+    """정리한 후보 {"items": [{title, description, priority}]} 를 한꺼번에 붙인다."""
+    items = json_body().get("items")
+    if not isinstance(items, list):
+        raise ValidationError("'items' 목록이 필요해요.")
+    drafts = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValidationError("할 일 항목 형식이 올바르지 않아요.")
+        drafts.append(
+            TaskDraft(
+                title=get_str(item, "title"),
+                description=get_str(item, "description", required=False) or "",
+                priority=get_int(item, "priority"),
+            )
+        )
+    return jsonify({"tasks": board.create_tasks(conn(), me().id, sprint_id, drafts)}), 201
 
 
 @bp.patch("/api/tasks/<int:task_id>")
@@ -115,7 +201,8 @@ def move_task(task_id: int):
         position=get_float(body, "position"),
     )
     task = board.move_task(conn(), me().id, task_id, req, get_int(body, "version"))
-    return jsonify({"task": task})
+    # 완료하면 코인이 늘 수 있어 내 코인 수를 함께 돌려준다 (위 막대의 코인 칸)
+    return jsonify({"task": task, "coins": coins.coins_of(conn(), me().id)})
 
 
 @bp.post("/api/tasks/<int:task_id>/discard")
@@ -140,31 +227,66 @@ def task_history(task_id: int):
     return jsonify({"history": board.task_history(conn(), me().id, task_id)})
 
 
+@bp.get("/api/tasks/<int:task_id>/comments")
+@login_api
+def list_comments(task_id: int):
+    return jsonify({"comments": comments.list_comments(conn(), me().id, task_id)})
+
+
+@bp.post("/api/tasks/<int:task_id>/comments")
+@login_api
+def add_comment(task_id: int):
+    body = get_str(json_body(), "body")
+    return jsonify({"comment": comments.add_comment(conn(), me().id, task_id, body)}), 201
+
+
+@bp.delete("/api/comments/<int:comment_id>")
+@login_api
+def remove_comment(comment_id: int):
+    comments.remove_comment(conn(), me().id, comment_id)
+    return jsonify({"ok": True})
+
+
 @bp.get("/api/sprints/<int:sprint_id>/trash")
 @login_api
 def trash(sprint_id: int):
     return jsonify({"tasks": board.list_trash(conn(), me().id, sprint_id)})
 
 
+@bp.post("/api/sprints/<int:sprint_id>/trash/empty")
+@login_api
+def empty_trash(sprint_id: int):
+    """쓰레기통 비우기. 교실 담당자·관리자만."""
+    return jsonify({"emptied": board.empty_trash(conn(), me().id, sprint_id)})
+
+
 # --- 회의록 --------------------------------------------------------------------------------
 def _minutes_input() -> tuple[str, str, bool]:
-    """(글, 파일 이름, LLM 사용 여부). 파일 업로드와 붙여넣기 둘 다 받는다."""
+    """(글, 파일 이름, AI 사용 여부). 파일 업로드와 붙여넣기 둘 다 받는다.
+
+    AI 키는 요청에 싣지 않는다: 내 정보에 등록한 내 키(없으면 서버 키)를 쓴다.
+    """
     upload = request.files.get("file")
     if upload is not None:
         data = upload.read(minutes.MAX_MINUTES_BYTES + 1)
         use_llm = request.form.get("use_llm") == "true"
-        return minutes.decode_minutes(data), upload.filename or "회의록", use_llm
+        text = minutes.readable_minutes(minutes.decode_minutes(data))
+        return text, upload.filename or "회의록", use_llm
     body = json_body()
-    return get_str(body, "text"), "붙여넣은 회의록", get_bool(body, "use_llm", False)
+    return (
+        minutes.readable_minutes(get_str(body, "text")),
+        "붙여넣은 회의록",
+        get_bool(body, "use_llm", False),
+    )
 
 
 @bp.post("/api/sprints/<int:sprint_id>/minutes/parse")
 @login_api
 def parse_minutes(sprint_id: int):
     sprint = sprints.get_sprint(conn(), sprint_id)
-    projects.require_member(conn(), me().id, sprint["project_id"])
+    projects.require_participant(conn(), me().id, sprint["project_id"])
     text, filename, use_llm = _minutes_input()
-    result = minutes.extract_candidates(text, settings(), use_llm)
+    result = minutes.extract_candidates(text, settings(), use_llm, my_ai_key() if use_llm else None)
     return jsonify(
         {
             "text": text,
@@ -215,16 +337,43 @@ def post_memo(project_id: int):
     body = json_body()
     draft = MemoDraft(
         text=get_str(body, "text"),
-        anonymous=get_bool(body, "anonymous", True),
+        pin=get_str(body, "pin", required=False),
         color=get_str(body, "color", required=False),
+        pos_x=get_float(body, "x"),
+        pos_y=get_float(body, "y"),
     )
     return jsonify({"memo": memos.post_memo(conn(), me().id, project_id, draft)}), 201
+
+
+@bp.post("/api/projects/<int:project_id>/writing")
+@login_api
+def writing(project_id: int):
+    """쓰기 창을 열고 닫을 때 {"spot": "memo"|"task", "writing": true|false}. 그 자리에서 쓰는
+    모습으로 보인다.
+    """
+    body = json_body()
+    presence.set_writing(
+        conn(), me().id, project_id, get_str(body, "spot"), get_bool(body, "writing", True)
+    )
+    return jsonify({"ok": True})
+
+
+@bp.patch("/api/memos/<int:memo_id>")
+@login_api
+def move_memo(memo_id: int):
+    """메모판 위에서 끌어 옮긴 자리 {"x": 0~1, "y": 0~1}."""
+    body = json_body()
+    memo = memos.move_memo(conn(), me().id, memo_id, get_float(body, "x"), get_float(body, "y"))
+    return jsonify({"memo": memo})
 
 
 @bp.delete("/api/memos/<int:memo_id>")
 @login_api
 def delete_memo(memo_id: int):
-    memos.remove_memo(conn(), me().id, memo_id)
+    """담당자·관리자는 비밀번호 없이, 다른 사람은 본문 {"pin": "1234"} 로 뗀다."""
+    body = request.get_json(silent=True)
+    pin = get_str(body, "pin", required=False) if isinstance(body, dict) else None
+    memos.remove_memo(conn(), me().id, memo_id, pin)
     return jsonify({"ok": True})
 
 

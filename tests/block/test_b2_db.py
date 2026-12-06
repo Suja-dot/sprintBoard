@@ -57,3 +57,148 @@ def test_nested_transaction_joins_outer(conn):
             )
         raise RuntimeError("바깥에서 실패")
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+def test_version_1_database_is_upgraded(tmp_path):
+    # 판 1 DB(메모 자리 칸·쓰는 중 표가 없음)를 열면 빠진 것만 더하고 데이터는 그대로 둔다.
+    conn = connect(tmp_path / "old.db")
+    conn.executescript(
+        "CREATE TABLE memos (id INTEGER PRIMARY KEY, project_id INTEGER, author_id INTEGER,"
+        " anonymous INTEGER, text TEXT, color TEXT, created_at TEXT, removed_by INTEGER,"
+        " removed_at TEXT);"
+        "INSERT INTO memos VALUES (1, 1, 1, 1, '예전 메모', 'yellow', 'now', NULL, NULL);"
+        "PRAGMA user_version = 1;"
+    )
+    init_schema(conn)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(memos)")}
+    assert {"pos_x", "pos_y", "pin_hash", "pin_failures"} <= columns
+    assert conn.execute("SELECT pin_failures FROM memos").fetchone()[0] == 0
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert "writers" in tables
+    assert conn.execute("SELECT text FROM memos").fetchone()[0] == "예전 메모"
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.close()
+
+
+def test_version_3_memo_writers_become_writers(tmp_path):
+    # 판 3 의 memo_writers(쓰는 중, 45초면 사라지는 줄)는 버리고 메모·할 일이 함께 쓰는 writers 로
+    # 바꾼다.
+    conn = connect(tmp_path / "v3.db")
+    init_schema(conn)
+    conn.executescript(
+        "DROP TABLE writers;"
+        "CREATE TABLE memo_writers (project_id INTEGER, user_id INTEGER, seen_at TEXT,"
+        " PRIMARY KEY (project_id, user_id));"
+        "INSERT INTO memo_writers VALUES (1, 1, 'now');"
+        "PRAGMA user_version = 3;"
+    )
+    init_schema(conn)
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert "memo_writers" not in tables
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(writers)")}
+    assert columns == {"project_id", "user_id", "spot", "seen_at"}
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.close()
+
+
+def test_version_2_rooms_become_classrooms(tmp_path):
+    conn = connect(tmp_path / "v2.db")
+    init_schema(conn)
+    conn.execute("PRAGMA user_version = 2")
+    conn.execute(
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now')"
+    )
+    conn.execute(
+        "INSERT INTO projects (name, room_theme, created_by, created_at)"
+        " VALUES ('사무실방', 'office', 1, 'now')"
+    )
+    init_schema(conn)
+    assert conn.execute("SELECT room_theme FROM projects").fetchone()[0] == "classroom"
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.close()
+
+
+def test_version_6_desk_layout_column_is_dropped(tmp_path):
+    # 판 6 에서 잠깐 더했던 책상 배치(줄·모둠) 칸은 판 7 에서 뺀다. 방은 그대로 남는다.
+    conn = connect(tmp_path / "v6.db")
+    init_schema(conn)
+    conn.executescript(
+        "INSERT INTO users (login_id, password_hash, display_name, created_at) VALUES ('a', 'h',"
+        " '가', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at) VALUES ('방', 'classroom',"
+        " 1, 'now');"
+        "ALTER TABLE projects ADD COLUMN desk_layout TEXT NOT NULL DEFAULT 'rows';"
+        "UPDATE projects SET desk_layout = 'pods';"
+        "PRAGMA user_version = 6;"
+    )
+    init_schema(conn)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
+    assert "desk_layout" not in columns
+    assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
+    conn.close()
+
+
+def test_version_7_tasks_gain_purged_at(tmp_path):
+    # 판 8: 쓰레기통 비우기는 지우지 않고 purged_at 만 찍는다. 이미 있던 일은 그대로 남는다.
+    conn = connect(tmp_path / "v7.db")
+    init_schema(conn)
+    conn.executescript(
+        "ALTER TABLE tasks DROP COLUMN purged_at;"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at) VALUES ('a', 'h',"
+        " '가', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at) VALUES ('방', 'classroom',"
+        " 1, 'now');"
+        "PRAGMA user_version = 7;"
+    )
+    assert "purged_at" not in {row["name"] for row in conn.execute("PRAGMA table_info(tasks)")}
+    init_schema(conn)
+    assert "purged_at" in {row["name"] for row in conn.execute("PRAGMA table_info(tasks)")}
+    assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.close()
+
+
+def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
+    # 판 9: 코인 장부가 생기며, 이미 완료한 일(버리지 않은 것)은 완료한 사람에게 1개씩 준다. 다시
+    # 올려도 두 번 주지 않는다.
+    conn = connect(tmp_path / "v8.db")
+    init_schema(conn)
+    conn.executescript(
+        "DROP TABLE coin_ledger;"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at) VALUES ('a', 'h',"
+        " '가', 'now');"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at) VALUES ('b', 'h',"
+        " '나', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at) VALUES ('방', 'classroom',"
+        " 1, 'now');"
+        "INSERT INTO sprints (project_id, number, start_date, end_date, created_by, created_at)"
+        " VALUES (1, 1, '2026-12-01', '2026-12-12', 1, 'now');"
+    )
+    task = (
+        "INSERT INTO tasks (sprint_id, title, status, priority, position, requester_kind,"
+        " created_by,"
+        " created_at, completed_by, completed_at, discarded_at, carried_from_id)"
+        " VALUES (1, ?, ?, 2, ?, 'all', 1, 'now', ?, ?, ?, ?)"
+    )
+    conn.execute(task, ("가 끝냄", "done", 1, 1, "2026-12-02T01:00:00+00:00", None, None))
+    conn.execute(task, ("가 또 끝냄", "done", 2, 1, "2026-12-03T01:00:00+00:00", None, None))
+    conn.execute(task, ("나 끝냄", "done", 3, 2, "2026-12-03T02:00:00+00:00", None, None))
+    conn.execute(task, ("끝내고 버림", "done", 4, 2, "2026-12-03T03:00:00+00:00", "now", None))
+    conn.execute(task, ("하는 중", "doing", 5, None, None, None, None))
+    conn.execute("PRAGMA user_version = 8")
+    init_schema(conn)
+    rows = conn.execute(
+        "SELECT user_id, amount, reason, task_id, created_at FROM coin_ledger ORDER BY id"
+    ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        (1, 1, "task_done", 1, "2026-12-02T01:00:00+00:00"),
+        (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
+        (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
+    ]
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
+    conn.execute("PRAGMA user_version = 8")
+    init_schema(conn)
+    assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
+    conn.close()

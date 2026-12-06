@@ -1,10 +1,21 @@
 /* 화이트보드·포스트잇·쓰레기통·메모판 (8비트 도트) */
 
+/* 보드와 그 아래 받침대(마커 턱)를 한 덩어리로 */
+.board-stand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .whiteboard {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
   margin: calc(var(--px) * 4);
-  padding: var(--space-5) var(--space-3) var(--space-6);
-  min-height: 26rem;
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  /* 보드 크기는 화면 높이에 맞춰 고정: 바닥이 보일 만큼만. 할 일이 많으면 줄 안에서 넘겨 본다 */
+  height: clamp(22rem, 50vh, 38rem);
   background: var(--white);
   /* 겉 테두리 · 금속 틀 · 안 테두리를 픽셀 칸으로 겹친다 */
   box-shadow:
@@ -22,10 +33,61 @@
     calc(var(--px) * 5) calc(var(--px) * 5) 0 calc(var(--px) * 4) rgb(59 47 58 / 20%);
 }
 
-.wb-dday {
+/* 보드 맨 위 제목줄: 마커로 쓴 방 이름 · 스프린트 · D-day, 아래에 마커 밑줄 */
+.wb-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: 0 var(--space-2) var(--space-2);
+  border-bottom: calc(var(--px) * 2) solid var(--board-ink);
+}
+
+.wb-title {
+  font-size: var(--fs-6);
+  color: var(--board-ink);
+  overflow-wrap: anywhere;
+}
+
+/* 스프린트 고르기: 상자 없이 보드에 쓴 글씨처럼, 도트 ▼ 만 */
+.sprint-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sprint-picker select {
+  width: auto;
+  margin: 0;
+  padding: 0.1em 1.6em 0.1em 0.3em;
+  appearance: none;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font-title);
+  font-size: var(--fs-4);
+  color: var(--board-ink-soft);
+  cursor: pointer;
+}
+
+.sprint-picker select:hover {
+  background: rgb(143 199 255 / 18%);
+}
+
+.sprint-picker::after {
+  content: "▼";
   position: absolute;
-  top: var(--space-2);
-  right: var(--space-3);
+  right: 0.4em;
+  font-size: var(--fs-1);
+  color: var(--board-ink-soft);
+  pointer-events: none;
+}
+
+.sprint-picker:has(select[hidden])::after {
+  display: none;
+}
+
+.wb-dday {
+  margin-left: auto;
   padding: 0.1em 0.4em;
   font-family: var(--font-title);
   font-size: var(--fs-5);
@@ -50,23 +112,35 @@
   animation: none;
 }
 
-.wb-readonly {
-  position: absolute;
-  top: var(--space-2);
-  left: var(--space-3);
+/* 글이 있는 칸: 보드 아래 끝까지 채워 세로 점선이 바닥까지 내려온다. 스프린트를 바꿀 때 이 칸을 지우고 다시 쓴다 */
+.wb-surface {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .wb-columns {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(12rem, 1fr));
+  /* 해야할일 · 진행중(사람마다 줄이 있어 조금 넓게) · 완료 */
+  grid-template-columns: minmax(12rem, 1fr) minmax(13rem, 1.25fr) minmax(12rem, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 0;
   overflow-x: auto;
-  margin-top: var(--space-5);
+  margin-top: var(--space-3);
 }
 
+/* 칸 제목 아래 줄(우선순위·사람)은 모두 같은 높이로 나눈다.
+   사람이 많아 줄이 포스트잇 한 장보다 얇아질 때는 그 높이를 지키고 칸을 넘겨 본다 */
 .col {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(5.5rem, 1fr);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--steel) transparent;
   padding: 0 var(--space-2);
   border-right: var(--px) dashed var(--steel);
   min-width: 0;
@@ -77,6 +151,10 @@
 }
 
 .col > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--white);
   text-align: center;
   padding-bottom: var(--space-2);
   color: var(--board-ink);
@@ -92,21 +170,39 @@
   background: var(--board-ink);
 }
 
+/* 줄 하나: 작은 포스트잇이 칸 너비에 맞춰 두세 장씩 나란히 붙는다 */
 .lane {
   position: relative;
-  /* 줄어들지 않게: 칸 높이가 다른 칸에 맞춰질 때 포스트잇이 다음 줄 이름을 덮지 않도록 */
-  flex: 1 0 auto;
-  min-height: 6.5rem;
-  padding: var(--space-5) var(--space-1) var(--space-2);
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--steel) transparent;
+  padding: 1.15rem var(--space-1) var(--space-1);
   border-top: var(--px) dotted var(--steel);
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  grid-auto-rows: max-content;  /* 줄이 좁아도 포스트잇을 줄이지 않고 넘겨 보게 */
+  align-content: start;
+  gap: var(--space-2);
+}
+
+/* 우선순위 딱지는 테두리가 있어 조금 더 높다 */
+.lane:has(> .prio-tag) {
+  padding-top: 1.55rem;
+}
+
+/* 이름표 없는 줄(완료)은 위를 비워 두지 않는다 */
+.lane.unlabeled {
+  padding-top: var(--space-2);
 }
 
 .lane:first-of-type {
   border-top: none;
+}
+
+/* 아래에 가려진 포스트잇이 있으면 줄 끝을 도트 단계로 흐린다 (넘겨 보면 사라진다) */
+.lane.more {
+  mask-image: linear-gradient(#000 calc(100% - 2.5rem), rgb(0 0 0 / 45%) calc(100% - 1.25rem), rgb(0 0 0 / 15%) 100%);
 }
 
 .lane-label {
@@ -121,13 +217,33 @@
   color: var(--board-ink-soft);
 }
 
+/* 우선순위 줄 이름표: 포스트잇 색 도트 딱지 */
+.prio-tag {
+  padding: 0 0.45em;
+  color: var(--ink);
+  background: var(--note-normal);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
+.prio-tag-1 {
+  background: var(--note-high);
+}
+
+.prio-tag-3 {
+  background: var(--note-low);
+}
+
+.lane-label.prio-tag {
+  top: calc(var(--space-1) + var(--px));
+  left: calc(var(--space-1) + var(--px));
+}
+
 .lane-label .avatar-mini {
   width: 1.3em;
   height: 1.3em;
 }
 
-.lane.drop-hover,
-.trash.drop-hover {
+.lane.drop-hover {
   background: repeating-linear-gradient(
     45deg,
     rgb(143 199 255 / 35%) 0 var(--px),
@@ -136,45 +252,82 @@
 }
 
 .lane-empty {
+  grid-column: 1 / -1;
   font-size: var(--fs-1);
   color: var(--steel);
   align-self: center;
 }
 
-/* 포스트잇: 각진 종이 + 도트 핀 + 접힌 모서리 */
+/* 포스트잇: 각진 종이 + 도트 핀 + 접힌 모서리. 제목 두 줄과 사람 한 줄만 보이는 작은 종이 */
 .note {
   --note-bg: var(--note-normal);
 
   position: relative;
-  width: calc(100% - var(--px) * 2);
-  max-width: 13rem;
-  min-height: 4.5rem;
+  min-width: 0;
   margin: var(--px);
-  padding: 1.1em 0.7em 0.6em;
+  padding: 0.9em 0.5em 0.35em;
   background:
-    linear-gradient(225deg, var(--white) 0.55em, rgb(59 47 58 / 25%) 0.55em 0.7em, transparent 0.7em),
+    linear-gradient(225deg, var(--white) 0.5em, rgb(59 47 58 / 25%) 0.5em 0.62em, transparent 0.62em),
     var(--note-bg);
   box-shadow: var(--pixel-outline), calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 30%);
   cursor: grab;
   user-select: none;
   -webkit-touch-callout: none;
-  font-size: var(--fs-2);
-  line-height: 1.45;
+  font-size: var(--fs-1);
+  line-height: 1.3;
 }
 
-.note:hover {
+/* 손으로 붙인 듯 할 일마다 조금씩 기울고 살짝 어긋나 있다(늘 같은 모양). 올리거나 고르면 반듯하게 들린다 */
+.note {
+  --tilt: 0deg;
+  --nudge: 0rem;
+
+  transform: translateY(var(--nudge)) rotate(var(--tilt));
+}
+
+.note.tilt-0 {
+  --tilt: -1.4deg;
+  --nudge: 0.125rem;
+}
+
+.note.tilt-1 {
+  --tilt: 0.9deg;
+}
+
+.note.tilt-2 {
+  --tilt: -0.5deg;
+  --nudge: 0.25rem;
+}
+
+.note.tilt-3 {
+  --tilt: 1.6deg;
+  --nudge: 0.0625rem;
+}
+
+.note.tilt-4 {
+  --tilt: 0.3deg;
+  --nudge: 0.1875rem;
+}
+
+.note:hover,
+.note:focus-visible {
+  z-index: 1;
   transform: translateY(calc(var(--px) * -1));
+}
+
+.note.expanded {
+  transform: none;
 }
 
 /* 도트 핀 */
 .note::before {
   content: "";
   position: absolute;
-  top: 0.3em;
+  top: 0.25em;
   left: 50%;
-  width: 0.6em;
-  height: 0.6em;
-  margin-left: -0.3em;
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: -0.22em;
   background: var(--accent-deep);
   box-shadow: 0 0 0 var(--px) var(--ink);
 }
@@ -199,18 +352,102 @@
   opacity: 0.25;
 }
 
+/* 제목은 두 줄까지 (더 길면 … 로 자르고, 마우스를 올리거나 눌러서 본다) */
 .note-title {
-  font-family: var(--font-title);
-  font-size: var(--fs-3);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--fs-1);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
+.note.expanded .note-title {
+  display: block;
+  min-height: 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-2);
+}
+
+/* 사람 한 줄: 얼굴과 이름 (넘치면 이름 끝을 자른다) */
 .note-meta {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.3em;
-  margin-top: 0.4em;
+  align-items: center;
+  gap: 0.25em;
+  min-width: 0;
+  margin-top: 0.3em;
+  overflow: hidden;
+}
+
+.note-meta .chip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note:not(.expanded) .note-meta .chip {
+  padding: 0 0.3em;
+}
+
+/* 회의록·이월 딱지: 사람 줄 오른쪽 끝에 작게 */
+.note-tags {
+  flex: none;
+  margin-left: auto;
+  padding: 0 0.2em;
+  font-size: 0.625rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  box-shadow: 0 0 0 var(--px) rgb(59 47 58 / 25%);
+}
+
+/* 요청한 사람 → 하는(완료한) 사람: 얼굴 둘 (이름은 마우스를 올리면) */
+.note-handoff {
+  flex-wrap: nowrap;
+}
+
+.face-chip {
+  display: inline-flex;
+  flex: none;
+}
+
+.face-chip .avatar-mini {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.handoff-arrow {
+  flex: none;
+  font-size: var(--fs-1);
+  color: var(--ink-soft);
+}
+
+/* 댓글 수: 작은 도트 말풍선과 숫자 (얼굴 오른쪽 끝, 회의록·이월 딱지 앞) */
+.note-comments {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  margin-left: auto;
+  padding: 0 0.25em;
+  font-size: 0.625rem;
+  line-height: 1.3;
+  color: var(--ink);
+  background: var(--white);
+  box-shadow: 0 0 0 var(--px) rgb(59 47 58 / 35%);
+}
+
+.note-comments::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.375rem;
+  margin-bottom: 0.125rem;
+  background: var(--ink-soft);
+  box-shadow: 0.0625rem 0.125rem 0 -0.0625rem var(--ink-soft);
+}
+
+.note-comments + .note-tags {
+  margin-left: 0.2em;
 }
 
 .note-result {
@@ -220,11 +457,59 @@
   overflow-wrap: anywhere;
 }
 
+.note-result-text {
+  white-space: pre-wrap;
+}
+
+/* 완료 포스트잇은 접힌 채로 작게. 오른쪽 아래 도트 화살표로 펼칠 수 있음을 알린다.
+   펼치면 줄 너비를 다 써서 결과·담당·완료 시각이 보인다 */
+.note.done.folded {
+  padding-right: 1.1em;
+}
+
+.note.done.expanded {
+  grid-column: 1 / -1;
+  padding: 1em 0.7em 0.6em;
+  line-height: 1.45;
+}
+
+.note.done::after {
+  content: "▼";
+  position: absolute;
+  right: 0.35em;
+  bottom: 0.3em;
+  font-size: 0.7em;
+  color: var(--ink-soft);
+}
+
+.note.done.expanded::after {
+  content: "▲";
+}
+
+.note-more {
+  display: block;
+  min-height: 2.4em;
+  margin: 0.6em 0 0.2em;
+  padding: 0.1em 0.7em;
+  border: none;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-title);
+  box-shadow: var(--pixel-outline);
+  cursor: pointer;
+}
+
+.note-more:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
 .note-ghost {
   position: fixed;
   z-index: 40;
   pointer-events: none;
-  width: 12rem;
+  width: 7.5rem;
   transform: rotate(3deg);
   box-shadow: var(--pixel-outline), calc(var(--px) * 4) calc(var(--px) * 4) 0 0 rgb(59 47 58 / 35%);
 }
@@ -248,38 +533,306 @@
   aspect-ratio: 1;
 }
 
-.trash {
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-2);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.1em;
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0.3em;
-  border: none;
-  background: transparent;
-  font: inherit;
-  font-size: var(--fs-1);
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.trash img {
-  width: 3em;
-  height: 3em;
-}
-
 .wb-empty {
   padding: var(--space-6) var(--space-4);
   text-align: center;
   color: var(--ink-soft);
 }
 
-/* 메모판: 도트 코르크판 */
+/* 받침대: 화이트보드·메모판 아래 턱. 보드마카와 포스트잇 뭉치가 그 위에 놓여 있다 */
+.wb-tray,
+.memo-tray {
+  position: relative;
+  height: calc(var(--px) * 4);
+  margin: 0 var(--space-4);
+  background: var(--steel);
+  box-shadow: var(--pixel-outline), 0 calc(var(--px) * 3) 0 0 rgb(59 47 58 / 20%);
+}
+
+.theme-classroom .wb-tray,
+.memo-tray {
+  background: var(--wood);
+}
+
+/* 눌러서 쓰는 도트 도구(보드마카·포스트잇 뭉치·쓰레기통·프린터): 글자 없이 그림만, 마우스를 올리면 움직인다 */
+.tool {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tool:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+.tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.marker,
+.memo-pad {
+  position: absolute;
+  bottom: 100%;
+  left: var(--space-4);
+  display: flex;
+  align-items: flex-end;
+}
+
+/* 보드마카(23×8칸)·포스트잇 뭉치(16×8칸)는 한 칸 3px 로 작게 */
+.marker img {
+  width: 4.3125rem;
+  height: 1.5rem;
+  /* 그림 아래 투명한 한 칸만큼 내려 턱 위에 딱 올린다 */
+  margin-bottom: -0.1875rem;
+}
+
+/* 포스트잇 뭉치(옆모습)는 메모판 오른쪽 아래 받침대에 놓여 있고, 손가락으로도 바로 끌 수 있게 */
+.memo-pad {
+  left: auto;
+  right: var(--space-4);
+  touch-action: none;
+}
+
+/* 마우스를 올리면 맨 위 한 장이 모서리부터 떼어져 메모판으로 날아올라 탁 붙는다 (보여 주기만, 실제로 붙지는 않음) */
+.pad-sheet {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 1.2rem;
+  z-index: 6;
+  width: 2rem;
+  height: 2rem;
+  background: var(--memo-yellow);
+  box-shadow: var(--pixel-outline);
+  transform-origin: 100% 100%;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.pad-sheet::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--px) * 2);
+  left: calc(50% - var(--px) * 2);
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  background: var(--pin-blue);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+  opacity: 0;
+}
+
+.memo-pad:hover:not(.lifting) .pad-sheet,
+.memo-pad:focus-visible:not(.lifting) .pad-sheet {
+  animation: pad-peel 2.2s steps(3, end) infinite;
+}
+
+.memo-pad:hover:not(.lifting) .pad-sheet::after,
+.memo-pad:focus-visible:not(.lifting) .pad-sheet::after {
+  animation: pad-pin 2.2s steps(1, end) infinite;
+}
+
+@keyframes pad-peel {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1, 0.12);
+  }
+
+  14% {
+    opacity: 1;
+    transform: translate(-0.25rem, -0.375rem) scale(1, 0.35) rotate(14deg);
+  }
+
+  34% {
+    opacity: 1;
+    transform: translate(-1rem, -4rem) scale(0.9, 0.9) rotate(10deg);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translate(-2rem, -8rem) scale(1.15, 1.15) rotate(-5deg);
+  }
+
+  58% {
+    opacity: 1;
+    transform: translate(-2rem, -8rem) scale(1, 1) rotate(3deg);
+  }
+
+  88% {
+    opacity: 1;
+    transform: translate(-2rem, -8rem) scale(1, 1) rotate(3deg);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-2rem, -8rem) scale(1, 1) rotate(3deg);
+  }
+}
+
+@keyframes pad-pin {
+  0%,
+  54% {
+    opacity: 0;
+  }
+
+  58%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.memo-pad img {
+  width: 3rem;
+  height: 1.5rem;
+}
+
+/* 보드마카: 집어 들 듯 들썩이며 까딱까딱 */
+.marker:hover:not(:disabled) img,
+.marker:focus-visible img {
+  animation: marker-wiggle 0.5s steps(1) infinite;
+}
+
+@keyframes marker-wiggle {
+  0% {
+    transform: translateY(-0.25rem) rotate(-8deg);
+  }
+
+  50% {
+    transform: translateY(-0.125rem) rotate(5deg);
+  }
+}
+
+/* 포스트잇 뭉치: 끌고 가는 동안에는 통통 튄다 */
+.memo-pad.lifting img {
+  animation: pad-hop 0.6s steps(1) infinite;
+}
+
+@keyframes pad-hop {
+  0% {
+    transform: translateY(0);
+  }
+
+  33% {
+    transform: translateY(-0.375rem);
+  }
+
+  66% {
+    transform: translateY(-0.125rem);
+  }
+}
+
+/* 쓰레기통: 화이트보드 오른쪽 아래 바닥에 서 있다. 마우스를 올리거나 포스트잇을 끌고 오면 뚜껑이 열린다 */
+.trash {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+}
+
+.trash-can {
+  position: relative;
+  display: block;
+  width: 4rem;
+  height: 4.5rem;
+}
+
+.trash-can img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 뚜껑 경첩은 왼쪽 끝 */
+.trash-lid {
+  transform-origin: 12.5% 25%;
+  transition: transform 0.15s steps(2);
+}
+
+/* 버린 일이 쌓인 정도: 평소엔 종이가 통 안에 숨어 있다. 1칸 = 0.25rem (16칸 격자를 4rem 에 그린다) */
+.trash-papers {
+  visibility: hidden;
+  transform: translateY(0.75rem);
+}
+
+.trash-can .trash-ball {
+  visibility: hidden;
+  inset: auto auto 0 -1rem;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* 많이 쌓임: 구겨진 포스트잇 꼭대기가 테두리 위로 보이고, 뚜껑이 그 위에 얹혀 들린다 */
+.trash-heaped .trash-papers {
+  visibility: visible;
+  transform: translateY(0.25rem);
+}
+
+.trash-heaped .trash-lid {
+  transform: translateY(-0.625rem) rotate(-4deg);
+}
+
+/* 넘침: 더미가 통 위로 솟아 뚜껑이 비스듬히 얹히고, 하나는 바닥으로 굴러 나왔다. 뚜껑이 가끔 들썩인다 */
+.trash-overflow .trash-papers,
+.trash-overflow .trash-ball {
+  visibility: visible;
+}
+
+.trash-overflow .trash-papers {
+  transform: none;
+}
+
+.trash-overflow .trash-lid {
+  transform: translate(0.25rem, -1.25rem) rotate(10deg);
+  animation: trash-strain 2.6s steps(1) infinite;
+}
+
+@keyframes trash-strain {
+  0%,
+  88% {
+    translate: 0 0;
+  }
+
+  92% {
+    translate: 0 calc(var(--px) * -1);
+  }
+}
+
+.trash:hover .trash-lid,
+.trash:focus-visible .trash-lid,
+.trash.drop-hover .trash-lid {
+  transform: translate(-0.25rem, -0.5rem) rotate(-24deg);
+}
+
+.trash:hover .trash-body,
+.trash.drop-hover .trash-body {
+  animation: trash-wobble 0.4s steps(1) infinite;
+}
+
+@keyframes trash-wobble {
+  50% {
+    transform: translateX(calc(var(--px) * -1));
+  }
+}
+
+
+/* 메모판 자리: 위는 코르크판, 아래는 포스트잇 뭉치가 놓인 받침대 */
+.memo-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 메모판: 도트 코르크판. 높이는 화이트보드에 맞춘다 */
 .memo-board {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: calc(var(--px) * 4);
   background:
     conic-gradient(rgb(142 90 51 / 35%) 25%, transparent 0 50%, rgb(142 90 51 / 35%) 0 75%, transparent 0)
@@ -290,49 +843,121 @@
     0 0 0 calc(var(--px) * 3) var(--wood-dark),
     0 0 0 calc(var(--px) * 4) var(--ink);
   padding: var(--space-3);
-  max-height: 34rem;
   display: flex;
   flex-direction: column;
 }
 
-.memo-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
+/* 포스트잇 뭉치를 끌고 메모판 위에 오면 붙일 수 있다는 표시 */
+.memo-board.drop-hover {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * 6);
 }
 
-.memo-head h2 {
-  padding: 0 0.4em;
-  background: var(--paper);
-  box-shadow: var(--pixel-outline);
+/* 메모판 이름: 교실 게시판처럼 색종이에 한 글자씩 오려 붙인 Memo (판 가운데 위) */
+.memo-head {
+  align-self: center;
+  margin: var(--px) var(--px) var(--space-2);
+}
+
+.memo-letters {
+  display: flex;
+  gap: calc(var(--px) * 2);
+  font-size: var(--fs-4);
+}
+
+.memo-letters span {
+  display: block;
+  min-width: 1.35em;
+  padding: 0 0.15em;
+  background: var(--memo-bg);
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: var(--pixel-outline), var(--px) var(--px) 0 var(--px) rgb(59 47 58 / 25%);
+  transform: rotate(-4deg);
+}
+
+.memo-letters span:nth-child(even) {
+  transform: rotate(3deg) translateY(calc(var(--px) * -1));
+}
+
+.memo-letters .c-yellow {
+  --memo-bg: var(--memo-yellow);
+}
+
+/* 메모가 붙는 판. 높이 0 에서 늘어나 판이 화이트보드보다 길어지지 않는다.
+   메모 자리(--x·--y: 0~1)는 작은 포스트잇이 판 안에 다 들어오는 범위로 바꿔 놓는다 */
+:root {
+  --memo-size: 4.75rem;
 }
 
 .memo-list {
-  list-style: none;
-  margin: 0;
-  padding: var(--px);
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-  gap: var(--space-3);
-}
-
-.memo {
-  --memo-bg: var(--memo-yellow);
-
   position: relative;
-  margin: var(--px);
-  background: var(--memo-bg);
-  padding: 1.2em 0.6em 0.5em;
-  font-size: var(--fs-2);
-  line-height: 1.45;
-  box-shadow: var(--pixel-outline), calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 30%);
-  overflow-wrap: anywhere;
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.memo::before {
+.memo,
+.memo-ghost,
+.memo-view {
+  --memo-bg: var(--memo-yellow);
+}
+
+.c-pink {
+  --memo-bg: var(--memo-pink);
+}
+
+.c-mint {
+  --memo-bg: var(--memo-mint);
+}
+
+.c-sky {
+  --memo-bg: var(--memo-sky);
+}
+
+.c-lavender {
+  --memo-bg: var(--memo-lavender);
+}
+
+/* 작은 포스트잇: 압정으로 꽂힌 정사각 종이, 살짝 기울어 붙어 있다. 글은 네 줄까지만 */
+.memo {
+  position: absolute;
+  left: calc(var(--x, 0) * (100% - var(--memo-size)));
+  top: calc(var(--y, 0) * (100% - var(--memo-size)));
+  width: var(--memo-size);
+  height: var(--memo-size);
+  background: var(--memo-bg);
+  box-shadow: var(--pixel-outline), calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 30%);
+  transform: rotate(var(--tilt, 0deg));
+}
+
+.memo:hover,
+.memo:focus-within {
+  z-index: 3;
+  transform: rotate(0deg) translateY(calc(var(--px) * -1));
+}
+
+/* 붙은 메모는 끌어서 옮길 수 있다. 옮기는 중에는 똑바로 세워 들어 올리고 그림자를 길게 */
+.memo {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.memo.moving {
+  z-index: 5;
+  transform: rotate(0deg) translate(calc(var(--px) * -1), calc(var(--px) * -2));
+  box-shadow: var(--pixel-outline), calc(var(--px) * 4) calc(var(--px) * 4) 0 0 rgb(59 47 58 / 35%);
+}
+
+.memo.moving .memo-open {
+  cursor: grabbing;
+}
+
+.memo::before,
+.memo-view::before {
   content: "";
   position: absolute;
   top: 0.3em;
@@ -344,60 +969,82 @@
   box-shadow: 0 0 0 var(--px) var(--ink);
 }
 
-.memo.c-pink {
-  --memo-bg: var(--memo-pink);
+.memo-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 1.15em 0.45em 0.35em;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-1);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
 }
 
-.memo.c-mint {
-  --memo-bg: var(--memo-mint);
+.memo-open:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
 }
 
-.memo.c-sky {
-  --memo-bg: var(--memo-sky);
+.memo-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
-.memo.c-lavender {
-  --memo-bg: var(--memo-lavender);
+/* 지금 쓰는 메모가 붙을 자리: 고른 색의 빈 포스트잇이 깜박인다 */
+.memo-draft {
+  z-index: 4;
+  opacity: 0.75;
+  box-shadow: none;
+  outline: var(--px) dashed var(--ink);
+  animation: draft-blink 1s steps(1) infinite;
+}
+
+@keyframes draft-blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* 포스트잇 뭉치에서 한 장 떼어 끌고 가는 모습 */
+.memo-ghost {
+  position: fixed;
+  z-index: 40;
+  width: var(--memo-size);
+  height: var(--memo-size);
+  background: var(--memo-bg);
+  box-shadow: var(--pixel-outline), calc(var(--px) * 4) calc(var(--px) * 4) 0 0 rgb(59 47 58 / 35%);
+  transform: rotate(-4deg);
+  pointer-events: none;
+}
+
+/* 크게 보기 창의 메모 */
+.memo-view {
+  position: relative;
+  margin: var(--px) var(--px) var(--space-4);
+  padding: 1.6em 1em 1em;
+  background: var(--memo-bg);
+  box-shadow: var(--pixel-outline), calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 30%);
+  overflow-wrap: anywhere;
+}
+
+.memo-view-text {
+  margin: 0;
+  white-space: pre-wrap;
 }
 
 .memo-sign {
-  display: block;
-  margin-top: 0.4em;
+  margin: var(--space-3) 0 0;
   font-size: var(--fs-1);
   color: var(--ink-soft);
   text-align: right;
-}
-
-.memo-remove {
-  position: absolute;
-  top: -0.7em;
-  right: -0.7em;
-  width: var(--tap);
-  height: var(--tap);
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.memo-remove span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.4em;
-  height: 1.4em;
-  background: var(--white);
-  font-size: var(--fs-1);
-  box-shadow: var(--pixel-outline);
-}
-
-.memo-empty {
-  padding: var(--space-2);
-  background: var(--paper);
-  font-size: var(--fs-2);
-  box-shadow: var(--pixel-outline);
 }
 
 .color-picks {
@@ -450,13 +1097,16 @@
   margin: 0;
 }
 
+/* 이력은 X 옆 시계 단추로 여는 작은 창에 한 번에 다 보인다 */
+.history-dialog {
+  width: min(32rem, 94vw);
+}
+
 .history {
   list-style: none;
   margin: 0;
   padding: 0;
   font-size: var(--fs-2);
-  max-height: 12rem;
-  overflow-y: auto;
   border-top: var(--px) dotted var(--line);
 }
 
@@ -471,10 +1121,318 @@
   margin-right: 0.4em;
 }
 
-.status-buttons {
+/* 붙인 지 며칠째 (+3 Day) */
+.age-tag {
+  display: inline-block;
+  padding: 0 0.35em;
+  font-family: var(--font-title);
+  font-size: var(--fs-1);
+  color: var(--ink);
+  background: var(--lemon);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
+.task-dialog h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--fs-3);
+}
+
+/* 머리줄 X 옆 아이콘 단추 (이력 시계) */
+.dialog-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.task-dialog .dialog-head h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+}
+
+.task-dialog .dialog-head h2::before {
+  flex: none;
+}
+
+/* 제목·설명은 글자를 눌러 그 자리에서 고친다. 마우스를 올리면 점선이 둘러져 고칠 수 있다는 걸 알린다 */
+.inline-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0.15em;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.inline-edit:hover,
+.inline-edit:focus-visible {
+  background: var(--memo-yellow);
+  outline: var(--px) dashed var(--ink-soft);
+  outline-offset: var(--px);
+}
+
+.inline-edit.is-empty {
+  color: var(--ink-soft);
+}
+
+.inline-input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.dialog-head .inline-input {
+  font-family: var(--font-title);
+  font-size: var(--fs-3);
+}
+
+textarea.inline-input {
+  min-height: 5rem;
+}
+
+/* 담당자 지정하기: 얼굴과 이름 단추. 지금 맡은 사람은 레몬색 */
+.assign-picks {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.assign-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: var(--tap);
+  padding: 0 0.75em 0 0.4em;
+  border: none;
+  background: var(--white);
+  box-shadow: 0 0 0 var(--px) var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+
+.assign-pick .avatar-mini {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.assign-pick:hover {
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
+.assign-pick[aria-pressed="true"] {
+  background: var(--lemon);
+  box-shadow: var(--pixel-outline);
+  cursor: default;
+}
+
+.assign-pick:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+/* 댓글: 쓴 사람 얼굴·이름·시각, 그 아래 글. 내 댓글은 연노랑 */
+.comment-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: var(--px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.comment {
+  padding: var(--space-2) var(--space-3);
+  background: var(--white);
+  box-shadow: 0 0 0 var(--px) var(--line);
+}
+
+.comment.mine {
+  background: #fff8d6;
+}
+
+.comment-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: var(--fs-1);
+}
+
+.comment-head .avatar-mini {
+  width: 1.4em;
+  height: 1.4em;
+}
+
+.comment-head time {
+  color: var(--ink-soft);
+}
+
+.comment-remove {
+  margin-left: auto;
+  padding: 0 0.4em;
+  border: none;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.comment-remove:hover,
+.comment-remove:focus-visible {
+  color: var(--accent-deep);
+}
+
+.comment-body {
+  margin: 0.3em 0 0;
+  font-size: var(--fs-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-form {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+.comment-form textarea {
+  flex: 1;
+  min-height: 3.2em;
+}
+
+/* 할 일 붙이기: 하나씩 쓰기 · 막 적고 정리하기 탭 */
+.mode-tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  border-bottom: var(--px) solid var(--ink);
+}
+
+.mode-tab {
+  min-height: var(--tap);
+  padding: 0.2em 0.9em;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-family: var(--font-title);
+  cursor: pointer;
+}
+
+.mode-tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--lemon);
+  box-shadow: var(--px) 0 0 0 var(--ink), calc(var(--px) * -1) 0 0 0 var(--ink), 0 calc(var(--px) * -1) 0 0 var(--ink);
+}
+
+.mode-tab:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * -3);
+}
+
+.new-task-dialog {
+  width: min(40rem, 94vw);
+}
+
+.organize-text {
+  min-height: 9rem;
+}
+
+.organize-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.organize-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2);
+  align-items: start;
+  padding-bottom: var(--space-3);
+  border-bottom: var(--px) dotted var(--line);
+}
+
+.organize-list li > input[type="checkbox"] {
+  margin-top: 0.7em;
+}
+
+.organize-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.organize-line {
+  display: grid;
+  grid-template-columns: 1fr 6.5rem;
+  gap: var(--space-2);
+}
+
+.organize-fields textarea {
+  min-height: 2.6em;
+  font-size: var(--fs-1);
+}
+
+/* AI 가 정리하는 동안 단추에 점이 찍힌다 */
+.btn.busy::after {
+  content: "";
+  animation: busy-dots 1.2s steps(4) infinite;
+}
+
+@keyframes busy-dots {
+  0% {
+    content: "";
+  }
+
+  25% {
+    content: ".";
+  }
+
+  50% {
+    content: "..";
+  }
+
+  75% {
+    content: "...";
+  }
+}
+
+/* 복사기에서 뽑은 스프린트 정리: 교실 위에 뜨는 큰 창 안에 보고서 페이지(같은 사이트)를 넣는다 */
+.report-dialog {
+  width: min(60rem, 96vw);
+  height: 92vh;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-3);
+}
+
+.report-dialog:not([open]) {
+  display: none;
+}
+
+.report-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: none;
+  background: var(--paper);
+  box-shadow: 0 0 0 var(--px) var(--line);
 }
 
 .candidate-list {
@@ -514,9 +1472,53 @@
   min-width: 0;
 }
 
+/* 되살리기: 둥근 화살표 단추 */
+.restore-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: none;
+  background: var(--mint);
+  box-shadow: var(--pixel-outline);
+  cursor: pointer;
+}
+
+.restore-btn img {
+  width: 1.5rem;
+  height: 1.5rem;
+  image-rendering: pixelated;
+}
+
+.restore-btn:hover img {
+  transform: rotate(-30deg);
+}
+
+.restore-btn:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+@media (max-width: 1024px) {
+  .memo-list {
+    flex: none;
+    height: 16rem;
+  }
+}
+
 @media (max-width: 768px) {
+  .organize-line {
+    grid-template-columns: 1fr;
+  }
+
+  .wb-title {
+    font-size: var(--fs-5);
+  }
+
   .wb-columns {
-    grid-template-columns: repeat(4, minmax(11rem, 72vw));
+    grid-template-columns: repeat(3, minmax(11rem, 72vw));
     scroll-snap-type: x mandatory;
   }
 
@@ -524,17 +1526,46 @@
     scroll-snap-align: start;
   }
 
+  /* 폰에서는 칸이 한 화면에 하나씩 보이니 보드를 조금 더 길게 */
   .whiteboard {
-    padding: var(--space-5) var(--space-2) var(--space-6);
+    height: clamp(26rem, 62vh, 40rem);
+    padding: var(--space-4) var(--space-2) var(--space-1);
   }
 
   .note {
     max-width: none;
   }
 
-  /* 좁은 화면에서 기준 글자가 14px 로 줄어도 포스트잇·메모 본문은 14px 아래로 내려가지 않게 */
-  .note,
-  .memo {
+  /* 좁은 화면에서 기준 글자가 14px 로 줄어도 포스트잇 본문은 14px 아래로 내려가지 않게 */
+  .note {
     font-size: var(--fs-3);
   }
+}
+
+/* 스프린트를 바꿀 때 보드 위를 지나가는 지우개·마커 (board-wipe.js 가 움직인다) */
+.wb-sprite {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.wb-sprite img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 위에서 내려다본 지우개 (18x11 격자) */
+.wb-eraser {
+  width: 5.4rem;
+  height: 3.3rem;
+}
+
+/* 비스듬히 든 마커 (18x18 격자, 촉이 왼쪽 아래). 촉을 축으로 살짝 흔들린다 */
+.wb-marker {
+  width: 3.6rem;
+  height: 3.6rem;
+  transform-origin: 13.9% 94.4%;
 }

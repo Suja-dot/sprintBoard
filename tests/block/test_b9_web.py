@@ -9,8 +9,9 @@ import pytest
 
 from src import report
 from src.minutes import service as minutes_service
+from src.sprints import dday_label
 from tests.block.conftest import HEADERS, ids, login
-from tests.conftest import PASSWORD, image_bytes
+from tests.conftest import PASSWORD, TODAY, image_bytes
 
 
 def test_pages_require_login(app):
@@ -87,7 +88,9 @@ def test_board_flow_through_api(app):
     )
     assert stale.status_code == 409
     board = client.get(f"/api/projects/{ids(app)['project']}/board").get_json()
-    assert board["sprint"]["dday"] == "D-16"
+    # 스프린트 끝은 TODAY 의 20일, D-day 는 앱이 보는 실제 오늘 기준 (날짜가 바뀌어도 맞게)
+    today = app.extensions["sprintboard_settings"].today()
+    assert board["sprint"]["dday"] == dday_label(TODAY.replace(day=20), today)
     member = next(m for m in board["members"] if m["name"] == "참여")
     assert member["working"] is True
     assert member["character"]["species"]
@@ -138,14 +141,169 @@ def test_minutes_upload_and_commit(app):
     assert committed.get_json()["tasks"][0]["requester"]["name"] == "ALL"
 
 
-def test_anonymous_memo_api(app):
+def test_anonymous_memo_api_with_pin(app):
     client = login(app.test_client(), "member")
     project_id = ids(app)["project"]
-    client.post(f"/api/projects/{project_id}/memos", headers=HEADERS, json={"text": "익명!"})
+    url = f"/api/projects/{project_id}/memos"
+    assert client.post(url, headers=HEADERS, json={"text": "익명!"}).status_code == 400
+    memo = client.post(url, headers=HEADERS, json={"text": "익명!", "pin": "4321"}).get_json()[
+        "memo"
+    ]
     owner = login(app.test_client(), "owner")
     memos = owner.get(f"/api/projects/{project_id}/board").get_json()["memos"]
-    assert memos[0]["author"] is None
+    assert "author" not in memos[0]
     assert "참여" not in str(memos)
+    wrong = client.delete(f"/api/memos/{memo['id']}", headers=HEADERS, json={"pin": "0000"})
+    assert wrong.status_code == 403
+    right = client.delete(f"/api/memos/{memo['id']}", headers=HEADERS, json={"pin": "4321"})
+    assert right.status_code == 200
+
+
+def test_manager_removes_memo_without_pin(app):
+    member = login(app.test_client(), "member")
+    memo = member.post(
+        f"/api/projects/{ids(app)['project']}/memos",
+        headers=HEADERS,
+        json={"text": "떼어 주세요", "pin": "1111"},
+    ).get_json()["memo"]
+    owner = login(app.test_client(), "owner")
+    assert owner.delete(f"/api/memos/{memo['id']}", headers=HEADERS).status_code == 200
+
+
+def test_any_member_drags_memo_to_new_spot(app):
+    owner = login(app.test_client(), "owner")
+    project_id = ids(app)["project"]
+    memo = owner.post(
+        f"/api/projects/{project_id}/memos",
+        headers=HEADERS,
+        json={"text": "여기로", "pin": "2222", "x": 0, "y": 0},
+    ).get_json()["memo"]
+    member = login(app.test_client(), "member")
+    moved = member.patch(f"/api/memos/{memo['id']}", headers=HEADERS, json={"x": 0.75, "y": 0.5})
+    assert moved.status_code == 200
+    assert (moved.get_json()["memo"]["x"], moved.get_json()["memo"]["y"]) == (0.75, 0.5)
+    assert (
+        member.patch(f"/api/memos/{memo['id']}", headers=HEADERS, json={"x": 2, "y": 0}).status_code
+        == 400
+    )
+    outsider = login(app.test_client(), "outsider")
+    assert (
+        outsider.patch(
+            f"/api/memos/{memo['id']}", headers=HEADERS, json={"x": 0.1, "y": 0.1}
+        ).status_code
+        == 403
+    )
+    # CSRF 머리말 없이는 옮기지 못한다
+    assert member.patch(f"/api/memos/{memo['id']}", json={"x": 0.1, "y": 0.1}).status_code == 403
+
+
+def test_account_page_holds_password_change_and_name_links_there(app):
+    """비밀번호 바꾸기는 내 캐릭터가 아니라 내 정보(/account)에 있고, 위 막대의 내 이름을 누르면
+    간다.
+    """
+    client = login(app.test_client(), "member")
+    account = client.get("/account")
+    assert account.status_code == 200
+    html = account.get_data(as_text=True)
+    assert 'id="password-form"' in html and ">member<" in html
+    me_page = client.get("/me").get_data(as_text=True)
+    assert 'id="password-form"' not in me_page
+    assert 'class="btn btn-ghost name-link" href="/account"' in me_page  # 내 캐릭터처럼 밑줄 링크
+    assert app.test_client().get("/account").status_code == 302
+
+
+def test_anyone_creates_room_and_owner_deletes_it(app):
+    outsider = login(app.test_client(), "outsider")
+    created = outsider.post("/api/projects", headers=HEADERS, json={"name": "바깥 교실"})
+    assert created.status_code == 201
+    room_id = created.get_json()["project"]["id"]
+    assert outsider.get(f"/p/{room_id}").status_code == 200
+    assert outsider.get(f"/p/{room_id}/manage").status_code == 200
+    member = login(app.test_client(), "member")
+    denied = member.delete(
+        f"/api/projects/{room_id}", headers=HEADERS, json={"confirm_name": "바깥 교실"}
+    )
+    assert denied.status_code == 403
+    mismatch = outsider.delete(
+        f"/api/projects/{room_id}", headers=HEADERS, json={"confirm_name": "x"}
+    )
+    assert mismatch.status_code == 400
+    gone = outsider.delete(
+        f"/api/projects/{room_id}", headers=HEADERS, json={"confirm_name": "바깥 교실"}
+    )
+    assert gone.status_code == 200
+    assert outsider.get(f"/p/{room_id}").status_code == 404
+
+
+def test_admin_deletes_any_room(app):
+    admin = login(app.test_client(), "admin")
+    response = admin.delete(
+        f"/api/projects/{ids(app)['project']}", headers=HEADERS, json={"confirm_name": "우리방"}
+    )
+    assert response.status_code == 200
+    assert admin.get("/api/lobby").get_json()["rooms"] == []
+
+
+def test_outside_admin_board_is_read_only(app):
+    admin = login(app.test_client(), "admin")
+    board = admin.get(f"/api/projects/{ids(app)['project']}/board").get_json()
+    assert board["me"]["participant"] is False
+    response = admin.post(
+        f"/api/sprints/{ids(app)['sprint']}/tasks",
+        headers=HEADERS,
+        json={"title": "관리자가 몰래", "priority": 2},
+    )
+    assert response.status_code == 403
+    assert (
+        admin.post(
+            f"/api/projects/{ids(app)['project']}/join", headers=HEADERS, json={}
+        ).status_code
+        == 200
+    )
+    board = admin.get(f"/api/projects/{ids(app)['project']}/board").get_json()
+    assert board["me"]["participant"] is True
+
+
+def test_minutes_ai_with_personal_key_falls_back_politely(app, monkeypatch):
+    from src.minutes import service
+
+    used = {}
+
+    class FakeMessages:
+        def create(self, **kwargs):
+            raise service.ParseError("가짜 응답")
+
+    class FakeClient:
+        messages = FakeMessages()
+
+    def fake_client(api_key):
+        used["key"] = api_key
+        return FakeClient()
+
+    monkeypatch.setattr(service, "make_client", fake_client)
+    client = login(app.test_client(), "member")
+    url = f"/api/sprints/{ids(app)['sprint']}/minutes/parse"
+    no_key = client.post(
+        url, headers=HEADERS, json={"text": "- [ ] 일", "use_llm": True}
+    ).get_json()
+    assert "key" not in used  # 내 키도 서버 키도 없으면 AI 를 부르지 않는다
+    assert "AI 키가 없어요" in no_key["fallback_reason"]
+    saved = client.put("/api/me/ai-key", headers=HEADERS, json={"key": " sk-ant-test-1234 "})
+    assert saved.get_json() == {
+        "registered": True,
+        "hint": "1234",
+        "broken": False,
+        "server_key": False,
+    }
+    # 요청에 키를 실어 보내도 쓰지 않는다: 내 정보에 등록한 키만 쓴다
+    parsed = client.post(
+        url,
+        headers=HEADERS,
+        json={"text": "- [ ] 규칙으로도 뽑힘", "use_llm": True, "api_key": "sk-ant-other"},
+    ).get_json()
+    assert used["key"] == "sk-ant-test-1234"
+    assert parsed["parser_used"] == "rule"
+    assert "규칙으로 대신" in parsed["fallback_reason"]
 
 
 def test_avatar_permissions(app):
@@ -182,7 +340,7 @@ def test_admin_api_and_pages(app):
     created = admin.post(
         "/api/admin/projects",
         headers=HEADERS,
-        json={"name": "교실방", "room_theme": "classroom", "owner_ids": [owner_id]},
+        json={"name": "교실방", "owner_ids": [owner_id]},
     )
     assert created.status_code == 201
     assert admin.get("/admin").status_code == 200
@@ -201,7 +359,9 @@ def test_security_headers_and_cookie_flags(app):
     assert "SameSite=Lax" in cookie
     page = client.get("/")
     assert "script-src 'self'" in page.headers["Content-Security-Policy"]
-    assert page.headers["X-Frame-Options"] == "DENY"
+    # 보고서를 교실의 복사기 창(같은 사이트 iframe)에 띄우므로 같은 사이트만 넣을 수 있다
+    assert page.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in page.headers["Content-Security-Policy"]
 
 
 def test_owner_creates_next_sprint_via_api(app):
@@ -231,7 +391,9 @@ def _other_room_task(app):
         json={"title": "남의 방 일", "priority": 2},
     ).get_json()["task"]
     memo = client.post(
-        f"/api/projects/{ids(app)['project']}/memos", headers=HEADERS, json={"text": "남의 방 메모"}
+        f"/api/projects/{ids(app)['project']}/memos",
+        headers=HEADERS,
+        json={"text": "남의 방 메모", "pin": "1234"},
     ).get_json()["memo"]
     return task, memo
 
@@ -264,6 +426,26 @@ def test_outsider_blocked_on_every_task_route(app):
     assert [response.status_code for response in attempts] == [403] * len(attempts)
 
 
+def test_empty_trash_route_only_for_managers(app):
+    sprint_id = ids(app)["sprint"]
+    member = login(app.test_client(), "member")
+    created = member.post(
+        f"/api/sprints/{sprint_id}/tasks", headers=HEADERS, json={"title": "버릴 일", "priority": 2}
+    ).get_json()["task"]
+    member.post(
+        f"/api/tasks/{created['id']}/discard", headers=HEADERS, json={"version": created["version"]}
+    )
+    assert (
+        member.post(f"/api/sprints/{sprint_id}/trash/empty", headers=HEADERS, json={}).status_code
+        == 403
+    )
+    owner = login(app.test_client(), "owner")
+    emptied = owner.post(f"/api/sprints/{sprint_id}/trash/empty", headers=HEADERS, json={})
+    assert emptied.status_code == 200
+    assert emptied.get_json() == {"emptied": 1}
+    assert member.get(f"/api/sprints/{sprint_id}/trash").get_json()["tasks"] == []
+
+
 def test_sprint_of_other_room_rejected(app):
     admin = login(app.test_client(), "admin")
     users = admin.get("/api/admin/users").get_json()["users"]
@@ -271,7 +453,7 @@ def test_sprint_of_other_room_rejected(app):
     other = admin.post(
         "/api/admin/projects",
         headers=HEADERS,
-        json={"name": "옆방", "room_theme": "office", "owner_ids": [owner_id]},
+        json={"name": "옆방", "owner_ids": [owner_id]},
     ).get_json()["project"]
     response = admin.get(f"/api/projects/{other['id']}/board?sprint={ids(app)['sprint']}")
     assert response.status_code == 400
@@ -343,7 +525,17 @@ def test_report_page_for_member_only(app):
     html = member.get(url).get_data(as_text=True)
     assert "스프린트 1 정리" in html
     assert "보고서에 나올 일" in html
-    assert "첫 스프린트라 비교 없음" in html
+    # 날짜는 종이 오른쪽 위·왼쪽 아래에 날짜만
+    assert "첫 스프린트라 비교 없음" not in html and "뽑은 날" not in html
+    today = app.extensions["sprintboard_settings"].today().isoformat()
+    assert html.count('<time class="sheet-stamp') == 2 and f">{today}</time>" in html
+    actions = html[html.index('class="report-actions"') : html.index('<article class="sheet"')]
+    assert (
+        'id="print-report"' in actions
+        and 'id="save-report"' in actions
+        and 'class="report-tools"' in actions
+    )
+    assert "인쇄 · PDF 저장" not in html
     assert "AI 총평 넣기" not in html  # 키가 없으면 단추를 보이지 않는다
     assert login(app.test_client(), "outsider").get(url).status_code == 403
 
@@ -351,7 +543,7 @@ def test_report_page_for_member_only(app):
 def test_report_ai_without_key_shows_reason(app):
     url = f"/p/{ids(app)['project']}/sprints/{ids(app)['sprint']}/report?ai=1"
     html = login(app.test_client(), "member").get(url).get_data(as_text=True)
-    assert "LLM 키가 없어요" in html
+    assert "AI 키가 없어요" in html
 
 
 def test_report_sprint_must_belong_to_room(app):
@@ -420,3 +612,53 @@ def test_report_shows_more_counts(app):
     text = client.get(_report_url(app)).get_data(as_text=True)
     assert "외 2건" in text
     assert "함께한 사람" in text  # 마지막 구역까지 그려진다(잘리지 않음)
+
+
+def test_lobby_includes_my_character_for_the_hallway(app):
+    """복도에 서 있을 내 캐릭터와 이름이 로비 응답에 함께 온다."""
+    client = login(app.test_client(), "member")
+    body = client.get("/api/lobby").get_json()
+    assert body["me"]["name"]
+    assert "colors" in body["me"]["character"]
+
+
+def test_account_name_change_refreshes_room_boards(app):
+    """내 정보에서 이름을 바꾸면 함께하는 교실 보드가 새로 받아 새 이름을 보여 준다."""
+    member = login(app.test_client(), "member")
+    project_id = ids(app)["project"]
+    version_url = f"/api/projects/{project_id}/board/version"
+    before = member.get(version_url).get_json()["version"]
+    response = member.put("/api/me/name", headers=HEADERS, json={"name": "새이름"})
+    assert response.status_code == 200 and response.get_json()["user"]["name"] == "새이름"
+    assert member.get(version_url).get_json()["version"] > before
+    members = member.get(f"/api/projects/{project_id}/board").get_json()["members"]
+    assert "새이름" in [person["name"] for person in members]
+    assert 'value="새이름"' in member.get("/account").get_data(as_text=True)
+    assert member.put("/api/me/name", headers=HEADERS, json={"name": " "}).status_code == 400
+    assert member.put("/api/me/name", json={"name": "몰래"}).status_code == 403  # CSRF 머리말 없음
+    assert (
+        app.test_client().put("/api/me/name", headers=HEADERS, json={"name": "누구"}).status_code
+        == 401
+    )
+
+
+def test_minutes_accepts_video_call_subtitles(app):
+    """음성 녹음 대신 화상회의 자막 파일(.vtt)을 올리면 말한 줄만 회의록으로 쓰고, 창에 녹음 안내가
+    있다.
+    """
+    client = login(app.test_client(), "member")
+    vtt = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\n<v 민지>- [ ] 자막에서 뽑힘\n"
+    parsed = client.post(
+        f"/api/sprints/{ids(app)['sprint']}/minutes/parse",
+        headers=HEADERS,
+        data={"file": (io.BytesIO(vtt.encode("utf-8")), "zoom.vtt"), "use_llm": "false"},
+        content_type="multipart/form-data",
+    ).get_json()
+    assert "-->" not in parsed["text"] and "WEBVTT" not in parsed["text"]
+    page = client.get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    assert 'accept=".txt,.md,.vtt,.srt' in page
+    assert (
+        "클로바노트" not in page
+        and "회의에서 나온 할 일 등록하기" in page
+        and ">AI로 할 일 뽑기</button>" in page
+    )

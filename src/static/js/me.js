@@ -1,10 +1,12 @@
-// 내 캐릭터 꾸미기(프리셋·색·소품·사진)와 비밀번호 바꾸기.
+// 내 캐릭터 꾸미기: 모양(프리셋)·색·소품·사진 얼굴. 미리보기는 앞·옆·뒷모습.
+// 비밀번호 바꾸기는 내 정보(/account, 위 막대의 내 이름)에서 한다.
 
-import { api, byId, el, initTopbar, showError, toast } from "./api.js";
+import { api, byId, el, initTopbar, setTopbarFace, showError, toast } from "./api.js";
 import { drawCharacter } from "./character.js";
 
 const $ = byId;
 const COLOR_FIELDS = ["skin", "hair", "outfit"];
+const PREVIEW_POSES = [["front", "앞모습"], ["standing-side", "옆모습"], ["standing", "뒷모습"]];
 const state = { catalog: null, character: null };
 
 function draft() {
@@ -20,9 +22,15 @@ function draft() {
 
 function renderPreview() {
   const character = draft();
-  $("char-preview").replaceChildren(drawCharacter(character, "sitting", "일하는 모습"),
-    drawCharacter(character, "standing", "보드를 보는 모습"));
+  $("char-preview").replaceChildren(...PREVIEW_POSES.map(([pose, label]) => el("figure", { class: "char-figure" },
+    drawCharacter(character, pose, `${label} 미리보기`), el("figcaption", { text: label }))));
   $("photo-remove").hidden = !state.character.has_photo;
+}
+
+function showPhotoName() {
+  const file = $("photo").files[0];
+  $("photo-name").textContent = file ? file.name : "고른 사진 없음";
+  $("photo-upload").disabled = !file;
 }
 
 function choosePreset(key) {
@@ -43,6 +51,7 @@ function renderPresets() {
 
 function fill(character) {
   state.character = character;
+  setTopbarFace(character);  // 위 막대의 내 얼굴도 바로 바꾼다
   for (const field of COLOR_FIELDS) $(`color-${field}`).value = character.colors[field];
   $("accessory").value = character.accessory;
   renderPresets();
@@ -70,6 +79,8 @@ async function upload() {
   form.append("image", file);
   try {
     const { character } = await api("/api/me/character/image", { method: "POST", form });
+    $("photo").value = "";
+    showPhotoName();
     fill(character);
     toast("사진 얼굴을 붙였어요.");
   } catch (error) {
@@ -82,18 +93,6 @@ async function removePhoto() {
   fill(character);
 }
 
-async function changePassword(event) {
-  event.preventDefault();
-  $("pw-error").textContent = "";
-  try {
-    await api("/api/me/password", { method: "PUT", body: { old: $("pw-old").value, new: $("pw-new").value } });
-    event.target.reset();
-    toast("비밀번호를 바꿨어요.");
-  } catch (error) {
-    showError($("pw-error"), error);
-  }
-}
-
 async function init() {
   const data = await api("/api/me");
   state.catalog = data.catalog;
@@ -101,9 +100,9 @@ async function init() {
   for (const field of COLOR_FIELDS) $(`color-${field}`).addEventListener("input", renderPreview);
   $("accessory").addEventListener("change", renderPreview);
   $("char-save").addEventListener("click", save);
+  $("photo").addEventListener("change", showPhotoName);
   $("photo-upload").addEventListener("click", upload);
   $("photo-remove").addEventListener("click", () => removePhoto().catch((error) => showError($("char-error"), error)));
-  $("password-form").addEventListener("submit", changePassword);
 }
 
 initTopbar();

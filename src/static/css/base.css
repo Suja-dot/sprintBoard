@@ -94,6 +94,106 @@ svg {
   font-size: var(--fs-2);
 }
 
+/* 지금 보고 있는 메뉴는 노란 바탕 */
+.topbar nav [aria-current="page"] {
+  background: var(--lemon);
+}
+
+/* 내 캐릭터: 글자 대신 액자 속 내 얼굴 */
+.me-link {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
+}
+
+.me-face {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+}
+
+.me-face .avatar-mini {
+  width: 100%;
+  height: 100%;
+}
+
+.me-link:hover {
+  background: var(--lemon);
+}
+
+/* 내 코인: 동전 그림 + 개수. 할 일을 완료해 늘면 동전이 한 바퀴 돈다 */
+.coin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: var(--tap);
+  padding: 0 0.6rem 0 0.5rem;
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
+  font-family: var(--font-title);
+  font-size: var(--fs-2);
+  cursor: default;
+}
+
+.coin-chip img {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.coin-chip.coin-gain img {
+  animation: coin-spin 0.8s steps(8);
+}
+
+.coin-chip.coin-gain .coin-count {
+  color: var(--accent-deep);
+}
+
+@keyframes coin-spin {
+  25% {
+    transform: translateY(-0.375rem) scaleX(0.2);
+  }
+
+  50% {
+    transform: translateY(-0.5rem) scaleX(-1);
+  }
+
+  75% {
+    transform: translateY(-0.375rem) scaleX(0.2);
+  }
+}
+
+.me-link:focus-visible,
+.icon-btn:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+/* 아이콘 단추 (나가기) */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  color: var(--white);
+  background: var(--accent-deep);
+}
+
+.logout-btn svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
 /* 게임 단추: 각진 픽셀 테두리, 누르면 한 칸 내려간다 */
 .btn {
   display: inline-flex;
@@ -266,6 +366,62 @@ fieldset.field {
   padding: var(--space-5);
 }
 
+/* 내 정보: 이름·아이디 한 장, 비밀번호 바꾸기 한 장 */
+.account-page {
+  max-width: 32rem;
+}
+
+.account-page h1 {
+  margin-bottom: var(--space-4);
+}
+
+.account-card + .account-card {
+  margin-top: var(--space-5);
+}
+
+.account-card h2 {
+  margin-bottom: var(--space-3);
+}
+
+.account-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+
+.account-facts dt {
+  color: var(--ink-soft);
+}
+
+.account-facts dd {
+  margin: 0;
+  font-family: var(--font-title);
+}
+
+.account-note {
+  margin: var(--space-4) 0 0;
+}
+
+/* AI API 키: 등록 상태 한 줄 (등록됨이면 초록 점) */
+.ai-key-status {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-title);
+  background: var(--white);
+  box-shadow: 0 0 0 var(--px) var(--line);
+}
+
+.ai-key-status.ok::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.5em;
+  background: var(--hp-high);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
 .narrow {
   max-width: 26rem;
   margin: var(--space-6) auto;
@@ -296,8 +452,86 @@ dialog::backdrop {
   background: rgb(59 47 58 / 45%);
 }
 
+/* 확인 창 (askConfirm): 왼쪽에 작은 도트 그림, 오른쪽에 묻는 말 */
+.confirm-dialog {
+  width: min(28rem, 92vw);
+}
+
+.confirm-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.confirm-icon {
+  flex: none;
+  width: 2.5rem;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.confirm-message {
+  margin: 0;
+  font-size: var(--fs-3);
+  overflow-wrap: anywhere;
+}
+
+.confirm-text .hint {
+  margin: var(--space-2) 0 0;
+}
+
 dialog h2 {
   margin-bottom: var(--space-4);
+}
+
+/* 대화상자 머리줄: 제목과 오른쪽 위 X 닫기. 내용이 길어 내려도 머리줄은 위에 붙어 있다 */
+.dialog-head {
+  position: sticky;
+  top: calc(var(--space-5) * -1);
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: calc(var(--space-5) * -1) calc(var(--space-5) * -1) var(--space-4);
+  padding: var(--space-5) var(--space-3) var(--space-2) var(--space-5);
+  background: var(--paper);
+}
+
+.dialog-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: calc(var(--space-3) * -1) 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dialog-x svg {
+  width: 1rem;
+  height: 0.875rem;
+}
+
+.dialog-x:hover {
+  color: var(--white);
+  background: var(--accent-deep);
+}
+
+.dialog-x:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * -2);
 }
 
 dialog h2::before {
@@ -348,6 +582,14 @@ dialog h2::before {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* 숨긴 입력 칸(사진 고르기)은 입력 칸 기본 너비·높이(100%·누르기 크기)를 따르지 않게 */
+input.sr-only {
+  width: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
 }
 
 table {

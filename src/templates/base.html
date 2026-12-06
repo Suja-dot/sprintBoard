@@ -1,9 +1,10 @@
+{% from "_dialog.html" import dialog_head %}
 <!doctype html>
 <html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}TeamOffice{% endblock %} · TeamOffice</title>
+  <title>{% block title %}TeamSchool{% endblock %} · TeamSchool</title>
   <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
@@ -12,23 +13,49 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/board.css') }}">
   {% block head %}{% endblock %}
 </head>
-<body data-page="{{ page }}" {% block body_attrs %}{% endblock %}>
+<body data-page="{{ page }}"{% if embed %} data-embed="1"{% endif %} {% block body_attrs %}{% endblock %}>
+  {% if not embed %}
   <header class="topbar">
     <a class="logo" href="{{ url_for('pages.lobby') }}">
       <img class="logo-mark" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
-      TeamOffice
+      TeamSchool
     </a>
     {% if user %}
     <nav aria-label="주 메뉴">
-      <a class="btn btn-ghost" href="{{ url_for('pages.lobby') }}">로비</a>
-      <a class="btn btn-ghost" href="{{ url_for('pages.my_page') }}">내 캐릭터</a>
-      {% if user.is_admin %}<a class="btn btn-ghost" href="{{ url_for('pages.admin') }}">관리자</a>{% endif %}
-      <span class="badge">{{ user.display_name }}</span>
-      <button class="btn btn-small" id="logout" type="button">나가기</button>
+      {# 내 캐릭터: 글자 대신 내 캐릭터 얼굴 (api.js 의 initTopbar 가 그린다) #}
+      <a class="me-link" href="{{ url_for('pages.my_page') }}" aria-label="내 캐릭터" title="내 캐릭터"{% if page == "me" %} aria-current="page"{% endif %}>
+        <span class="me-face" id="me-face" aria-hidden="true"></span>
+      </a>
+      {# 내 코인: 할 일을 완료하면 1개씩 는다 (매점에서 쓴다) #}
+      <span class="coin-chip" id="coin-chip" title="내 코인">
+        <img src="{{ url_for('static', filename='img/coin.svg') }}" alt="" width="20" height="20">
+        <span class="sr-only">내 코인 </span><span class="coin-count" id="coin-count">{{ coin_count(user) }}</span>
+      </span>
+      {% if user.is_admin %}<a class="btn btn-ghost" href="{{ url_for('pages.admin') }}"{% if page == "admin" %} aria-current="page"{% endif %}>관리자</a>{% endif %}
+      <a class="btn btn-ghost name-link" href="{{ url_for('pages.account') }}" title="내 정보 · 이름·비밀번호 바꾸기"{% if page == "account" %} aria-current="page"{% endif %}>{{ user.display_name }}<span class="sr-only"> (아이디 {{ user.login_id }}) 내 정보</span></a>
+      <button class="icon-btn logout-btn" id="logout" type="button" aria-label="나가기" title="나가기">
+        <svg viewBox="0 0 12 12" width="22" height="22" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0 0h6v1h-6zM0 1h1v1h-1zM5 1h1v1h-1zM0 2h1v1h-1zM5 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM5 3h1v1h-1zM9 3h2v1h-2zM0 4h1v1h-1zM3 4h9v1h-9zM0 5h1v1h-1zM3 5h9v1h-9zM0 6h1v1h-1zM5 6h1v1h-1zM9 6h2v1h-2zM0 7h1v1h-1zM5 7h1v1h-1zM9 7h1v1h-1zM0 8h1v1h-1zM5 8h1v1h-1zM0 9h1v1h-1zM5 9h1v1h-1zM0 10h1v1h-1zM5 10h1v1h-1zM0 11h6v1h-6z"/></svg>
+      </button>
     </nav>
     {% endif %}
   </header>
+  {% endif %}
   {% block content %}{% endblock %}
+  {# 확인 창: 브라우저 기본 팝업 대신 쓰는 도트풍 창 (api.js 의 askConfirm) #}
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    {{ dialog_head("confirm-title") }}
+    <div class="confirm-body">
+      <img class="confirm-icon" id="confirm-icon" alt="" width="40" height="40" hidden>
+      <div class="confirm-text">
+        <p class="confirm-message" id="confirm-message"></p>
+        <p class="hint" id="confirm-hint" hidden></p>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" id="confirm-cancel" type="button">취소</button>
+      <button class="btn btn-primary" id="confirm-ok" type="button">확인</button>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   {% block scripts %}{% endblock %}
 </body>

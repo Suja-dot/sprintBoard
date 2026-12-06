@@ -3,7 +3,7 @@
 import pytest
 
 from src import board_rules as rules
-from src.errors import ValidationError
+from src.errors import PermissionDenied, ValidationError
 from src.models import MoveRequest
 
 ACTOR = 1
@@ -22,8 +22,25 @@ def test_todo_to_doing_defaults_to_mover():
 
 
 def test_doing_into_other_lane_assigns_that_member():
-    updates = rules.resolve_move(task(), MoveRequest("doing", assignee_id=OTHER), ACTOR, MEMBERS)
+    """담당자(can_assign)는 다른 참여자에게 일을 맡길 수 있다."""
+    updates = rules.resolve_move(
+        task(), MoveRequest("doing", assignee_id=OTHER), ACTOR, MEMBERS, can_assign=True
+    )
     assert updates["assignee_id"] == OTHER
+
+
+def test_only_owner_hands_task_to_someone_else():
+    """참여자는 남의 진행중 줄에 일을 넣을 수 없다(나에게 가져오거나 이미 맡은 사람 줄에서 옮기기는
+    된다).
+    """
+    with pytest.raises(PermissionDenied, match="담당자"):
+        rules.resolve_move(task(), MoveRequest("doing", assignee_id=OTHER), ACTOR, MEMBERS)
+    mine = rules.resolve_move(task(), MoveRequest("doing", assignee_id=ACTOR), ACTOR, MEMBERS)
+    assert mine["assignee_id"] == ACTOR
+    keep = rules.resolve_move(
+        task("doing", assignee=OTHER), MoveRequest("doing", assignee_id=OTHER), ACTOR, MEMBERS
+    )
+    assert keep["assignee_id"] == OTHER
 
 
 def test_doing_keeps_assignee_when_reordered():
@@ -68,9 +85,11 @@ def test_back_to_todo_clears_assignee_and_result():
     }
 
 
-def test_review_without_assignee_uses_mover():
-    updates = rules.resolve_move(task(), MoveRequest("review"), ACTOR, MEMBERS)
-    assert updates["assignee_id"] == ACTOR
+def test_review_status_is_gone():
+    """검증중(review) 칸은 없앴다."""
+    assert rules.STATUSES == ("todo", "doing", "done")
+    with pytest.raises(ValidationError):
+        rules.resolve_move(task(), MoveRequest("review"), ACTOR, MEMBERS)
 
 
 @pytest.mark.parametrize("bad", [0, 4, None, "1", True])

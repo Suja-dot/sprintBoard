@@ -4,26 +4,35 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/report.css') }}">{% endblock %}
 {% block content %}
 <main class="report-wrap">
-  <div class="report-actions">
-    <button class="btn btn-primary" id="print-report" type="button">인쇄 · PDF 저장</button>
+  <div class="report-actions" data-file-name="{{ report.project.name }}-스프린트{{ sprint.number }}-정리-{{ today }}">
+    {% if not embed %}
+    <a class="btn" href="{{ url_for('pages.office', project_id=report.project.id) }}">방으로</a>
+    {% endif %}
     {% if llm_available %}
-    <a class="btn btn-sky" href="?ai=1">AI 총평 넣기</a>
+    <a class="btn btn-sky" href="{{ '?ai=1&embed=1' if embed else '?ai=1' }}">AI 총평 넣기</a>
     <span class="hint">AI 총평을 넣으면 할 일 제목·결과가 Anthropic 으로 보내져요.</span>
     {% endif %}
-    <span class="spacer"></span>
-    <a class="btn" href="{{ url_for('pages.office', project_id=report.project.id) }}">방으로</a>
+    {# 오른쪽 위: 인쇄와 PDF 저장 아이콘 #}
+    <span class="report-tools">
+      <button class="icon-tool" id="print-report" type="button" aria-label="인쇄" title="인쇄">
+        <svg viewBox="0 0 12 12" width="24" height="24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 0h6v1h-6zM3 1h1v1h-1zM8 1h1v1h-1zM3 2h1v1h-1zM8 2h1v1h-1zM1 3h10v1h-10zM0 4h1v1h-1zM11 4h1v1h-1zM0 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM0 6h1v1h-1zM11 6h1v1h-1zM0 7h1v1h-1zM2 7h8v1h-8zM11 7h1v1h-1zM0 8h3v1h-3zM9 8h3v1h-3zM2 9h1v1h-1zM9 9h1v1h-1zM2 10h1v1h-1zM9 10h1v1h-1zM2 11h8v1h-8z"/></svg>
+      </button>
+      <button class="icon-tool" id="save-report" type="button" aria-label="PDF로 저장" title="PDF로 저장">
+        <svg viewBox="0 0 12 12" width="24" height="24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0 0h10v1h-10zM0 1h1v1h-1zM2 1h1v1h-1zM7 1h1v1h-1zM9 1h2v1h-2zM0 2h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM7 2h1v1h-1zM10 2h2v1h-2zM0 3h1v1h-1zM2 3h6v1h-6zM11 3h1v1h-1zM0 4h1v1h-1zM11 4h1v1h-1zM0 5h1v1h-1zM11 5h1v1h-1zM0 6h1v1h-1zM2 6h8v1h-8zM11 6h1v1h-1zM0 7h1v1h-1zM2 7h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM0 9h1v1h-1zM2 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM0 10h1v1h-1zM2 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM0 11h12v1h-12z"/></svg>
+      </button>
+    </span>
   </div>
   {% if ai_reason %}<p class="error-text report-notice" role="status">{{ ai_reason }}</p>{% endif %}
 
   <article class="sheet" aria-labelledby="sheet-title">
+    <time class="sheet-stamp sheet-stamp-top" datetime="{{ today }}">{{ today }}</time>
     <header class="sheet-head">
       <p class="sheet-kicker">★ SPRINT {{ sprint.number }} REPORT ★</p>
       <h1 id="sheet-title">{{ report.project.name }} · 스프린트 {{ sprint.number }} 정리</h1>
       <p class="sheet-meta">
         {{ sprint.start_date }} ~ {{ sprint.end_date }}
         · {% if sprint.in_progress %}중간 정리 ({{ sprint.dday }}){% else %}마감{% endif %}
-        · 뽑은 날 {{ today }}
-        {% if report.previous %}· 비교: 스프린트 {{ report.previous.number }}{% else %}· 첫 스프린트라 비교 없음{% endif %}
+        {% if report.previous %}· 비교: 스프린트 {{ report.previous.number }}{% endif %}
       </p>
     </header>
 
@@ -106,7 +115,10 @@
       </section>
     </div>
 
-    <footer class="sheet-foot">TeamOffice · sprintBoard</footer>
+    <footer class="sheet-foot">
+      <time class="sheet-stamp" datetime="{{ today }}">{{ today }}</time>
+      <span>TeamSchool · sprintBoard</span>
+    </footer>
   </article>
 </main>
 {% endblock %}

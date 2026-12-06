@@ -1,0 +1,66 @@
+"""코인: 할 일을 완료한 사람에게 1개씩. 교실을 가리지 않고 사람마다 모인다.
+
+- 한 일에는 한 번만 준다. 다음 스프린트로 넘어간 일은 처음 일까지 거슬러 올라가 같은 일로 본다
+  (완료 칸 안에서 순서만 바꾸거나, 되돌렸다가 다시 완료해도 더 주지 않는다).
+- 준 코인은 일을 버리거나 되돌려도 다시 걷지 않는다.
+- 쓰는 곳은 매점이다. 매점 상품은 아직 없다 (사용자가 정해 주면 넣는다).
+"""
+
+import sqlite3
+
+from src.db import utc_now_iso
+
+REASON_TASK_DONE = "task_done"
+TASK_DONE_COINS = 1
+
+
+def chain_root(conn: sqlite3.Connection, task_id: int) -> int:
+    """이월된 일이면 처음 스프린트의 일 번호까지 거슬러 올라간다."""
+    seen = {task_id}
+    current = task_id
+    while True:
+        row = conn.execute("SELECT carried_from_id FROM tasks WHERE id = ?", (current,)).fetchone()
+        parent = row["carried_from_id"] if row is not None else None
+        if parent is None or parent in seen:
+            return current
+        seen.add(parent)
+        current = parent
+
+
+def award_task_done(
+    conn: sqlite3.Connection, user_id: int, task_id: int, at: str | None = None
+) -> bool:
+    """완료한 사람에게 코인을 준다. 이 일(사슬)로 이미 줬으면 주지 않고 False."""
+    cursor = conn.execute(
+        "INSERT OR IGNORE INTO coin_ledger (user_id, amount, reason, task_id, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (
+            user_id,
+            TASK_DONE_COINS,
+            REASON_TASK_DONE,
+            chain_root(conn, task_id),
+            at or utc_now_iso(),
+        ),
+    )
+    return cursor.rowcount == 1
+
+
+def coins_of(conn: sqlite3.Connection, user_id: int) -> int:
+    row = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM coin_ledger WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    return int(row["total"])
+
+
+def backfill_done_tasks(conn: sqlite3.Connection) -> int:
+    """판 9: 코인이 생기기 전에 이미 완료한 일에도 코인을 준다 (버리지 않은 완료 일만). 준 수를
+    돌려준다.
+    """
+    rows = conn.execute(
+        "SELECT id, completed_by, completed_at FROM tasks"
+        " WHERE status = 'done' AND completed_by IS NOT NULL AND discarded_at IS NULL"
+        " ORDER BY completed_at, id"
+    ).fetchall()
+    return sum(
+        award_task_done(conn, row["completed_by"], row["id"], row["completed_at"]) for row in rows
+    )

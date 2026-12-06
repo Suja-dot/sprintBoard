@@ -19,6 +19,8 @@ OFFICE_IDS = (
     "memo-list",
     "board-front",
     "floor",
+    "wander",
+    "exit-room",
     "progress-bar",
     "done-dialog",
     "minutes-dialog",
@@ -41,7 +43,7 @@ def test_office_page_has_board_skeleton(app):
     for element_id in OFFICE_IDS:
         assert f'id="{element_id}"' in html, element_id
     assert "js/office.js" in html
-    assert "theme-office" in html
+    assert "theme-classroom" in html
 
 
 @pytest.mark.parametrize("path", ["/login", "/signup"])
@@ -74,10 +76,21 @@ def test_static_assets_served(app):
         "css/board.css",
         "fonts/Galmuri11.woff2",
         "fonts/Galmuri14.woff2",
-        "img/printer.svg",
+        "img/copier.svg",
         "css/report.css",
         "js/report.js",
         "img/trash.svg",
+        "img/exit-arrow.svg",
+        "js/wander.js",
+        "js/walk.js",
+        "js/writing.js",
+        "js/task-detail.js",
+        "js/task-organize.js",
+        "js/shop.js",
+        "img/coin.svg",
+        "img/shop-front.svg",
+        "img/stairs-up.svg",
+        "img/stair-rail.svg",
     ):
         assert client.get(f"/static/{asset}").status_code == 200, asset
 
@@ -122,13 +135,19 @@ def test_photo_pixelation_uses_data_url_allowed_by_csp(app):
     assert "img-src 'self' data:" in page.headers["Content-Security-Policy"]
 
 
-def test_office_has_printer(app):
+def test_office_has_copier_beside_trash(app):
+    """스프린트 정리는 책상 위 프린터가 아니라 쓰레기통 옆 바닥에 선 복합기에서 뽑는다."""
     html = (
         login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
     )
-    assert 'id="printer-template"' in html
-    assert 'id="printer"' in html
-    assert "img/printer.svg" in html
+    assert 'id="printer-template"' not in html
+    assert 'class="copier tool" id="printer"' in html
+    assert "img/copier.svg" in html
+    front = html[html.index('class="front-board"') : html.index('id="front-memo"')]
+    assert front.index('id="printer"') < front.index('id="trash"')
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    assert "printerDesk" not in office_js
+    assert not (SRC / "static" / "img" / "printer.svg").exists()
 
 
 def test_report_template_is_a4_and_script_free():
@@ -165,3 +184,633 @@ def test_name_bubbles_hidden_until_hover_or_focus():
         assert selector in office_css
     assert "person.tabIndex = 0" in office_js
     assert 'class: "desk", tabindex: 0' in office_js
+
+
+def test_room_leaves_by_exit_arrow_instead_of_lobby_link(app):
+    """교실에서는 왼쪽 도트 화살표로 나간다. 복도로 돌아가면 그 교실 문에서 나오게 from 을 붙인다.
+    머리줄에는 '로비' 단추가 없다 (로고를 누르면 복도)."""
+    client = login(app.test_client(), "member")
+    project_id = ids(app)["project"]
+    office = client.get(f"/p/{project_id}").get_data(as_text=True)
+    assert ">로비</a>" not in office
+    assert f'href="/?from={project_id}"' in office
+    assert "img/exit-arrow.svg" in office
+    assert ">로비</a>" not in client.get("/me").get_data(as_text=True)
+
+
+def test_idle_people_wander_and_busy_desks_pile_up():
+    """쉬는 사람은 돌아다니고(생각·두리번·바닥 가운데로 걷기·서서 수다), 일이 많으면 서류가 쌓이고
+    힘들어한다.
+    """
+    wander_js = (SRC / "static" / "js" / "wander.js").read_text(encoding="utf-8")
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    for kind in ("think", "look", "roam", "chat"):
+        assert f"{kind}:" in wander_js, kind
+    assert "function paperStack(member)" in office_js
+    assert "drawMonitor(working)" in office_js
+    for selector in (".paper-stack", ".sweat", ".mood-bubble", ".wander .person", ".exit-arrow"):
+        assert selector in office_css, selector
+    # 탁자 위 커피·과자, 메모판 안내 문구, 스프린트 없음 안내는 없앴다
+    assert "☕" not in office_js and "🍪" not in office_js
+    memo_js = (SRC / "static" / "js" / "memo-board.js").read_text(encoding="utf-8")
+    assert "끌어다 붙여 보세요" not in memo_js
+    assert "첫 스프린트를 만들어 주세요" not in office_js
+
+
+def test_walkers_face_where_they_go_and_workers_face_their_monitor():
+    """걸을 때는 가는 쪽을 본다(옆으로는 옆모습, 왼쪽이면 뒤집기). 일하는 사람은 뒷모습으로 모니터를
+    본다.
+    복도 반 표지판은 벽에 납작하게, 쓰레기통은 세로로 길쭉하게."""
+    js_dir = SRC / "static" / "js"
+    character_js = (js_dir / "character.js").read_text(encoding="utf-8")
+    character_css = (CSS_DIR / "character.css").read_text(encoding="utf-8")
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    for pose in ("walking-side", "carrying-side", "working"):
+        assert f'"{pose}"' in character_js, pose
+    assert "export function walkFacing(dx, dy)" in (js_dir / "walk.js").read_text(encoding="utf-8")
+    for name in ("wander.js", "lobby.js", "office.js"):
+        assert "walkFacing(" in (js_dir / name).read_text(encoding="utf-8"), name
+    assert ".face-left > .char" in character_css
+    assert 'personNode(member, "working")' in (js_dir / "office.js").read_text(encoding="utf-8")
+    plate = office_css[office_css.index(".door-plate {") :]
+    plate = plate[: plate.index("}")]
+    assert "perspective" not in plate and "rotate" not in plate
+    trash = (SRC / "static" / "img" / "trash.svg").read_text(encoding="utf-8")
+    assert 'viewBox="0 0 16 18"' in trash
+
+
+def test_desks_two_per_row_with_work_moods_and_hp_bar(app):
+    """책상은 참여자 수만큼(같은 너비), 흰 탁자는 없다. 일하는 사람은 모니터 뒤에서
+    타자·머리 싸매기·화이팅·생각·졸기를 번갈아 하고, 일이 많을수록 머리를 싸맨다. 진행률은 HP
+    막대 하나."""
+    js_dir = SRC / "static" / "js"
+    office_js = (js_dir / "office.js").read_text(encoding="utf-8")
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: repeat(2, auto)" in office_css
+    assert "chatTable" not in office_js and ".chat-table" not in office_css
+    for mood in ("type", "hold", "fight", "think", "doze"):
+        assert f"{mood}: {{ weights:" in office_js, mood
+    assert "hold: { weights: [0.5, 1.5, 3, 5]" in office_js
+    assert ".hp-part" in office_css and "hp-part hp-${key}" in office_js
+    assert "검증중" not in office_js
+    assert "참여자만 할 일을 옮길 수 있어요" not in office_js
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    assert 'id="join-room"' not in html
+    assert "export function routeBetween(from, to, geo)" in (js_dir / "wander.js").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_lobby_has_create_class_button_and_half_opening_doors(app):
+    """새 교실은 복도 아래 '프로젝트 추가' 단추로 만들고,
+    교실 문은 오른쪽 문짝만 밀려 반쪽 열린다."""
+    html = login(app.test_client(), "member").get("/").get_data(as_text=True)
+    assert (
+        'id="create-class"' in html
+        and ">프로젝트 추가</button>" in html
+        and "Create Class" not in html
+    )
+    lobby_js = (SRC / "static" / "js" / "lobby.js").read_text(encoding="utf-8")
+    assert "newRoomDoor" not in lobby_js
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert ".door-fixed" in office_css
+    opening = office_css[office_css.index(".classroom.opening .door-slide {") :]
+    assert "translateX(-100%)" in opening[: opening.index("}")]
+
+
+def test_lobby_and_admin_drop_extra_text_and_new_room_form(app):
+    """복도 안내 글은 없고 프로젝트 추가는 복도 그림 바로 아래 오른쪽에 있다. 관리자 화면에는 새
+    교실 칸이 없다.
+    """
+    client = login(app.test_client(), "admin")
+    lobby = client.get("/").get_data(as_text=True)
+    assert "처음 가는 교실은" not in lobby
+    assert 'class="btn btn-primary create-class" id="create-class"' in lobby
+    after_hall = lobby[lobby.index('id="hallway"') :]
+    assert (
+        after_hall.index("</section>")
+        < after_hall.index('<div class="lobby-actions">')
+        < after_hall.index('id="create-class"')
+    )
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert ".create-class {" not in office_css  # 화면에 떠 있지 않다
+    actions = office_css[office_css.index(".lobby-actions {") :]
+    assert "justify-content: flex-end" in actions[: actions.index("}")]
+    admin = client.get("/admin").get_data(as_text=True)
+    assert 'id="project-form"' not in admin and "새 교실</h2>" not in admin
+    assert "project-form" not in (SRC / "static" / "js" / "admin.js").read_text(encoding="utf-8")
+
+
+def test_character_page_is_tidy_three_steps():
+    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 1 모양 · 2 색과 소품 · 3 사진 얼굴. 비밀번호 칸은
+    없다.
+    """
+    me_html = (SRC / "templates" / "me.html").read_text(encoding="utf-8")
+    me_js = (SRC / "static" / "js" / "me.js").read_text(encoding="utf-8")
+    for title in ("모양 고르기", "색과 소품", "사진 얼굴"):
+        assert title in me_html
+    assert "password" not in me_html and "password" not in me_js
+    assert '["front", "앞모습"], ["standing-side", "옆모습"], ["standing", "뒷모습"]' in me_js
+
+
+def test_compact_notes_tears_cheers_and_sparkling_progress():
+    """포스트잇은 작게 여러 장씩, 머리 싸매면 눈물, 할 일을 끝낸 사람은 만세하고 완료도 막대는
+    반짝인다.
+    """
+    js_dir = SRC / "static" / "js"
+    board_css = (CSS_DIR / "board.css").read_text(encoding="utf-8")
+    lane = board_css[board_css.index(".lane {") :]
+    assert "repeat(auto-fill, minmax(6.5rem, 1fr))" in lane[: lane.index("}")]
+    assert "-webkit-line-clamp: 2" in board_css[board_css.index(".note-title {") :]
+    character_js = (js_dir / "character.js").read_text(encoding="utf-8")
+    assert "const TEARS_A" in character_js and "face face-tears" in character_js
+    assert 'if (pose === "cheer")' in character_js  # 서서 만세
+    assert "  cheer: [" in character_js  # 책상에서 만세하는 팔 (기분마다의 팔 층 WORK_ARMS)
+    character_css = (CSS_DIR / "character.css").read_text(encoding="utf-8")
+    for selector in (
+        ".desk.mood-hold .char-working .face-tears",
+        ".desk.mood-cheer .char-working .arms-cheer",
+        ".char-cheer .char-all",
+    ):
+        assert selector in character_css, selector
+    office_js = (js_dir / "office.js").read_text(encoding="utf-8")
+    assert "cheer: { weights: [0, 0, 0, 0]" in office_js  # 무작위로는 만세하지 않는다
+    assert (
+        "function completions(oldData, newData)" in office_js
+        and "finished.forEach(celebrate)" in office_js
+    )
+    assert "wander.cheer(memberId)" in office_js
+    assert "function cheer(memberId)" in (js_dir / "wander.js").read_text(encoding="utf-8")
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert ".hp-gain .hp-done" in office_css and ".hp-spark" in office_css
+    assert '<span class="hp-tag" aria-hidden="true">완료도</span>' in (
+        SRC / "templates" / "office.html"
+    ).read_text(encoding="utf-8")
+    assert "@media (max-width: 1024px)" in office_css  # 좁은 화면에서는 메모판이 화이트보드 아래로
+    memo_js = (js_dir / "memo-board.js").read_text(encoding="utf-8")
+    assert 'method: "PATCH"' in memo_js and "LONG_PRESS_MS" in memo_js
+
+
+def test_task_writer_stands_at_whiteboard(app):
+    """할 일 붙이기 창을 연 사람은 화이트보드 앞(나가는 화살표 옆)에서 보드를 보며 쓰는 모습으로
+    보인다.
+    """
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    front = html[html.index('class="front-board"') : html.index('id="front-memo"')]
+    assert 'class="front-task" id="front-task"' in front
+    js_dir = SRC / "static" / "js"
+    office_js = (js_dir / "office.js").read_text(encoding="utf-8")
+    assert 'writingSignal(projectId, "task", loadBoard)' in office_js
+    assert "taskWriting.start()" in office_js and "taskWriting.stop()" in office_js
+    assert '$("front-task").replaceChildren(...writersAt("task"))' in office_js
+    assert "writing_memo" not in office_js
+    memo_js = (js_dir / "memo-board.js").read_text(encoding="utf-8")
+    assert 'writingSignal(projectId, "memo", reload)' in memo_js
+    assert "memos/writing" not in memo_js
+    writing_js = (js_dir / "writing.js").read_text(encoding="utf-8")
+    assert "/writing`" in writing_js and "sendOnLeave(path, { spot, writing: false })" in writing_js
+    wander_js = (js_dir / "wander.js").read_text(encoding="utf-8")
+    assert (
+        "for (const [left, right] of geo.avoid)" in wander_js and "function makeWay()" in wander_js
+    )
+    assert "wander.makeWay()" in office_js
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert ".front-task {" in office_css and ".write-bubble::before" in office_css
+    assert 'el("span", { class: "write-bubble", "aria-hidden": "true" })' in office_js
+
+
+def test_lobby_pages_with_arrows_and_locked_doors(app):
+    """복도는 한 줄: 교실이 많으면 양 끝 화살표로 옆 복도로 넘어가고(걸어가며 화면이 밀린다),
+    참여하지 않은 교실은 불이 꺼져 있고 문에 작은 자물쇠가 걸려 있다. 자물쇠를 누르면 참여 요청
+    (폴리스 라인·ACCESS DENIED·'참여 요청' 쪽지는 없다)."""
+    html = login(app.test_client(), "member").get("/").get_data(as_text=True)
+    for piece in ('id="hall-track"', 'id="hall-prev"', 'id="hall-next"', 'id="hall-page"'):
+        assert piece in html, piece
+    lobby_js = (SRC / "static" / "js" / "lobby.js").read_text(encoding="utf-8")
+    for piece in (
+        "async function turnPage(step)",
+        "function doorsPerPage()",
+        "hall.queued = step",
+        "pageOf(from)",
+        "STATE_ORDER[roomState(a)]",
+        "function doorLock(room, pending)",
+        'el("div", { class: "classroom-door" }',
+        "onclick: () => visit(room.id, () => knock(room), true)",
+    ):
+        assert piece in lobby_js, piece
+    # 문에 '참여 요청' 쪽지는 없다
+    for gone in ("ACCESS DENIED", "policeTape", ': "참여 요청")', "다시 요청 가능"):
+        assert gone not in lobby_js, gone
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    for piece in (
+        ".door-lock {",
+        ".classroom.knocking .door-lock img {",
+        ".hall-next img {",
+        "repeat(var(--per-page, 1), minmax(0, 1fr))",
+        ".classrooms.from-right {",
+    ):
+        assert piece in office_css, piece
+    assert ".door-tape" not in office_css
+    lock = office_css[office_css.index(".door-lock {") :]
+    lock = lock[: lock.index("}")]
+    # 그림은 작아도 누르는 곳은 44px
+    assert "min-width: var(--tap)" in lock and "min-height: var(--tap)" in lock
+    tokens = (CSS_DIR / "tokens.css").read_text(encoding="utf-8")
+    assert "--glass-dark:" in tokens  # 불 꺼진 유리창
+    padlock = (SRC / "static" / "img" / "padlock.svg").read_text(encoding="utf-8")
+    assert 'shape-rendering="crispEdges"' in padlock
+    # 옆 복도에서 밀려 들어오는 문들은 움직이지 않는 창(.hall-view)에서 잘린다
+    assert '<div class="hall-view" id="hall-view">' in html
+    view = office_css[office_css.index(".hall-view {") :]
+    assert "overflow: hidden" in view[: view.index("}")]
+
+
+def test_smaller_tools_memo_title_close_last_and_name_link(app):
+    """보드마카·포스트잇 뭉치는 작게, Memo 글자는 너무 크지 않게(fs-4), 닫기는 오른쪽 위 X, 위
+    막대의 내 이름은 밑줄 링크.
+    """
+    board_css = (CSS_DIR / "board.css").read_text(encoding="utf-8")
+    marker = board_css[board_css.index(".marker img {") :]
+    assert "width: 4.3125rem" in marker[: marker.index("}")]
+    pad = board_css[board_css.index(".memo-pad img {") :]
+    assert "width: 3rem" in pad[: pad.index("}")]
+    letters = board_css[board_css.index(".memo-letters {") :]
+    assert "font-size: var(--fs-4)" in letters[: letters.index("}")]
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    assert ">닫기</button>" not in html  # 아래쪽 '닫기' 단추 대신 머리줄 오른쪽 위 X
+    for dialog in html.split("<dialog ")[1:]:
+        head = dialog[dialog.index('<div class="dialog-head">') :]
+        head = head[: head.index("</div>")]
+        close = head[head.rindex("<button") :]  # 맨 오른쪽(마지막) 단추가 X
+        assert 'class="dialog-x"' in close and 'aria-label="닫기"' in close, dialog[:60]
+        assert 'shape-rendering="crispEdges"' in close
+    assert 'class="btn btn-ghost name-link" href="/account"' in html
+    assert 'id="name-form"' in login(app.test_client(), "member").get("/account").get_data(
+        as_text=True
+    )
+
+
+def test_drag_only_status_assign_comments_and_age(app):
+    """상태는 보드에서 끌어서만 바꾼다(자세히 보기에 상태 단추·버리기 없음). 담당자는 담당자
+    지정하기, 누구나 댓글,
+    이력은 X 옆 시계 단추로 여는 따로 창(옮김은 빼고), 붙인 사람 옆에 +N Day. 검증중 칸은 없다."""
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    task_dialog = html[html.index('<dialog id="task-dialog"') :]
+    task_dialog = task_dialog[: task_dialog.index("</dialog>")]
+    for gone in (
+        'id="status-buttons"',
+        'id="task-discard"',
+        'id="task-move-fields"',
+        'id="task-history"',
+        'id="task-edit-fields"',
+        "교실 담당자만",
+        "다른 참여자에게 맡기기",
+        "placeholder=",
+    ):
+        assert gone not in task_dialog, gone
+    for piece in (
+        'id="task-assign"',
+        'id="comment-form"',
+        'id="task-comments"',
+        'id="task-history-open"',
+        ">담당자 지정하기</h3>",
+    ):
+        assert piece in task_dialog, piece
+    head = task_dialog[task_dialog.index('<div class="dialog-head">') :]
+    head = head[: head.index("</div>")]
+    # 시계는 X 바로 옆
+    assert head.index('id="task-history-open"') < head.index('aria-label="닫기"')
+    history = html[html.index('<dialog id="history-dialog"') :]
+    assert 'id="task-history"' in history[: history.index("</dialog>")]
+    js_dir = SRC / "static" / "js"
+    detail_js = (js_dir / "task-detail.js").read_text(encoding="utf-8")
+    assert 'entry.action !== "move"' in detail_js
+    assert "`+${days} Day`" in detail_js
+    assert "/comments`" in detail_js and 'to_status: "doing", assignee_id: assigneeId' in detail_js
+    # 담당자 지정은 얼굴과 이름 단추, 제목·설명은 눌러서 그 자리에서 고친다, 빈 댓글 안내 글은 없다
+    assert (
+        'miniAvatar(person.character, person.name), el("span", { text: person.name })' in detail_js
+    )
+    assert "function startEdit(field)" in detail_js and 'event.key === "Escape"' in detail_js
+    assert 'method: "PATCH"' in detail_js and "event.isComposing" in detail_js
+    for gone in ("아직 댓글이 없어요", "댓글이 없어요.", "task-edit-title", "task-assign-go"):
+        assert gone not in detail_js, gone
+    board_js = (js_dir / "board.js").read_text(encoding="utf-8")
+    assert "review" not in board_js and "검증중" not in board_js
+    assert "handoff-name" not in board_js
+    office_js = (js_dir / "office.js").read_text(encoding="utf-8")
+    assert "handsToOther(task, body) && !state.data.can_manage" in office_js
+    board_css = (CSS_DIR / "board.css").read_text(encoding="utf-8")
+    assert "minmax(12rem, 1fr) minmax(13rem, 1.25fr) minmax(12rem, 1fr)" in board_css  # 세 칸
+
+
+def test_notes_show_faces_only_and_sit_naturally():
+    """진행중·완료 포스트잇은 얼굴만(마우스를 올리면 '하는 사람: 이름'), 댓글 수 딱지, 할 일마다
+    다른 기울기.
+    """
+    board_js = (SRC / "static" / "js" / "board.js").read_text(encoding="utf-8")
+    assert 'noteMeta(task, membersById, task.assignee, "하는 사람")' in board_js
+    assert 'noteMeta(task, membersById, task.completed_by, "완료")' in board_js
+    assert "const tip = `${role}: ${person.name}`" in board_js
+    assert "`tilt-${task.id % TILTS}`" in board_js
+    board_css = (CSS_DIR / "board.css").read_text(encoding="utf-8")
+    for piece in (
+        ".note.tilt-4 {",
+        ".note-comments {",
+        "transform: translateY(var(--nudge)) rotate(var(--tilt))",
+    ):
+        assert piece in board_css, piece
+
+
+def test_progress_bar_three_colours_without_legend(app):
+    """완료도 막대는 완료(초록) · 진행중(노랑) · 시작 안 한 해야할일(까망) 세 칸. 글자 범례 없이
+    색으로만
+    (칸에 마우스를 올리면 수가 뜨고, 화면 읽기용 글은 숨겨 둔다)."""
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    assert (
+        'const HP_PARTS = [["done", "완료"], ["doing", "진행중"], ["todo", "해야할일"]]'
+        in office_js
+    )
+    assert "part.title = `${label} ${progress[key]}개`;" in office_js
+    assert "hp-key" not in office_js
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert ".hp-key" not in office_css and ".progress-label" not in office_css
+    for key, token in (("done", "--hp-high"), ("doing", "--hp-mid"), ("todo", "--hp-todo")):
+        rule = office_css[office_css.index(f"\n.hp-{key} {{") :]
+        assert token in rule[: rule.index("}")], key
+    tokens = (CSS_DIR / "tokens.css").read_text(encoding="utf-8")
+    assert "--hp-mid: #f5c542" in tokens  # 진행중은 노랑
+    assert "--hp-todo: #1a1418" in tokens  # 해야할일은 까만색
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    assert '<p class="sr-only" id="progress-label"></p>' in html
+
+
+def test_desks_rows_by_headcount():
+    """책상은 우리 쪽을 보고 줄지어: 1명 하나, 2~4명 둘씩, 5~6명 셋씩, 7명부터 넷씩(8명이면 4×2)."""
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    for piece in (
+        "if (count <= 1) return 1;",
+        "if (count <= 4) return 2;",
+        "if (count <= 6) return 3;",
+        "`desk-grid per-${perRow(members.length)}`",
+    ):
+        assert piece in office_js, piece
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    assert ".desk-grid.per-4 {\n  grid-template-columns: repeat(4, auto);" in office_css
+    wide = office_css[office_css.index("@media (max-width: 1024px)") :]
+    assert ".desk-grid.per-4 {\n    grid-template-columns: repeat(3, auto);" in wide
+
+
+def test_copier_opens_report_popup_and_ai_key_lives_in_my_info(app):
+    """복사기는 새 탭이 아니라 교실 위 창(iframe)에 보고서를 띄운다. AI 키는 내 정보에서 한 번
+    등록한다.
+    """
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    assert "window.open" not in office_js
+    assert "/report?embed=1`" in office_js and '$("report-dialog").showModal()' in office_js
+    client = login(app.test_client(), "member")
+    html = client.get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    assert 'id="report-frame"' in html
+    assert 'id="minutes-key"' not in html and 'href="/account#ai-key"' in html
+    assert 'id="new-task-tab-ai"' in html and 'id="organize-text"' in html
+    minutes_js = (SRC / "static" / "js" / "minutes.js").read_text(encoding="utf-8")
+    assert "api_key" not in minutes_js
+    account = client.get("/account").get_data(as_text=True)
+    assert 'id="ai-key"' in account and 'id="ai-key-form"' in account
+    account_js = (SRC / "static" / "js" / "account.js").read_text(encoding="utf-8")
+    assert '"/api/me/ai-key"' in account_js and 'input.value = ""' in account_js
+
+
+def test_trash_shows_heap_not_count_and_can_be_emptied(app):
+    """쓰레기통은 개수 대신 쌓인 모습(종이가 솟고·넘침), 되살리기는 둥근 화살표 아이콘,
+    교실 담당자는 쓰레기통 비우기. 지난 스프린트 '볼 수만 있어요' 딱지는 없다."""
+    html = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    for gone in ('id="trash-count"', 'id="readonly-badge"'):
+        assert gone not in html, gone
+    for piece in (
+        'class="trash-papers"',
+        'class="trash-ball"',
+        'id="trash-empty"',
+        ">쓰레기통 비우기</button>",
+        'data-restore-icon="/static/img/restore.svg"',
+    ):
+        assert piece in html, piece
+    office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
+    for piece in (
+        'trash.classList.toggle("trash-overflow", overflow)',
+        "/trash/empty`",
+        'askConfirm({ title: "쓰레기통 비우기"',
+        'class: "restore-btn"',
+        "state.data?.can_manage",
+        '${sprint.past ? " · 지난" : ""}',
+    ):
+        assert piece in office_js, piece
+    for gone in ("trash-count", "볼 수만 있어요", "readonly-badge", 'text: "되살리기"'):
+        assert gone not in office_js, gone
+    board_css = (CSS_DIR / "board.css").read_text(encoding="utf-8")
+    for piece in (
+        ".trash-heaped .trash-papers {",
+        ".trash-overflow .trash-lid {",
+        ".restore-btn {",
+    ):
+        assert piece in board_css, piece
+    assert ".trash-count" not in board_css
+    for name in (
+        "trash-papers.svg",
+        "paper-ball.svg",
+        "restore.svg",
+        "eraser.svg",
+        "marker-write.svg",
+    ):
+        assert 'shape-rendering="crispEdges"' in (SRC / "static" / "img" / name).read_text(
+            encoding="utf-8"
+        ), name
+
+
+def test_sprint_switch_wipes_diagonally_and_lock_hangs_on_handle():
+    """스프린트를 바꿀 때 지우개·마커는 비스듬한 선을 따라 대각선으로 오가고(자연스러운
+    ease-in-out),
+    복도의 자물쇠는 오른쪽 문짝 손잡이에 걸린다."""
+    wipe_js = (SRC / "static" / "js" / "board-wipe.js").read_text(encoding="utf-8")
+    for piece in (
+        "function edgeEnds(edge, slant, lean)",
+        "polygon(",
+        'strokePath(box, slant, "/"',
+        'strokePath(box, slant, "\\\\"',
+        "cubic-bezier(",
+        "opacity: 0",
+    ):
+        assert piece in wipe_js, piece
+    assert "inset(" not in wipe_js and "steps(" not in wipe_js
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    lock = office_css[office_css.index(".door-lock {") :]
+    lock = lock[: lock.index("}")]
+    assert "left: calc(100% - 0.4rem - var(--px))" in lock and "top: 5.5rem" in lock
+
+
+def test_themed_confirm_school_name_and_topbar_icons(app):
+    """확인은 브라우저 팝업이 아니라 페이지 안 도트풍 창(askConfirm), 이름은 TeamSchool,
+    위 막대의 내 캐릭터는 얼굴, 나가기는 아이콘."""
+    client = login(app.test_client(), "member")
+    for path in ("/", f"/p/{ids(app)['project']}", "/me", "/account"):
+        html = client.get(path).get_data(as_text=True)
+        assert 'id="confirm-dialog"' in html and 'id="confirm-ok"' in html, path
+        assert "TeamSchool" in html and "TeamOffice" not in html, path
+        nav = html[html.index('<nav aria-label="주 메뉴">') : html.index("</nav>")]
+        assert 'class="me-link" href="/me" aria-label="내 캐릭터"' in nav and 'id="me-face"' in nav
+        assert ">내 캐릭터</a>" not in nav
+        logout = nav[nav.index('id="logout"') :]
+        assert 'aria-label="나가기"' in logout[:200] and 'shape-rendering="crispEdges"' in logout
+        assert ">나가기</button>" not in nav
+    js_dir = SRC / "static" / "js"
+    for name in sorted(js_dir.glob("*.js")):
+        code = name.read_text(encoding="utf-8")
+        assert "window.confirm(" not in code and "window.alert(" not in code, name.name
+    api_js = (js_dir / "api.js").read_text(encoding="utf-8")
+    assert (
+        "export function askConfirm(" in api_js and "export async function setTopbarFace(" in api_js
+    )
+    lobby_js = (js_dir / "lobby.js").read_text(encoding="utf-8")
+    assert 'askConfirm({ title: "참여 요청"' in lobby_js and "icon: LOCK_SRC" in lobby_js
+    assert "setTopbarFace(character)" in (js_dir / "me.js").read_text(encoding="utf-8")
+    base_css = (CSS_DIR / "base.css").read_text(encoding="utf-8")
+    for piece in (".confirm-dialog {", ".me-link {", ".icon-btn {"):
+        assert piece in base_css, piece
+
+
+def test_hallway_windows_between_doors_and_slower_motion():
+    """복도의 문과 문 사이에는 교실 창문(커튼·화분·블라인드·그림 등 교실마다 다름)이 있고,
+    스프린트 바꾸기·교실 나가기 연출은 천천히."""
+    lobby_js = (SRC / "static" / "js" / "lobby.js").read_text(encoding="utf-8")
+    assert (
+        'const WINDOW_LOOKS = ["plain", "curtain", "flower", "tied", "cactus", "blind", "drawing"]'
+        in lobby_js
+    )
+    assert "function hallWindow(room)" in lobby_js and "hallWindow(room));" in lobby_js
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    for piece in (
+        ".hall-window {",
+        ".win-glass {",
+        ".win-curtain,",
+        ".win-blind {",
+        ".prop-flower {",
+        ".classroom.is-open .win-glass {",
+        "--door-slot: 20rem;",
+    ):
+        assert piece in office_css, piece
+    for name in ("win-flower.svg", "win-cactus.svg", "win-drawing.svg"):
+        assert 'shape-rendering="crispEdges"' in (SRC / "static" / "img" / name).read_text(
+            encoding="utf-8"
+        )
+    wipe_js = (SRC / "static" / "js" / "board-wipe.js").read_text(encoding="utf-8")
+    assert "const ERASE_MS = 2600;" in wipe_js and "const WRITE_MS = 2800;" in wipe_js
+    wander_js = (SRC / "static" / "js" / "wander.js").read_text(encoding="utf-8")
+    assert "const EXIT_SPEED_REM = 4.5;" in wander_js
+    assert "COME_OUT_SPEED_REM" in lobby_js
+
+
+def test_coins_in_topbar_and_shop_at_hallway_start(app):
+    """위 막대에 내 코인(동전+개수)이 있고, 첫 쪽 복도 맨 왼쪽(첫 교실 앞)의 내려가는 계단으로
+    매점에 간다.
+    교실이 늘면 복도는 오른쪽으로 길어지므로 계단은 첫머리에 있다. 옆에서 본 계단처럼 바닥이 한
+    단씩 왼쪽 아래로
+    내려가 복도 아래 끝 밖으로 이어지고(복도 그림 밖으로 튀어나오지 않는다), 벽에 난간, 위에는
+    글자 없이 아래쪽
+    초록 화살표만. 매점은 상품 없이 셔터에 '준비중..' 쪽지만 붙어 있고, 왼쪽 계단으로 복도에
+    올라간다."""
+    client = login(app.test_client(), "member")
+    for path in ("/", f"/p/{ids(app)['project']}", "/me", "/account", "/shop"):
+        nav = client.get(path).get_data(as_text=True)
+        nav = nav[nav.index('<nav aria-label="주 메뉴">') : nav.index("</nav>")]
+        assert 'id="coin-chip" title="내 코인"' in nav and "img/coin.svg" in nav, path
+        assert (
+            '<span class="sr-only">내 코인 </span><span class="coin-count" id="coin-count">0</span>'
+            in nav
+        )
+    lobby = client.get("/").get_data(as_text=True)
+    hallway = lobby[lobby.index('id="hallway"') : lobby.index("</section>")]
+    assert "매점" not in hallway  # 복도 그림에 '매점' 글자는 없다 (계단은 lobby.js 가 그린다)
+    shop = client.get("/shop").get_data(as_text=True)
+    assert "js/shop.js" in shop and 'data-page="shop"' in shop
+    scene = shop[shop.index('id="shop-hall"') : shop.index("</section>")]
+    assert '<p class="shop-note">준비중..</p>' in scene
+    assert 'href="/?from=shop" aria-label="복도로 올라가기"' in scene
+    texts = [part.split("<", 1)[0].strip() for part in scene.split(">")[1:]]
+    # 간판과 쪽지 말고 다른 글은 없다
+    assert [text for text in texts if text] == ["매점", "준비중.."]
+    for word in ("상품", "가격", "구매", "사기"):
+        assert word not in scene
+    js_dir = SRC / "static" / "js"
+    lobby_js = (js_dir / "lobby.js").read_text(encoding="utf-8")
+    assert 'from === "shop"' in lobby_js and "onclick: live ? goShop" in lobby_js
+    # 첫 쪽 복도 맨 앞에 옆에서 본 계단(계단참 + 왼쪽 아래로 내려가는 6단, 벽 난간, 글자 없이
+    # 화살표)을 두고,
+    # 옆 복도로 넘어가면 첫 쪽 문들과 함께 밀려 간다. 내 캐릭터는 계단 기울기대로 왼쪽 아래로 내려가
+    # 복도 아래 끝 밖으로
+    # 사라지고, 올라올 때는 거꾸로. 한 쪽의 문 수는 왼쪽 첫머리 자리를 빼고 센다
+    for piece in (
+        'href: "/shop", "aria-label": "매점으로 내려가기"',
+        'id: live ? "to-shop" : null',
+        'class: "stairs-down-arrow", src: ARROW_SRC',
+        'const RAIL_SRC = "/static/img/stair-rail.svg";',
+        "const STAIR_STEPS = 6;",
+        'step.style.setProperty("--i", String(i));',
+        "return page === 0 ? [stairsItem(live), ...doors] : doors;",
+        "...doorsOf(target, false)",
+        "await stepTo(walker.node, edge, below, STAIRS_SPEED_REM);",
+        "await stepTo(walker.node, below, edge, STAIRS_SPEED_REM);",
+        'hallMeasure("--hall-start") + hallMeasure("--hall-side")',
+    ):
+        assert piece in lobby_js, piece
+    stairs_item = lobby_js[lobby_js.index("function stairsItem(live)") :]
+    assert "text:" not in stairs_item[: stairs_item.index("\n}\n")]  # 글자 없음
+    assert "sinkAt" not in (js_dir / "walk.js").read_text(encoding="utf-8")
+    shop_js = (js_dir / "shop.js").read_text(encoding="utf-8")
+    assert "async function arrive()" in shop_js and "async function goUp(event)" in shop_js
+    api_js = (js_dir / "api.js").read_text(encoding="utf-8")
+    assert "export function setTopbarCoins(total, announce = true)" in api_js
+    assert "setTopbarCoins(coins)" in (js_dir / "office.js").read_text(encoding="utf-8")
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    for piece in (
+        ".hall-start {",
+        ".stair-step {",
+        ".stair-step:first-child {",
+        ".stair-rail {",
+        ".stairs-down-arrow {",
+        ".hall-me.stairs-out {",
+        ".shop-hall {",
+        ".shop-note {",
+        ".shop-stairs {",
+    ):
+        assert piece in office_css, piece
+    stairs = office_css[office_css.index(".hall-stairs {") :]
+    assert "top: 100%" not in stairs[: stairs.index("}")]  # 복도 아래로 튀어나오지 않는다
+    for rule, value in (
+        (".classrooms {", "padding: 0 var(--hall-side) 0 var(--hall-start)"),
+        (".hall-start {", "left: 0"),
+        # 계단을 내려가는 내 캐릭터는 복도 아래 끝에서 가려진다
+        (".hallway {", "overflow: hidden"),
+        # 계단참 1.5rem + 6단 × 1rem (lobby.js 가 숫자로 읽는다)
+        (".hallway {", "--hall-start: 7.5rem;"),
+        (".stair-step {", "var(--i) * var(--stair-rise)"),
+    ):
+        block = office_css[office_css.index(rule) :]
+        assert value in block[: block.index("}")], rule
+    assert ".coin-chip {" in (CSS_DIR / "base.css").read_text(encoding="utf-8")
+    for name in ("coin.svg", "shop-front.svg", "stairs-up.svg", "stair-rail.svg"):
+        assert 'shape-rendering="crispEdges"' in (SRC / "static" / "img" / name).read_text(
+            encoding="utf-8"
+        )

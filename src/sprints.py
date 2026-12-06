@@ -1,6 +1,7 @@
 """B5 sprints: 스프린트 만들기(시작일 규칙)·종료일 수정·D-day·이월 호출."""
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date, timedelta
 
 from src.db import transaction, utc_now_iso
@@ -37,9 +38,36 @@ def current_sprint(conn: sqlite3.Connection, project_id: int) -> dict | None:
     return _to_sprint(row) if row else None
 
 
-def is_editable(sprint: dict, sprints: list[dict]) -> bool:
-    """마지막 스프린트만 보드를 바꿀 수 있다. 지난 스프린트는 기록으로 남긴다."""
+# 오늘 날짜. 앱이 설정의 시간대로 바꿔 끼운다(create_app → set_clock). 시험은 원하는 날로 바꾼다
+_clock: Callable[[], date] = date.today
+
+
+def set_clock(clock: Callable[[], date]) -> None:
+    global _clock  # noqa: PLW0603 - 앱 하나에 '오늘'은 하나
+    _clock = clock
+
+
+def today() -> date:
+    return _clock()
+
+
+def is_past(sprint: dict, today: date) -> bool:
+    """지난 스프린트인지는 오늘 날짜로 정한다: 종료일이 오늘보다 앞이면 지났다."""
+    return sprint["end_date"] < today
+
+
+def is_last(sprint: dict, sprints: list[dict]) -> bool:
     return bool(sprints) and sprints[-1]["id"] == sprint["id"]
+
+
+def is_editable(sprint: dict, sprints: list[dict], today: date) -> bool:
+    """보드를 바꿀 수 있는 스프린트: 오늘 기준으로 아직 끝나지 않았거나(다음 스프린트를 미리 만들어
+    둬도),
+    마지막 스프린트(종료일이 지나도 다음 스프린트를 만들 때까지는 계속 쓴다). 그 밖의 지난
+    스프린트는 기록으로 남긴다."""
+    if not sprints:
+        return False
+    return is_last(sprint, sprints) or not is_past(sprint, today)
 
 
 def dday_label(end_date: date, today: date) -> str:
@@ -105,8 +133,9 @@ def update_end_date(
 ) -> dict:
     sprint = get_sprint(conn, sprint_id)
     require_owner(conn, actor_id, sprint["project_id"])
-    if not is_editable(sprint, list_sprints(conn, sprint["project_id"])):
-        raise PermissionDenied("지난 스프린트의 날짜는 바꿀 수 없어요.")
+    # 다음 스프린트는 이 스프린트 종료일 다음날 시작하므로, 날짜는 마지막 스프린트만 바꾼다
+    if not is_last(sprint, list_sprints(conn, sprint["project_id"])):
+        raise PermissionDenied("다음 스프린트가 있는 스프린트의 날짜는 바꿀 수 없어요.")
     check_range(sprint["start_date"], end_date)
     with transaction(conn):
         conn.execute(
@@ -123,5 +152,6 @@ def sprint_json(sprint: dict, sprints: list[dict], today: date) -> dict:
         "start_date": sprint["start_date"].isoformat(),
         "end_date": sprint["end_date"].isoformat(),
         "dday": dday_label(sprint["end_date"], today),
-        "editable": is_editable(sprint, sprints),
+        "past": is_past(sprint, today),
+        "editable": is_editable(sprint, sprints, today),
     }

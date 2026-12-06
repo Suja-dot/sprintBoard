@@ -53,6 +53,17 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// 페이지를 떠나는 중에도 끝까지 보내는 요청 (응답은 기다리지 않는다)
+export function sendOnLeave(path, body) {
+  fetch(path, {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { [CSRF_HEADER]: CSRF_VALUE, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
 let toastTimer = null;
 
 export function toast(message) {
@@ -83,6 +94,67 @@ export function initTopbar() {
   logout.addEventListener("click", async () => {
     await api("/api/logout", { method: "POST" });
     window.location.href = "/login";
+  });
+  api("/api/me").then(({ character, coins }) => {
+    setTopbarFace(character);
+    setTopbarCoins(coins, false);
+  }).catch(() => {});
+}
+
+// 위 막대의 코인 칸을 고친다. 늘었으면(announce) 동전이 한 바퀴 돌고 '코인 +n' 알림
+export function setTopbarCoins(total, announce = true) {
+  const count = document.getElementById("coin-count");
+  if (!count || !Number.isInteger(total)) return;
+  const before = Number(count.textContent);
+  count.textContent = String(total);
+  if (!announce || !Number.isInteger(before) || total <= before) return;
+  const chip = document.getElementById("coin-chip");
+  chip.classList.remove("coin-gain");
+  void chip.offsetWidth;  // 이어서 또 받아도 처음부터 다시 돌게
+  chip.classList.add("coin-gain");
+  toast(`코인 +${total - before}`);
+}
+
+// 위 막대의 '내 캐릭터' 자리에 내 캐릭터 얼굴을 그린다 (캐릭터를 바꾸면 다시 부른다)
+export async function setTopbarFace(character) {
+  const slot = document.getElementById("me-face");
+  if (!slot || !character) return;
+  const { miniAvatar } = await import("./character.js");
+  slot.replaceChildren(miniAvatar(character, "내 캐릭터"));
+}
+
+// 확인 창: 브라우저 기본 팝업(window.confirm) 대신 페이지 안의 도트풍 창. 확인을 누르면 true.
+// danger 면 확인 단추가 빨갛고, 처음 눌린 곳(포커스)은 취소다. icon 은 왼쪽에 놓는 작은 도트 그림 주소
+let confirmWired = false;
+
+export function askConfirm({ title, message, hint = "", ok = "확인", cancel = "취소", danger = false, icon = null }) {
+  const dialog = document.getElementById("confirm-dialog");
+  if (!dialog) return Promise.resolve(false);
+  const okButton = document.getElementById("confirm-ok");
+  const cancelButton = document.getElementById("confirm-cancel");
+  if (!confirmWired) {
+    confirmWired = true;
+    okButton.addEventListener("click", () => dialog.close("ok"));
+    cancelButton.addEventListener("click", () => dialog.close("cancel"));
+    dialog.querySelectorAll("[data-close]").forEach((button) =>
+      button.addEventListener("click", () => dialog.close("cancel")));
+  }
+  document.getElementById("confirm-title").textContent = title;
+  document.getElementById("confirm-message").textContent = message;
+  const hintNode = document.getElementById("confirm-hint");
+  hintNode.textContent = hint;
+  hintNode.hidden = !hint;
+  const iconNode = document.getElementById("confirm-icon");
+  iconNode.hidden = !icon;
+  if (icon) iconNode.src = icon;
+  okButton.textContent = ok;
+  okButton.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+  cancelButton.textContent = cancel;
+  dialog.returnValue = "";
+  dialog.showModal();
+  (danger ? cancelButton : okButton).focus();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
   });
 }
 

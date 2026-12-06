@@ -16,25 +16,30 @@ SYSTEM_PROMPT = (
     "급하거나 중요하다고 한 일은 high, 나중에 해도 된다고 한 일은 low, 나머지는 normal 이다. "
     "할 일이 없으면 빈 목록을 돌려준다."
 )
-OUTPUT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "items": {
-            "type": "array",
+PRIORITY_FIELD = {"type": "string", "enum": list(PRIORITY_NAMES)}
+
+
+def items_schema(fields: dict[str, dict]) -> dict:
+    """구조화 출력 스키마 {"items": [{칸...}]}. 칸은 모두 필수다 (할 일 정리 task_ai 도 쓴다)."""
+    return {
+        "type": "object",
+        "properties": {
             "items": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "priority": {"type": "string", "enum": list(PRIORITY_NAMES)},
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": fields,
+                    "required": list(fields),
+                    "additionalProperties": False,
                 },
-                "required": ["title", "priority"],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["items"],
-    "additionalProperties": False,
-}
+            }
+        },
+        "required": ["items"],
+        "additionalProperties": False,
+    }
+
+
+OUTPUT_SCHEMA = items_schema({"title": {"type": "string"}, "priority": PRIORITY_FIELD})
 
 
 class ParseError(Exception):

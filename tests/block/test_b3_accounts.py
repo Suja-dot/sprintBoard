@@ -104,3 +104,13 @@ def test_session_token_changes_with_password(conn, people):
     before = accounts.session_token(conn, people["member"].id)
     accounts.change_password(conn, people["member"].id, PASSWORD, NEW_PASSWORD)
     assert accounts.session_token(conn, people["member"].id) != before
+
+
+def test_change_display_name_keeps_login_id(conn):
+    user = accounts.signup(conn, "sujin", PASSWORD, "수진")
+    renamed = accounts.change_display_name(conn, user.id, "  수진이  ")
+    assert (renamed.display_name, renamed.login_id) == ("수진이", "sujin")
+    assert accounts.authenticate(conn, "sujin", PASSWORD, NOW).display_name == "수진이"
+    for bad in ("", "   ", "가" * (accounts.MAX_NAME_LEN + 1)):
+        with pytest.raises(ValidationError):
+            accounts.change_display_name(conn, user.id, bad)

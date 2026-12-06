@@ -9,6 +9,7 @@ from typing import Any
 
 from flask import current_app, g, jsonify, redirect, request, session, url_for
 
+from src import ai_keys
 from src.accounts import User, get_user, session_token
 from src.config import Settings
 from src.errors import NotFound, ValidationError
@@ -135,3 +136,14 @@ def get_date(body: dict, key: str, *, required: bool = True) -> date | None:
         return date.fromisoformat(value)
     except ValueError as err:
         raise ValidationError(f"'{key}' 날짜는 YYYY-MM-DD 형식이어야 해요.") from err
+
+
+def my_ai_key() -> str | None:
+    """AI 기능에 쓸 키: 내 정보에 등록한 내 키, 없으면 서버 키(ANTHROPIC_API_KEY), 둘 다 없으면
+    None.
+    """
+    return (
+        ai_keys.user_key(conn(), me().id, settings().secret_key)
+        or settings().anthropic_api_key
+        or None
+    )

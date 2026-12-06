@@ -18,14 +18,16 @@ function dropTargetAt(x, y) {
   return hit ? hit.closest("[data-drop]") : null;
 }
 
-function neighborPositions(laneNode, y, draggedId, positionOf) {
+// 줄 안의 포스트잇은 왼쪽→오른쪽, 위→아래 차례로 놓인다. 놓은 점보다 뒤에 오는 첫 포스트잇 앞에 끼운다
+// (그 포스트잇의 줄보다 위에 놓았거나, 같은 줄에서 그 가운데보다 왼쪽에 놓았을 때)
+function neighborPositions(laneNode, x, y, draggedId, positionOf) {
   const notes = [...laneNode.querySelectorAll(".note")]
     .filter((node) => Number(node.dataset.taskId) !== draggedId);
   let before = null;
   for (const node of notes) {
     const box = node.getBoundingClientRect();
     const position = positionOf(Number(node.dataset.taskId));
-    if (y < box.top + box.height / 2) return [before, position];
+    if (y < box.top || (y <= box.bottom && x < box.left + box.width / 2)) return [before, position];
     before = position;
   }
   return [before, null];
@@ -70,7 +72,7 @@ export function enableDrag(root, { canDrag, onDrop, positionOf }) {
     const target = event ? dropTargetAt(event.clientX, event.clientY) : null;
     if (!target) return;
     const [before, after] = target.dataset.drop === "trash" ? [null, null]
-      : neighborPositions(target, event.clientY, current.taskId, positionOf);
+      : neighborPositions(target, event.clientX, event.clientY, current.taskId, positionOf);
     onDrop(current.taskId, { ...target.dataset, position: positionBetween(before, after) });
   }
 

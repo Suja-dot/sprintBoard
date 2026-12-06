@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from PIL import Image
 
+from src import sprints as sprints_module
 from src.accounts import User, create_admin, signup
 from src.config import Settings
 from src.db import connect, init_schema
@@ -17,6 +18,13 @@ from src.sprints import create_sprint
 
 TODAY = date(2026, 12, 4)
 PASSWORD = "password123"  # noqa: S105 - 시험용 임시 DB 에만 쓰는 값
+
+
+@pytest.fixture(autouse=True)
+def fixed_sprint_clock(monkeypatch):
+    """지난 스프린트 판단의 '오늘'을 시험마다 TODAY 로 고정하고,
+    앱이 바꿔도 시험이 끝나면 되돌린다."""
+    monkeypatch.setattr(sprints_module, "_clock", lambda: TODAY)
 
 
 @pytest.fixture
@@ -58,7 +66,7 @@ def people(conn) -> dict[str, User]:
 @pytest.fixture
 def room(conn, people) -> dict:
     """담당자 owner, 승인된 참여자 member 가 있는 방."""
-    project = create_project(conn, people["admin"].id, "우리방", "office", (people["owner"].id,))
+    project = create_project(conn, people["admin"].id, "우리방", (people["owner"].id,))
     request_join(conn, people["member"].id, project["id"])
     decide_member(conn, people["owner"].id, project["id"], people["member"].id, "approve")
     return project

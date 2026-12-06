@@ -1,25 +1,31 @@
 {% extends "base.html" %}
 {% block title %}내 캐릭터{% endblock %}
 {% block content %}
-<main class="page">
-  <h1>내 캐릭터</h1>
+<main class="page me-page">
+  <div class="me-head">
+    <h1>내 캐릭터</h1>
+    <p class="hint">교실과 복도에서 보일 내 모습을 꾸며요. 비밀번호는 위 막대의 내 이름을 눌러 바꿔요.</p>
+  </div>
   <div class="char-editor">
-    <div>
-      <div class="char-preview" id="char-preview" aria-label="미리보기"></div>
-      <p class="hint">왼쪽: 일하는 모습 · 오른쪽: 보드를 보는 모습</p>
-    </div>
-    <div>
-      <section class="field">
-        <h2>프리셋</h2>
+    <aside class="card char-stage" aria-label="미리보기와 저장">
+      <div class="char-preview" id="char-preview"></div>
+      <p class="error-text" id="char-error" role="alert"></p>
+      <button class="btn btn-primary char-save" id="char-save" type="button">캐릭터 저장</button>
+    </aside>
+
+    <div class="card char-options">
+      <section class="option-block" aria-labelledby="preset-title">
+        <h2 id="preset-title"><span class="step" aria-hidden="true">1</span>모양 고르기</h2>
         <div class="preset-grid" id="preset-grid"></div>
       </section>
-      <section class="field">
-        <h2>색과 소품</h2>
+
+      <section class="option-block" aria-labelledby="color-title">
+        <h2 id="color-title"><span class="step" aria-hidden="true">2</span>색과 소품</h2>
         <div class="color-row">
-          <div><label for="color-skin">얼굴</label><input id="color-skin" type="color"></div>
-          <div><label for="color-hair">머리·털</label><input id="color-hair" type="color"></div>
-          <div><label for="color-outfit">옷</label><input id="color-outfit" type="color"></div>
-          <div>
+          <label class="swatch-field" for="color-skin"><input id="color-skin" type="color"><span>얼굴</span></label>
+          <label class="swatch-field" for="color-hair"><input id="color-hair" type="color"><span>머리·털</span></label>
+          <label class="swatch-field" for="color-outfit"><input id="color-outfit" type="color"><span>옷</span></label>
+          <div class="accessory-field">
             <label for="accessory">소품</label>
             <select id="accessory">
               <option value="none">없음</option><option value="glasses">안경</option>
@@ -29,30 +35,20 @@
           </div>
         </div>
       </section>
-      <section class="field">
-        <h2>사진으로 얼굴 만들기</h2>
-        <p class="hint">PNG·JPG·WebP, 2MB 이하. 가운데를 동그랗게 잘라 얼굴로 써요. 같은 방 사람만 볼 수 있어요.</p>
-        <div class="row">
-          <label class="sr-only" for="photo">사진 고르기</label>
-          <input id="photo" type="file" accept="image/png,image/jpeg,image/webp">
-          <button class="btn btn-sky" id="photo-upload" type="button">사진 올리기</button>
-          <button class="btn" id="photo-remove" type="button" hidden>사진 빼기</button>
+
+      <section class="option-block" aria-labelledby="photo-title">
+        <h2 id="photo-title"><span class="step" aria-hidden="true">3</span>사진 얼굴 <small class="hint">(골라도 되고 안 해도 돼요)</small></h2>
+        <p class="hint">PNG·JPG·WebP, 2MB 이하. 가운데를 잘라 얼굴로 써요. 같은 방 사람만 볼 수 있어요.</p>
+        <div class="photo-row">
+          <input class="sr-only" id="photo" type="file" accept="image/png,image/jpeg,image/webp">
+          <label class="btn btn-small" for="photo">사진 고르기</label>
+          <span class="photo-name" id="photo-name">고른 사진 없음</span>
+          <button class="btn btn-small btn-sky" id="photo-upload" type="button" disabled>올리기</button>
+          <button class="btn btn-small" id="photo-remove" type="button" hidden>사진 빼기</button>
         </div>
       </section>
-      <p class="error-text" id="char-error" role="alert"></p>
-      <button class="btn btn-primary" id="char-save" type="button">캐릭터 저장</button>
     </div>
   </div>
-
-  <section class="card narrow">
-    <h2>비밀번호 바꾸기</h2>
-    <form id="password-form" novalidate>
-      <div class="field"><label for="pw-old">지금 비밀번호</label><input id="pw-old" type="password" autocomplete="current-password"></div>
-      <div class="field"><label for="pw-new">새 비밀번호 (8자 이상)</label><input id="pw-new" type="password" autocomplete="new-password"></div>
-      <p class="error-text" id="pw-error" role="alert"></p>
-      <button class="btn" type="submit">바꾸기</button>
-    </form>
-  </section>
 </main>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/me.js') }}"></script>{% endblock %}

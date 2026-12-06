@@ -1,11 +1,18 @@
 """B11 memos: 화이트보드 옆 메모판.
 
-익명 메모의 작성자는 권한 판정에만 쓰고 밖으로 내보내지 않는다.
+메모는 언제나 익명이다. 누가 썼는지는 화면·API 어디에도 내보내지 않고, 권한 판정에도 쓰지 않는다.
+붙일 때 정한 4자리 비밀번호를 아는 사람이 뗄 수 있고, 담당자·관리자는 비밀번호 없이 뗀다.
+메모는 메모판 위 자리(0~1)에 작은 포스트잇으로 붙고(참여자 누구나 끌어 옮길 수 있다),
+쓰는 동안은 그 사람이 메모판 앞에서 쓰는 모습으로 보인다 (presence).
 """
 
+import re
 import secrets
 import sqlite3
 
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from src import presence
 from src.db import transaction, utc_now_iso
 from src.errors import NotFound, PermissionDenied, ValidationError
 from src.models import MemoDraft
@@ -14,10 +21,14 @@ from src.projects import ROLE_ADMIN, ROLE_OWNER, bump_version, require_member
 MEMO_COLORS = ("yellow", "pink", "mint", "sky", "lavender")
 MAX_MEMO_LEN = 200
 MAX_MEMOS_PER_PROJECT = 50
+PIN_PATTERN = re.compile(r"\d{4}")
+# 이만큼 틀리면 그 메모는 담당자·관리자만 뗀다 (4자리 숫자를 하나씩 대 보는 것을 막는다)
+MAX_PIN_FAILURES = 5
+PIN_LOCKED_MSG = "비밀번호를 여러 번 틀려서 이제 담당자만 뗄 수 있어요."
 
 MEMO_SELECT = (
-    "SELECT m.id, m.project_id, m.author_id, m.anonymous, m.text, m.color, m.created_at,"
-    " u.display_name AS author_name FROM memos m JOIN users u ON u.id = m.author_id"
+    "SELECT m.id, m.project_id, m.text, m.color, m.created_at, m.pos_x, m.pos_y,"
+    " m.pin_hash, m.pin_failures, m.removed_at FROM memos m"
 )
 
 
@@ -38,17 +49,39 @@ def pick_color(color: str | None) -> str:
     return color
 
 
-def memo_view(row: dict, viewer_id: int, viewer_can_manage: bool) -> dict:
-    """화면에 보낼 메모. 익명이면 작성자 정보는 처음부터 넣지 않는다 (F19)."""
-    mine = row["author_id"] == viewer_id
+def clean_position(value: float | None, label: str) -> float | None:
+    """메모판 위 자리. 0(왼쪽·위)~1(오른쪽·아래) 사이만 받는다."""
+    if value is None:
+        return None
+    if not 0 <= value <= 1:
+        raise ValidationError(f"메모 자리({label})는 0~1 사이여야 해요.")
+    return value
+
+
+def clean_pin(pin: str | None) -> str:
+    if pin is None or not PIN_PATTERN.fullmatch(pin):
+        raise ValidationError("메모 비밀번호는 숫자 4자리로 적어 주세요.")
+    return pin
+
+
+def _pin_usable(row: dict) -> bool:
+    return bool(row["pin_hash"]) and row["pin_failures"] < MAX_PIN_FAILURES
+
+
+def memo_view(row: dict, viewer_can_manage: bool) -> dict:
+    """화면에 보낼 메모. 쓴 사람이 누구인지(나인지도)는 넣지 않는다 (F19).
+
+    removable: 비밀번호 없이 뗄 수 있음(담당자·관리자). pin: 비밀번호로 뗄 수 있음.
+    """
     return {
         "id": row["id"],
         "text": row["text"],
         "color": row["color"],
         "created_at": row["created_at"],
-        "author": None if row["anonymous"] else {"name": row["author_name"]},
-        "mine": mine,
-        "removable": mine or viewer_can_manage,
+        "x": row["pos_x"],
+        "y": row["pos_y"],
+        "removable": viewer_can_manage,
+        "pin": _pin_usable(row),
     }
 
 
@@ -74,26 +107,56 @@ def _load(conn: sqlite3.Connection, memo_id: int) -> dict:
 def post_memo(conn: sqlite3.Connection, actor_id: int, project_id: int, draft: MemoDraft) -> dict:
     role = require_member(conn, actor_id, project_id)
     text = clean_memo_text(draft.text)
+    pin_hash = generate_password_hash(clean_pin(draft.pin))
     color = pick_color(draft.color)
+    pos_x = clean_position(draft.pos_x, "가로")
+    pos_y = clean_position(draft.pos_y, "세로")
     with transaction(conn):
         if _active_count(conn, project_id) >= MAX_MEMOS_PER_PROJECT:
             raise ValidationError(
                 f"메모판이 가득 찼어요({MAX_MEMOS_PER_PROJECT}장). 오래된 메모를 떼고 붙여 주세요."
             )
+        # author_id 는 예전 표 모양(NOT NULL) 때문에 남지만 어디에도 읽지 않는다
         cursor = conn.execute(
-            "INSERT INTO memos (project_id, author_id, anonymous, text, color, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (project_id, actor_id, int(draft.anonymous), text, color, utc_now_iso()),
+            "INSERT INTO memos (project_id, author_id, anonymous, text, color, created_at,"
+            " pos_x, pos_y, pin_hash) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)",
+            (project_id, actor_id, text, color, utc_now_iso(), pos_x, pos_y, pin_hash),
         )
+        # 다 붙였으니 쓰는 모습도 거둔다
+        presence.stop_writing(conn, actor_id, project_id, presence.SPOT_MEMO)
         bump_version(conn, project_id)
-    return memo_view(_load(conn, cursor.lastrowid), actor_id, _is_manager(role))
+    return memo_view(_load(conn, cursor.lastrowid), _is_manager(role))
 
 
-def remove_memo(conn: sqlite3.Connection, actor_id: int, memo_id: int) -> None:
+def _check_pin(conn: sqlite3.Connection, memo: dict, pin: str | None) -> None:
+    """비밀번호로 떼기. 틀리면 횟수를 남기고(되돌리지 않음), 한도를 넘으면 담당자만 뗀다."""
+    if not memo["pin_hash"]:
+        raise PermissionDenied("비밀번호 없이 붙은 메모라 담당자만 뗄 수 있어요.")
+    if memo["pin_failures"] >= MAX_PIN_FAILURES:
+        raise PermissionDenied(PIN_LOCKED_MSG)
+    if not pin:
+        raise ValidationError("메모를 붙일 때 정한 비밀번호 4자리를 적어 주세요.")
+    if check_password_hash(memo["pin_hash"], pin):
+        return
+    with transaction(conn):
+        conn.execute("UPDATE memos SET pin_failures = pin_failures + 1 WHERE id = ?", (memo["id"],))
+    failures = _load(conn, memo["id"])["pin_failures"]
+    left = MAX_PIN_FAILURES - failures
+    if left <= 0:
+        raise PermissionDenied(PIN_LOCKED_MSG)
+    raise PermissionDenied(f"비밀번호가 맞지 않아요. {left}번 더 틀리면 담당자만 뗄 수 있어요.")
+
+
+def remove_memo(
+    conn: sqlite3.Connection, actor_id: int, memo_id: int, pin: str | None = None
+) -> None:
+    """담당자·관리자는 비밀번호 없이, 다른 참여자는 붙일 때 정한 비밀번호로 뗀다."""
     memo = _load(conn, memo_id)
     role = require_member(conn, actor_id, memo["project_id"])
-    if memo["author_id"] != actor_id and not _is_manager(role):
-        raise PermissionDenied("쓴 사람이나 담당자만 뗄 수 있어요.")
+    if memo["removed_at"]:
+        raise NotFound("이미 뗀 메모예요.")
+    if not _is_manager(role):
+        _check_pin(conn, memo, pin)
     with transaction(conn):
         updated = conn.execute(
             "UPDATE memos SET removed_by = ?, removed_at = ? WHERE id = ? AND removed_at IS NULL",
@@ -104,6 +167,29 @@ def remove_memo(conn: sqlite3.Connection, actor_id: int, memo_id: int) -> None:
         bump_version(conn, memo["project_id"])
 
 
+def move_memo(
+    conn: sqlite3.Connection, actor_id: int, memo_id: int, pos_x: float | None, pos_y: float | None
+) -> dict:
+    """메모판 위 자리만 옮긴다. 참여자면 누구나 끌어 옮길 수 있고, 메모가 익명이듯 누가 옮겼는지도
+    남기지 않는다.
+    """
+    memo = _load(conn, memo_id)
+    role = require_member(conn, actor_id, memo["project_id"])
+    x = clean_position(pos_x, "가로")
+    y = clean_position(pos_y, "세로")
+    if x is None or y is None:
+        raise ValidationError("메모를 옮길 자리(x·y)를 알려 주세요.")
+    with transaction(conn):
+        moved = conn.execute(
+            "UPDATE memos SET pos_x = ?, pos_y = ? WHERE id = ? AND removed_at IS NULL",
+            (x, y, memo_id),
+        ).rowcount
+        if not moved:
+            raise NotFound("이미 뗀 메모예요.")
+        bump_version(conn, memo["project_id"])
+    return memo_view(_load(conn, memo_id), _is_manager(role))
+
+
 def list_memos(conn: sqlite3.Connection, actor_id: int, project_id: int) -> list[dict]:
     role = require_member(conn, actor_id, project_id)
     rows = conn.execute(
@@ -111,4 +197,4 @@ def list_memos(conn: sqlite3.Connection, actor_id: int, project_id: int) -> list
         " ORDER BY m.id DESC",
         (project_id,),
     ).fetchall()
-    return [memo_view(dict(row), actor_id, _is_manager(role)) for row in rows]
+    return [memo_view(dict(row), _is_manager(role)) for row in rows]
