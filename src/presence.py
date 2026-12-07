@@ -5,20 +5,27 @@
 - "task": 할 일 붙이기 창을 연 사람은 화이트보드 앞에서 보드를 보며 포스트잇을 쓴다.
 창이 열린 동안 화면이 되풀이해 알리고(seen_at), 오래 소식이 없으면(창·탭을 닫음) 거둔다.
 한 사람은 한 교실에서 한 자리에서만 쓴다 (나중에 연 창의 자리를 따른다).
+
+복도에 지금 있는 사람(F25)도 같은 방식이다: 복도 화면이 3초마다 알리고(hall_here), 15초 소식이
+없거나 교실·매점으로 떠나면(hall_leave) 빠진다. 서버는 누가 있는지만 알고, 걷는 자리·이야기
+상대는 화면마다 따로 정한다.
 """
 
 import sqlite3
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+from src import characters
 from src.db import transaction, utc_now, utc_now_iso
 from src.errors import ValidationError
-from src.projects import bump_version, require_member
+from src.projects import bump_version, can_see_photo, require_member
 
 SPOT_MEMO = "memo"
 SPOT_TASK = "task"
 SPOTS = (SPOT_MEMO, SPOT_TASK)
 # 쓰는 중인 화면은 이보다 자주 알린다. 이만큼 소식이 없으면(창을 닫음) 쓰는 모습을 거둔다.
 WRITING_TTL = timedelta(seconds=45)
+# 복도 화면은 3초마다 알린다. 이만큼 소식이 없으면(탭을 닫거나 숨김) 복도에서 빠진다.
+HALL_TTL = timedelta(seconds=15)
 
 
 def _cutoff() -> str:
@@ -94,3 +101,58 @@ def writer_spots(conn: sqlite3.Connection, project_id: int) -> dict[int, str]:
         (project_id, _cutoff()),
     ).fetchall()
     return {row["user_id"]: row["spot"] for row in rows}
+
+
+# --- 복도에 지금 있는 사람 (F25) ---------------------------------------------------------------
+def _hall_cutoff(now: datetime) -> str:
+    return (now - HALL_TTL).isoformat(timespec="seconds")
+
+
+def hall_here(conn: sqlite3.Connection, user_id: int, now: datetime) -> None:
+    """복도를 보고 있다는 신호. 소식이 끊긴 줄은 이때 함께 지운다(따로 청소하지 않는다).
+
+    끊겼다 돌아온 사람은 들어온 때(entered_at)가 새로 정해진다 — 다른 화면에는 새로 걸어 들어온다.
+    """
+    stamp = now.isoformat(timespec="seconds")
+    with transaction(conn):
+        conn.execute("DELETE FROM hall_presence WHERE seen_at < ?", (_hall_cutoff(now),))
+        conn.execute(
+            "INSERT INTO hall_presence (user_id, entered_at, seen_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(user_id) DO UPDATE SET seen_at = excluded.seen_at",
+            (user_id, stamp, stamp),
+        )
+
+
+def hall_leave(conn: sqlite3.Connection, user_id: int) -> None:
+    """교실로 들어가거나 매점으로 내려가면 바로 복도에서 빠진다."""
+    with transaction(conn):
+        conn.execute("DELETE FROM hall_presence WHERE user_id = ?", (user_id,))
+
+
+def hall_people(conn: sqlite3.Connection, viewer_id: int, now: datetime) -> list[dict]:
+    """지금 복도에 있는 다른 사람들(나는 빼고, 중지된 계정도 빼고), 들어온 순서.
+
+    사진 얼굴은 같은 교실 사람·관리자에게만 보인다(`/avatars` 권한과 같다). 아니면 프리셋 모습만.
+    """
+    rows = conn.execute(
+        "SELECT h.user_id, u.display_name, h.entered_at FROM hall_presence h"
+        " JOIN users u ON u.id = h.user_id"
+        " WHERE h.user_id != ? AND u.is_active = 1 AND h.seen_at >= ?"
+        " ORDER BY h.entered_at, h.user_id",
+        (viewer_id, _hall_cutoff(now)),
+    ).fetchall()
+    people = []
+    for row in rows:
+        character = characters.get_character(conn, row["user_id"])
+        if character["has_photo"]:
+            visible = can_see_photo(conn, viewer_id, row["user_id"])
+            character = characters.with_photo_url(character, row["user_id"], visible=visible)
+        people.append(
+            {
+                "id": row["user_id"],
+                "name": row["display_name"],
+                "character": character,
+                "since": row["entered_at"],
+            }
+        )
+    return people

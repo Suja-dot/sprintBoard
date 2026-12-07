@@ -682,3 +682,16 @@ export function miniAvatar(character, name) {
   if (name) svg.setAttribute("aria-hidden", "true");
   return svg;
 }
+
+// 이름은 평소 숨긴 말풍선(F23): 마우스 올리기·키보드 초점·터치 누르기로 보인다. 교실(office.js)과 복도(hall-people.js)가 함께 쓴다.
+// 화면 읽기 도구는 캐릭터 SVG 의 라벨(이름·하는 일)을 읽으므로 말풍선은 읽지 않게 숨긴다(이중 읽기 방지)
+export function nameBubble(member, ...extra) {
+  const tag = document.createElement("span");
+  tag.className = "name-tag";
+  tag.append(miniAvatar(member.character, member.name), member.name);
+  const bubble = document.createElement("div");
+  bubble.className = "name-bubble";
+  bubble.setAttribute("aria-hidden", "true");
+  bubble.append(tag, ...extra);
+  return bubble;
+}

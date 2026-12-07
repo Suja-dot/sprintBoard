@@ -1,8 +1,9 @@
-"""로비·보드·포스트잇·댓글·회의록·메모판·담당자 관리 API."""
+"""로비·복도·보드·포스트잇·댓글·회의록·메모판·담당자 관리(초대 코드) API."""
 
 from flask import Blueprint, jsonify, request
 
 from src import board, coins, comments, memos, presence, projects, sprints, task_ai
+from src.db import utc_now
 from src.errors import ValidationError
 from src.minutes import service as minutes
 from src.models import (
@@ -36,7 +37,7 @@ bp = Blueprint("board_api", __name__)
 @bp.get("/api/lobby")
 @login_api
 def lobby():
-    """교실 목록과, 복도에 서 있을 내 캐릭터."""
+    """내 교실 목록(관리자는 모든 교실)과, 복도에 서 있을 내 캐릭터."""
     user = me()
     return jsonify(
         {
@@ -63,10 +64,29 @@ def delete_project(project_id: int):
     return jsonify({"ok": True})
 
 
-@bp.post("/api/projects/<int:project_id>/join")
+@bp.post("/api/join")
 @login_api
-def join(project_id: int):
-    projects.request_join(conn(), me().id, project_id)
+def join():
+    """초대 코드 {"code"} 로 참여한다. 맞으면 그 교실 id (이미 참여 중이어도 같은 id)."""
+    code = get_str(json_body(), "code")
+    return jsonify({"project_id": projects.join_by_code(conn(), me().id, code, utc_now())})
+
+
+# --- 복도에 함께 있기 (F25) ------------------------------------------------------------------
+@bp.post("/api/hall/here")
+@login_api
+def hall_here():
+    """복도 화면이 3초마다 보내는 신호. 지금 복도에 있는 다른 사람들을 돌려준다."""
+    user_id = me().id
+    presence.hall_here(conn(), user_id, utc_now())
+    return jsonify({"people": presence.hall_people(conn(), user_id, utc_now())})
+
+
+@bp.post("/api/hall/leave")
+@login_api
+def hall_leave():
+    """교실 문·계단으로 떠날 때 (화면은 fetch keepalive 로 보내고 답을 기다리지 않는다)."""
+    presence.hall_leave(conn(), me().id)
     return jsonify({"ok": True})
 
 
@@ -385,14 +405,32 @@ def list_members(project_id: int):
     return jsonify({"members": projects.list_members(conn(), me().id, project_id, status)})
 
 
-@bp.post("/api/projects/<int:project_id>/members")
+@bp.post("/api/projects/<int:project_id>/members/<int:user_id>/remove")
 @login_api
-def decide_member(project_id: int):
-    body = json_body()
-    projects.decide_member(
-        conn(), me().id, project_id, get_int(body, "user_id"), get_str(body, "decision")
-    )
+def remove_member(project_id: int, user_id: int):
+    projects.remove_member(conn(), me().id, project_id, user_id)
     return jsonify({"ok": True})
+
+
+@bp.get("/api/projects/<int:project_id>/invite")
+@login_api
+def get_invite(project_id: int):
+    """지금 초대 코드 {"code": "ABCD-EFGH" | null}. 담당자·관리자만."""
+    return jsonify({"code": projects.invite_of(conn(), me().id, project_id)})
+
+
+@bp.post("/api/projects/<int:project_id>/invite")
+@login_api
+def make_invite(project_id: int):
+    """새 초대 코드. 예전 코드는 더 안 된다."""
+    return jsonify({"code": projects.make_invite(conn(), me().id, project_id)}), 201
+
+
+@bp.delete("/api/projects/<int:project_id>/invite")
+@login_api
+def clear_invite(project_id: int):
+    projects.clear_invite(conn(), me().id, project_id)
+    return jsonify({"code": None})
 
 
 @bp.post("/api/projects/<int:project_id>/sprints")

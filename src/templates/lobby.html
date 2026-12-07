@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dialog.html" import dialog_head %}
 {% block title %}로비{% endblock %}
 {% block content %}
 <main class="page lobby">
@@ -20,8 +21,13 @@
       <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
     </button>
     <span class="hall-page" id="hall-page" hidden></span>
+    {# 참여한 교실이 하나도 없을 때 복도 벽에 붙는 안내 쪽지 (lobby.js) #}
+    <p class="hall-empty" id="hall-empty" hidden>초대 코드를 받아 <strong>프로젝트 참여</strong>를 누르거나 <strong>프로젝트 추가</strong>로 새 교실을 만드세요</p>
+    {# 지금 복도에 있는 다른 사람들 (F25, hall-people.js) #}
+    <div class="people-layer hall-people" id="hall-people"></div>
   </section>
   <div class="lobby-actions">
+    <button class="btn btn-primary join-class" id="join-class" type="button">프로젝트 참여</button>
     <button class="btn btn-primary create-class" id="create-class" type="button">프로젝트 추가</button>
   </div>
 </main>
@@ -33,11 +39,28 @@
       <label for="new-room-name">교실(프로젝트) 이름</label>
       <input id="new-room-name" type="text" maxlength="30" required>
     </div>
-    <p class="hint">만든 사람이 이 교실의 담당자가 돼요. 참여 요청을 받아 사람을 들이고 스프린트를 만들 수 있어요.</p>
+    <p class="hint">만든 사람이 이 교실의 담당자가 돼요. 초대 코드를 만들어 사람을 들이고 스프린트를 만들 수 있어요.</p>
     <p class="error-text" id="new-room-error" role="alert"></p>
     <div class="dialog-actions">
       <button class="btn" type="button" data-close>취소</button>
       <button class="btn btn-primary" type="submit">만들기</button>
+    </div>
+  </form>
+</dialog>
+
+{# 초대 코드로 참여: 담당자에게 받은 8자 코드 (대소문자·하이픈 상관없음) #}
+<dialog id="join-dialog" class="join-dialog" aria-labelledby="join-title">
+  {{ dialog_head("join-title", "프로젝트 참여") }}
+  <form id="join-form" method="dialog" novalidate>
+    <div class="field">
+      <label for="join-code">초대 코드</label>
+      <input id="join-code" class="code-input" type="text" maxlength="11" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH">
+    </div>
+    <p class="hint">교실 담당자에게 받은 8자 코드를 넣으세요. 대소문자는 상관없어요.</p>
+    <p class="error-text" id="join-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>취소</button>
+      <button class="btn btn-primary" id="join-submit" type="submit">참여하기</button>
     </div>
   </form>
 </dialog>

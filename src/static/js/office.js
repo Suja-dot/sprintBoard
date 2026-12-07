@@ -7,7 +7,7 @@ import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarC
   wireDialogCloses } from "./api.js";
 import { findTask, renderColumns } from "./board.js";
 import { eraseBoard, writeBoard } from "./board-wipe.js";
-import { drawCharacter, drawEmptySeat, drawMonitor, miniAvatar } from "./character.js";
+import { drawCharacter, drawEmptySeat, drawMonitor, nameBubble } from "./character.js";
 import { enableDrag } from "./drag.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
@@ -209,16 +209,6 @@ function activateNote(note, target) {
   const taskId = Number(note.dataset.taskId);
   if (note.classList.contains("done") && !target.closest(".note-more")) toggleDoneNote(taskId);
   else detail.open(taskId);
-}
-
-function nameTag(member) {
-  return el("span", { class: "name-tag" }, miniAvatar(member.character, member.name), member.name);
-}
-
-// 이름은 평소 숨긴 말풍선(F23): 마우스 올리기·키보드 초점·터치 누르기로 보인다
-// 화면 읽기 도구는 캐릭터 SVG 의 라벨(이름·진행 수)을 읽으므로 말풍선은 읽지 않게 숨긴다(이중 읽기 방지)
-function nameBubble(member, ...extra) {
-  return el("div", { class: "name-bubble", "aria-hidden": "true" }, nameTag(member), ...extra);
 }
 
 const POSE_LABELS = {

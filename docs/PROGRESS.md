@@ -3,17 +3,17 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 — 2026-12-07 요청(내 교실만 보이기·초대 코드 참여 F3·F4 변경, 복도에 함께 있기 F25) 설계 작성(관리자는 모든 교실 보임 — 12-07 사용자 결정 반영). F1~F24 는 완료(마지막 재승인 49e7671cc39d20a1) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 완료 — F1~F25 (2026-12-07: 내 교실만 보이기·초대 코드 참여 F3·F4 변경, 복도에 함께 있기 F25 구현, 마지막 재승인 d33e9c2f97e72bdc) <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-07
-- 요약: 설계대로 B1~B14 구현, 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), r2p ruff 규칙 통과, Unit 124·Block 216 통과, 헤드리스 브라우저로 화면 확인
+- 요약: 설계대로 B1~B14 구현, 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
 
 ## 기능 진행
 | ID | 기능 | 상태 | 비고 |
 |---|---|---|---|
 | F1 | 계정 | 완료 | `src/accounts.py`, 첫 관리자 `python -m src.manage create-admin` |
 | F2 | 캐릭터 | 완료 | 프리셋 8종·색·소품, 사진 얼굴(256px PNG 로 다시 저장) |
-| F3 | 프로젝트 사무실 | 완료 | 사무실·교실 테마, 로비는 방 문 카드 |
-| F4 | 초대 코드 참여 (12-07 변경) | 승인 대기 | 미승인은 페이지는 로비로, API 는 403 |
+| F3 | 프로젝트 교실 (12-07 변경) | 완료 | `projects.list_lobby`: 일반 사용자는 승인된 참여 교실만, 관리자는 모든 교실(참여한 교실 먼저). `lobby.js` 는 서버 순서 그대로 문을 그림, 교실이 없으면 `#hall-empty` 쪽지 |
+| F4 | 초대 코드 참여 (12-07 변경) | 완료 | `src/invite_code.py`(31자·8자·정규화·잠금 계산), `projects.make_invite·clear_invite·invite_of·join_by_code·remove_member`, `/api/join`·`/api/projects/<id>/invite`·`/members/<uid>/remove`, 복도 `프로젝트 참여` 창(lobby.html·lobby.js), 담당자 관리 `초대 코드` 칸(manage.html·manage.js). 예전 참여 요청·승인 API·화면·자물쇠는 지움 |
 | F5 | 스프린트 | 완료 | 시작일 자동, 이월(복사 + carried_to/from), 지난 스프린트 읽기 전용 |
 | F6 | D-day | 완료 | `D-8` / `D-DAY` / `D+2`, 기준 시간대 SPRINTBOARD_TZ |
 | F7 | 화이트보드 | 완료 | 네 칸, 해야할일 우선순위 3줄, 진행중 참여자별 줄 |
@@ -28,17 +28,23 @@
 | F16 | 함께 쓰기 | 완료 | 3초 버전 폴링, 탭이 안 보이면 멈춤 |
 | F17 | 외부 접속 | 구현 완료·실접속 미확인 | `tunnel.sh` (토큰 있으면 고정, 없으면 임시 주소) |
 | F18 | 귀여운 화면 | 완료 | 1440px·390px 확인 |
-| F23 | 이름은 올렸을 때만 | 완료 | `office.js` nameBubble·wireNameBubbles, office.css `.name-bubble` |
+| F23 | 이름은 올렸을 때만 | 완료 | `character.js` nameBubble(교실·복도 함께 씀), `office.js` wireNameBubbles, office.css `.name-bubble` |
 | F22 | 일 가져오는 모션 | 완료 | `office.js` pickups·playPickup, `character.js` carrying 자세, character.css 걷기·날기 |
 | F21 | 8비트 도트 화면 | 완료 | Galmuri 글꼴, 16×22 픽셀 캐릭터(character.js), 픽셀 테두리 토큰, 픽셀 SVG |
 | F20 | 스프린트 정리 (프린터기) | 완료 | `src/report.py`·`report_llm.py`, `/p/<id>/sprints/<sid>/report`, A4 1장(PDF 확인) |
 | F19 | 메모판 | 완료 | 익명 기본, 쓴 사람·담당자·관리자만 떼기, 50장 상한 |
-| F25 | 복도에 함께 있기 | 승인 대기 | 설계만 (B13 hall_presence, hall-people.js) |
+| F25 | 복도에 함께 있기 | 완료 | `presence.hall_here·hall_leave·hall_people`(판 10 `hall_presence`, 15초), `/api/hall/here`·`/api/hall/leave`, `src/static/js/hall-people.js`(idle·walk·chat, 쪽마다 최대 12명, 클릭은 아래 문으로 넘김), office.css `.hall-people`·`.hall-person` |
 | F24 | 코인·매점 | 완료 (상품 보류) | `src/coins.py`(판 9 `coin_ledger`), 복도 첫머리 계단 → `/shop`, 상품은 사용자가 정할 때까지 `준비중..` |
 
 ## 테스트 결과 (최근)
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
+| 화면 (리뷰 반영 뒤 교실 회귀) | 스크래치 wander_check.py (임시 DB·포트 5907, 1440px) | 교실 돌아다니기 5명·걷기 보임·`#wander` 는 absolute·z-index 3 그대로, JS 오류 없음 | 2026-12-07 |
+| 린트 (12-07) | `.venv/bin/ruff check --config ../../ruff.toml src tests`, `ruff format --check` | All checks passed, 63 files left unchanged (리뷰 반영 뒤) | 2026-12-07 |
+| Unit (12-07) | `.venv/bin/python -m pytest tests/unit` | 142 passed | 2026-12-07 |
+| Block (12-07) | `.venv/bin/python -m pytest tests/block` | 240 passed (리뷰 반영 뒤) | 2026-12-07 |
+| 게이트 (12-07) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit·block 모두 PASS (리뷰 반영 뒤 다시) | 2026-12-07 |
+| 화면 (F3·F4·F25) | 스크래치 hall_check.py (Playwright headless Chromium, 임시 DB·포트 5906, 사용자 6명) | 일반 사용자 복도는 내 교실만·관리자는 모두, 교실 없으면 안내 쪽지, 담당자 관리에서 코드 만들기·다시 만들기 확인 창, 예전 코드 거부·새 코드(소문자·하이픈 없이)로 참여 → 그 교실로 걸어 들어감·서버 복도 줄 지워짐, 다른 사람 화면에 0.8초 안에 보임, 떠나면 1~2초 안에 걸어 나가기 시작해 사라짐, 걷기·두리번·이야기 관찰(동시에 걷는 사람 최대 2/4), 마우스 올리면 이름, 사람이 문 앞을 가려도 클릭이 문으로, 390px 터치로 문이 없는 자리(창문 앞) 사람을 누르면 이름 켜기(이동 없음)·문 앞 사람을 누르면 그 교실로 들어감·가로 스크롤 없음, 390px 관리자 복도 2쪽에 사람 나눠 보임·쪽 넘기기, 움직임 줄이기면 서 있기만. JS 오류 없음(틀린 코드 시험의 400 응답 기록만) | 2026-12-07 |
 | 린트 | `ruff check` (r2p 루트 ruff.toml), `ruff format --check` | All checks passed, 바꾼 파일 모두 서식 맞음 | 2026-12-06 |
 | 중복 코드 | `pylint --enable=duplicate-code --min-similarity-lines=6 src` | 10.00/10 (중복 없음) | 2026-12-06 |
 | Unit | `.venv/Scripts/python -m pytest tests/unit` | 124 passed | 2026-12-06 |
@@ -56,6 +62,9 @@
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
 
 ## 결정 사항·변경 이력
+- 2026-12-07: F3·F4·F25 구현 (재승인 d33e9c2f97e72bdc 설계대로). DB 판 10(`db.py` `INVITE_VERSION`, `_upgrade_rows` 로 예전 판 고치기 묶음): `projects.invite_code·invite_created_at·invite_created_by`(부분 UNIQUE), `join_failures`, `hall_presence`, 올릴 때 'pending' 줄 삭제. 초대 코드는 원문(정규화 8자) 저장, 화면에는 `ABCD-EFGH`. 형식이 틀린 입력(8자 아님·없는 글자)은 '8자예요' 안내만 하고 틀린 횟수로 세지 않는다(어떤 코드와도 맞을 수 없어서). 5번째로 틀리면 그 자리에서 잠금 안내(PermissionDenied). 맞는 코드를 넣어도 틀린 횟수는 지우지 않는다(맞는 코드로 횟수를 되돌려 가며 남의 코드를 맞혀 보지 못하게). 관리자도 참여자가 되려면 코드로 참여(관리자는 코드를 볼 수 있다). 예전 `/api/projects/<id>/join` 은 404, `POST /api/projects/<id>/members`(승인·거절)는 405. 사진 얼굴 주소는 `characters.with_photo_url` 로 모아 `character_json`·`hall_people` 이 같이 쓴다. 이름 말풍선 `nameBubble` 은 office.js 에서 character.js 로 옮겨 복도와 함께 쓴다. 복도의 불 꺼진 유리창·자물쇠·`승인 대기` 쪽지·knock 동작과 `padlock.svg`, 토큰 `--glass-dark` 는 지우고 불 켜진 유리 `--glass-lit` 을 기본으로. 복도 사람들: 쪽 배정은 '사람이 가장 적은 쪽'으로 한 번 정하면 쪽 수가 바뀔 때까지 그대로, 첫 쪽 왼쪽 끝은 매점 계단을 오르내려 드나든다, 옆 복도로 넘어갈 때는 사람 층도 함께 밀린 뒤 그 쪽 사람으로 바뀐다, 이야기는 아무도 안 걷거나 두 자리가 남을 때만 시작(1/3 유지). 문·계단으로 걷기 시작하면 복도 신호를 멈추고 떠날 때 `fetch keepalive` 로 나가기(걷는 동안 보낸 신호가 나가기보다 늦게 닿아 다시 남는 것을 막음), 탭을 닫으면(pagehide) 바로 나가기
+- 2026-12-07 코드 리뷰 반영: (1) 틀린 초대 코드 기록을 한 트랜잭션(BEGIN IMMEDIATE) 안에서 다시 읽고 계산 — 밖에서 읽은 값으로 덮어써 걸린 잠금을 풀던 경쟁 상태를 고침(늦은 요청 흉내 Block 시험 추가), 잠금 안내 문구는 `_join_locked` 하나로. (2) 실패 횟수·잠금 규칙은 `accounts.next_failure_state`(잠금 분 `lock_minutes` 인자 추가)를 함께 쓰고 `invite_code.next_failure` 는 10분 창만 맡음. (3) 사진 얼굴 규칙은 `projects.can_see_photo` 하나로(`/avatars`·`hall_people`). (4) 교실·복도 돌아다니기 공용 도우미를 `walk.js` 로(`between`·`weightedChoice`·`pathLength`·`walkPath`·`removeWalker`·`forEachReady`), 교실 동작은 그대로. (5) 사람 층 CSS 를 `.people-layer` 로 합쳐 `#wander`·`#hall-people` 이 함께 씀(교실 층의 z-index 3 은 `.wander` 에 남김). (6) 터치로 복도 사람을 누르면 아래에 문·단추가 있으면 그것을, 없을 때만 이름을. (7) 관리자 API 교실 목록은 다시 이름 순. (8) 복도 신호는 한 번에 하나만 보내고, 떠날 때 보내던 신호가 끝난 뒤 나가기를 보냄
+- 2026-12-07 확인 못 한 것: 실제 휴대폰 터치(390px 는 헤드리스 터치 흉내로만), 사람이 13명 넘는 복도(최대 12명 자르기는 코드·Block 문자열 시험으로만), 외부 터널 접속에서의 복도 신호. `code-reviewer` 리뷰는 이 차례에서 돌리지 않았다(커밋 전에 필요)
 - 2026-12-07: 사용자 요청 — 복도에는 참여한 교실만, 참여는 담당자가 만든 초대 코드로(`프로젝트 참여` 단추, 요청·승인 없앰), 복도의 다른 사용자들이 함께 보이며 걷고 이야기. FEATURES F3·F4 변경·F25 추가, DESIGN B4·B13·B9·B10·데이터(판 10) 변경, 미정 16~20 은 기본값으로 적고 승인 때 확인 요청
 - 2026-12-07: main 최신 코드로 서버를 다시 켜고 임시 터널 주소로 외부 접속 확인(첫 화면 200, 로그인은 안 해 봄)
 - 2026-12-04: 요청 폴더 생성

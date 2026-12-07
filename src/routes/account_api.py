@@ -5,7 +5,7 @@ from flask import Blueprint, Response, jsonify, request, session
 from src import accounts, ai_keys, characters, coins
 from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
-from src.projects import bump_rooms_of, shares_project
+from src.projects import bump_rooms_of, can_see_photo
 from src.routes.common import (
     conn,
     current_user,
@@ -23,10 +23,7 @@ AVATAR_CACHE_SECONDS = 300
 
 def character_json(user_id: int) -> dict:
     """보드·내 정보에 싣는 캐릭터. 사진이 있으면 바뀔 때마다 주소가 달라지게 시각을 붙인다."""
-    character = characters.get_character(conn(), user_id)
-    if character["has_photo"]:
-        character["photo_url"] = f"/avatars/{user_id}.png?v={character['updated_at']}"
-    return character
+    return characters.with_photo_url(characters.get_character(conn(), user_id), user_id)
 
 
 @bp.post("/api/signup")
@@ -164,7 +161,7 @@ def avatar(user_id: int):
     viewer = current_user()
     if viewer is None:
         raise PermissionDenied("로그인이 필요해요.")
-    allowed = viewer.id == user_id or viewer.is_admin or shares_project(conn(), viewer.id, user_id)
+    allowed = can_see_photo(conn(), viewer.id, user_id)
     data = characters.avatar_png(conn(), user_id) if allowed else None
     if data is None:
         raise PermissionDenied("볼 수 없는 그림이에요.")

@@ -254,12 +254,12 @@ def test_outside_admin_board_is_read_only(app):
         json={"title": "관리자가 몰래", "priority": 2},
     )
     assert response.status_code == 403
-    assert (
-        admin.post(
-            f"/api/projects/{ids(app)['project']}/join", headers=HEADERS, json={}
-        ).status_code
-        == 200
-    )
+    # 관리자도 초대 코드로 참여해야 할 일을 붙인다 (관리자는 코드를 만들 수 있다)
+    code = admin.post(
+        f"/api/projects/{ids(app)['project']}/invite", headers=HEADERS, json={}
+    ).get_json()["code"]
+    joined = admin.post("/api/join", headers=HEADERS, json={"code": code})
+    assert joined.get_json() == {"project_id": ids(app)["project"]}
     board = admin.get(f"/api/projects/{ids(app)['project']}/board").get_json()
     assert board["me"]["participant"] is True
 
@@ -620,6 +620,94 @@ def test_lobby_includes_my_character_for_the_hallway(app):
     body = client.get("/api/lobby").get_json()
     assert body["me"]["name"]
     assert "colors" in body["me"]["character"]
+
+
+def test_lobby_api_shows_only_my_rooms_but_admin_sees_all(app):
+    outsider = login(app.test_client(), "outsider")
+    made = outsider.post("/api/projects", headers=HEADERS, json={"name": "바깥방"}).get_json()
+    member_rooms = login(app.test_client(), "member").get("/api/lobby").get_json()["rooms"]
+    assert [room["id"] for room in member_rooms] == [ids(app)["project"]]
+    assert "바깥방" not in json.dumps(member_rooms, ensure_ascii=False)
+    assert [room["name"] for room in outsider.get("/api/lobby").get_json()["rooms"]] == ["바깥방"]
+    admin = login(app.test_client(), "admin")
+    admin_rooms = admin.get("/api/lobby").get_json()["rooms"]
+    assert {room["id"] for room in admin_rooms} == {ids(app)["project"], made["project"]["id"]}
+    # 관리 화면의 교실 목록은 참여 여부와 상관없이 이름 순
+    listed = admin.get("/api/admin/projects").get_json()["projects"]
+    assert [project["name"] for project in listed] == ["바깥방", "우리방"]
+
+
+def test_invite_routes_only_for_owner_and_admin(app):
+    url = f"/api/projects/{ids(app)['project']}/invite"
+    owner = login(app.test_client(), "owner")
+    member = login(app.test_client(), "member")
+    assert owner.get(url).get_json() == {"code": None}
+    assert owner.post(url, json={}).status_code == 403  # CSRF 머리말 없음
+    made = owner.post(url, headers=HEADERS, json={})
+    assert made.status_code == 201
+    code = made.get_json()["code"]
+    assert owner.get(url).get_json() == {"code": code}
+    assert login(app.test_client(), "admin").get(url).get_json() == {"code": code}
+    for method in ("get", "post", "delete"):
+        assert getattr(member, method)(url, headers=HEADERS, json={}).status_code == 403
+    assert owner.delete(url, headers=HEADERS, json={}).get_json() == {"code": None}
+    assert owner.get(url).get_json() == {"code": None}
+
+
+def test_join_by_code_route(app):
+    owner = login(app.test_client(), "owner")
+    code = owner.post(
+        f"/api/projects/{ids(app)['project']}/invite", headers=HEADERS, json={}
+    ).get_json()["code"]
+    guest = app.test_client().post("/api/join", headers=HEADERS, json={"code": code})
+    assert guest.status_code == 401
+    outsider = login(app.test_client(), "outsider")
+    assert outsider.post("/api/join", json={"code": code}).status_code == 403  # CSRF
+    wrong = outsider.post("/api/join", headers=HEADERS, json={"code": "AAAA-BBBB"})
+    assert wrong.status_code == 400 and wrong.get_json()["error"] == "초대 코드가 맞지 않아요"
+    assert outsider.post("/api/join", headers=HEADERS, json={}).status_code == 400
+    joined = outsider.post("/api/join", headers=HEADERS, json={"code": code.lower()})
+    assert joined.get_json() == {"project_id": ids(app)["project"]}
+    assert outsider.get(f"/api/projects/{ids(app)['project']}/board").status_code == 200
+    lobby = outsider.get("/api/lobby").get_json()["rooms"]
+    assert [room["id"] for room in lobby] == [ids(app)["project"]]
+
+
+def test_join_route_locks_after_five_wrong_codes(app):
+    outsider = login(app.test_client(), "outsider")
+    statuses = [
+        outsider.post("/api/join", headers=HEADERS, json={"code": "AAAA-BBBB"}).status_code
+        for _ in range(6)
+    ]
+    assert statuses == [400, 400, 400, 400, 403, 403]
+    locked = outsider.post("/api/join", headers=HEADERS, json={"code": "AAAA-BBBB"}).get_json()
+    assert "분 뒤에 다시" in locked["error"]
+
+
+def test_old_request_and_approve_routes_are_gone(app):
+    project_id = ids(app)["project"]
+    owner = login(app.test_client(), "owner")
+    outsider = login(app.test_client(), "outsider")
+    old_join = outsider.post(f"/api/projects/{project_id}/join", headers=HEADERS, json={})
+    assert old_join.status_code in (404, 405)
+    decide = owner.post(
+        f"/api/projects/{project_id}/members",
+        headers=HEADERS,
+        json={"user_id": ids(app)["member"], "decision": "approve"},
+    )
+    assert decide.status_code in (404, 405)
+
+
+def test_owner_removes_member_via_route(app):
+    project_id = ids(app)["project"]
+    url = f"/api/projects/{project_id}/members/{ids(app)['member']}/remove"
+    member = login(app.test_client(), "member")
+    assert member.post(url, headers=HEADERS, json={}).status_code == 403
+    owner = login(app.test_client(), "owner")
+    assert owner.post(url, json={}).status_code == 403  # CSRF
+    assert owner.post(url, headers=HEADERS, json={}).status_code == 200
+    assert member.get(f"/api/projects/{project_id}/board").status_code == 403
+    assert member.get("/api/lobby").get_json()["rooms"] == []
 
 
 def test_account_name_change_refreshes_room_boards(app):

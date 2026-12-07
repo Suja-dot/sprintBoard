@@ -136,7 +136,7 @@ def test_version_6_desk_layout_column_is_dropped(tmp_path):
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "desk_layout" not in columns
     assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
     conn.close()
 
 
@@ -197,8 +197,43 @@ def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
         (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
         (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
     ]
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
     conn.execute("PRAGMA user_version = 8")
     init_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
+    conn.close()
+
+
+def test_version_9_gains_invite_code_and_hall_tables(tmp_path):
+    # 판 10: 예전 projects 표에 초대 코드 칸(부분 UNIQUE)을 더하고 잠금·복도 표를 만든다.
+    # 방은 그대로 남는다.
+    conn = connect(tmp_path / "v9.db")
+    conn.executescript(
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, login_id TEXT NOT NULL UNIQUE,"
+        " password_hash TEXT NOT NULL, display_name TEXT NOT NULL,"
+        " is_admin INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1,"
+        " created_at TEXT NOT NULL, ai_key TEXT);"
+        "CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,"
+        " room_theme TEXT NOT NULL, board_version INTEGER NOT NULL DEFAULT 0,"
+        " created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL);"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at) VALUES ('a', 'h',"
+        " '가', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at) VALUES ('방', 'classroom',"
+        " 1, 'now');"
+        "PRAGMA user_version = 9;"
+    )
+    init_schema(conn)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
+    assert {"invite_code", "invite_created_at", "invite_created_by"} <= columns
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert {"join_failures", "hall_presence", "idx_projects_invite_code"} <= tables
+    assert conn.execute("SELECT name, invite_code FROM projects").fetchone()[:] == ("방", None)
+    conn.execute("UPDATE projects SET invite_code = 'ABCDEFGH'")
+    conn.execute(
+        "INSERT INTO projects (name, room_theme, created_by, created_at) VALUES ('옆방',"
+        " 'classroom', 1, 'now')"
+    )
+    with pytest.raises(sqlite3.IntegrityError):  # 같은 코드는 두 교실에 있을 수 없다
+        conn.execute("UPDATE projects SET invite_code = 'ABCDEFGH' WHERE name = '옆방'")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     conn.close()

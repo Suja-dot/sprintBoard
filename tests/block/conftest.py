@@ -8,9 +8,9 @@ from src.accounts import create_admin, signup
 from src.app import create_app
 from src.db import connect
 from src.models import SprintPlan
-from src.projects import create_project, decide_member, request_join
+from src.projects import create_project
 from src.sprints import create_sprint
-from tests.conftest import PASSWORD, TODAY, make_settings
+from tests.conftest import PASSWORD, TODAY, add_member, make_settings
 
 HEADERS = {"X-Requested-With": "sprintboard"}
 
@@ -25,8 +25,7 @@ def app(tmp_path):
     member = signup(conn, "member", PASSWORD, "참여")
     signup(conn, "outsider", PASSWORD, "바깥")
     project = create_project(conn, admin.id, "우리방", (owner.id,))
-    request_join(conn, member.id, project["id"])
-    decide_member(conn, owner.id, project["id"], member.id, "approve")
+    add_member(conn, owner.id, project["id"], member.id)
     sprint = create_sprint(
         conn,
         owner.id,

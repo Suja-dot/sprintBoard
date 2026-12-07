@@ -11,9 +11,9 @@ from PIL import Image
 from src import sprints as sprints_module
 from src.accounts import User, create_admin, signup
 from src.config import Settings
-from src.db import connect, init_schema
+from src.db import connect, init_schema, utc_now
 from src.models import SprintPlan
-from src.projects import create_project, decide_member, request_join
+from src.projects import clear_invite, create_project, join_by_code, make_invite
 from src.sprints import create_sprint
 
 TODAY = date(2026, 12, 4)
@@ -47,6 +47,14 @@ def make_settings(tmp_path: Path, api_key: str | None = None) -> Settings:
     )
 
 
+def add_member(conn, owner_id: int, project_id: int, user_id: int) -> None:
+    """담당자가 초대 코드를 만들어 건네고 그 사람이 코드로 참여한 뒤, 코드는 끈다(시험마다 코드가
+    없는 상태에서 시작)."""
+    code = make_invite(conn, owner_id, project_id)
+    join_by_code(conn, user_id, code, utc_now())
+    clear_invite(conn, owner_id, project_id)
+
+
 def make_user(conn, login_id: str, name: str, *, admin: bool = False) -> User:
     if admin:
         return create_admin(conn, login_id, PASSWORD, name)
@@ -67,8 +75,7 @@ def people(conn) -> dict[str, User]:
 def room(conn, people) -> dict:
     """담당자 owner, 승인된 참여자 member 가 있는 방."""
     project = create_project(conn, people["admin"].id, "우리방", (people["owner"].id,))
-    request_join(conn, people["member"].id, project["id"])
-    decide_member(conn, people["owner"].id, project["id"], people["member"].id, "approve")
+    add_member(conn, people["owner"].id, project["id"], people["member"].id)
     return project
 
 

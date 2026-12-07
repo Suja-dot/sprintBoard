@@ -129,11 +129,14 @@ def remaining_lock_minutes(locked_until: str | None, now: datetime) -> int:
     return int(left.total_seconds() // 60) + 1
 
 
-def next_failure_state(count: int, now: datetime) -> tuple[int, str | None]:
-    """실패 한 번을 더한 (count, locked_until). 한도에 닿으면 잠그고 횟수를 0 으로 되돌린다."""
+def next_failure_state(
+    count: int, now: datetime, lock_minutes: int = LOCK_MINUTES
+) -> tuple[int, str | None]:
+    """실패 한 번을 더한 (count, locked_until). 한도(5번)에 닿으면 lock_minutes 동안 잠그고 횟수를
+    0 으로 되돌린다. 로그인과 초대 코드(invite_code)가 함께 쓴다."""
     new_count = count + 1
     if new_count >= MAX_FAILURES:
-        return 0, (now + timedelta(minutes=LOCK_MINUTES)).isoformat(timespec="seconds")
+        return 0, (now + timedelta(minutes=lock_minutes)).isoformat(timespec="seconds")
     return new_count, None
 
 

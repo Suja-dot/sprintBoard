@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
+INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 BUSY_TIMEOUT_MS = 5000
 # 예전 판에서 이미 있는 표에 더한 칸 (새 표는 schema.sql 의 IF NOT EXISTS 가 만든다)
 ADDED_COLUMNS = (
@@ -18,6 +19,9 @@ ADDED_COLUMNS = (
     ("memos", "pin_failures", "INTEGER NOT NULL DEFAULT 0"),  # 판 3: 비밀번호를 틀린 횟수
     ("users", "ai_key", "TEXT"),  # 판 5: 내 정보에서 등록한 AI(Anthropic) API 키 (암호화, ai_keys)
     ("tasks", "purged_at", "TEXT"),  # 판 8: 쓰레기통 비우기
+    ("projects", "invite_code", "TEXT"),  # 판 10: 초대 코드 (부분 UNIQUE 색인은 schema.sql)
+    ("projects", "invite_created_at", "TEXT"),  # 판 10
+    ("projects", "invite_created_by", "INTEGER REFERENCES users(id)"),  # 판 10
 )
 
 
@@ -55,21 +59,30 @@ def init_schema(conn: sqlite3.Connection) -> None:
             _add_column(conn, table, column, declaration)
     conn.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
     if current >= 1:
-        # 판 3: 방 테마를 교실 하나로 합쳤다
-        conn.execute("UPDATE projects SET room_theme = 'classroom'")
-        # 판 4: '쓰는 중' 표를 메모·할 일이 함께 쓰는 writers 로 바꿨다. 45초면 사라지는 줄이라
-        # 옮기지 않고 버린다
-        conn.execute("DROP TABLE IF EXISTS memo_writers")
-        # 판 5: 검증중(review) 칸을 없앴다. 검증중이던 일은 맡은 사람의 진행중으로 옮긴다
-        conn.execute("UPDATE tasks SET status = 'doing' WHERE status = 'review'")
-        # 판 7: 판 6 에서 더했던 책상 배치(줄·모둠) 칸을 뺐다. 책상은 줄 배치 하나뿐이다
-        _drop_column(conn, "projects", "desk_layout")
-        if current < COINS_VERSION:
-            # 판 9: 코인이 생기기 전에 이미 완료한 일에도 완료한 사람에게 코인을 준다
-            from src.coins import backfill_done_tasks
-
-            backfill_done_tasks(conn)
+        _upgrade_rows(conn, current)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
+    """예전 판 DB 의 줄을 지금 판의 규칙에 맞게 고친다 (칸·표는 이미 더한 뒤)."""
+    # 판 3: 방 테마를 교실 하나로 합쳤다
+    conn.execute("UPDATE projects SET room_theme = 'classroom'")
+    # 판 4: '쓰는 중' 표를 메모·할 일이 함께 쓰는 writers 로 바꿨다. 45초면 사라지는 줄이라
+    # 옮기지 않고 버린다
+    conn.execute("DROP TABLE IF EXISTS memo_writers")
+    # 판 5: 검증중(review) 칸을 없앴다. 검증중이던 일은 맡은 사람의 진행중으로 옮긴다
+    conn.execute("UPDATE tasks SET status = 'doing' WHERE status = 'review'")
+    # 판 7: 판 6 에서 더했던 책상 배치(줄·모둠) 칸을 뺐다. 책상은 줄 배치 하나뿐이다
+    _drop_column(conn, "projects", "desk_layout")
+    if current < COINS_VERSION:
+        # 판 9: 코인이 생기기 전에 이미 완료한 일에도 완료한 사람에게 코인을 준다
+        from src.coins import backfill_done_tasks
+
+        backfill_done_tasks(conn)
+    if current < INVITE_VERSION:
+        # 판 10: 참여 요청·승인을 초대 코드로 바꿨다. 기다리던 요청은 받아 줄 화면이 없어 지운다
+        # (요청한 사람은 코드를 받아 다시 참여). 내보낸 사람 기록('rejected')은 그대로 둔다
+        conn.execute("DELETE FROM memberships WHERE status = 'pending'")
 
 
 @contextmanager

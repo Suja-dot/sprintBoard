@@ -47,3 +47,69 @@ export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
   node.style.setProperty("--z", String(Math.round(to.y)));
   return true;
 }
+
+// --- 돌아다니는 사람들 공용 (교실 wander.js·복도 hall-people.js) ---------------------------------
+// 사람(walker)은 { member, node, x, y, busy, leaving, gone, until, plan } 를 가진다.
+
+export const between = (min, max) => min + Math.random() * (max - min);
+
+// choices: [[종류, 무게], ...] 에서 무게만큼의 확률로 하나
+export function weightedChoice(choices) {
+  const total = choices.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = Math.random() * total;
+  for (const [kind, weight] of choices) {
+    roll -= weight;
+    if (roll < 0) return kind;
+  }
+  return choices[0][0];
+}
+
+export function pathLength(from, points) {
+  let length = 0;
+  let at = from;
+  for (const point of points) {
+    length += Math.hypot(point.x - at.x, point.y - at.y);
+    at = point;
+  }
+  return length;
+}
+
+// 점들을 따라 걷는다. turn(facing) 이 걷는 방향의 모습을 정한다. 새로 걷기 시작하면(다른 할 일·나가기·
+// 화면 크기 바뀜 — walker.plan 이 바뀜) 하던 걸음은 그 자리에서 그친다. 끝까지 걸었으면 true
+export async function walkPath(walker, points, speed, turn) {
+  walker.plan += 1;
+  const plan = walker.plan;
+  for (const point of points) {
+    if (walker.gone || walker.plan !== plan) return false;
+    turn(walkFacing(point.x - walker.x, point.y - walker.y));
+    const from = { x: walker.x, y: walker.y };
+    walker.x = point.x;
+    walker.y = point.y;
+    if (!(await stepTo(walker.node, from, point, speed))) return false;
+  }
+  return !walker.gone && walker.plan === plan;
+}
+
+// 화면에서 거둔다 (걷던 중이면 그 자리에서 그친다)
+export function removeWalker(people, walker) {
+  walker.gone = true;
+  walker.node.getAnimations().forEach((animation) => animation.cancel());
+  walker.node.remove();
+  people.delete(walker.member.id);
+}
+
+// 하던 일을 마친(머무를 시간이 지난) 사람마다 act(walker, walking, limit) 로 다음 할 일을 고르게 한다.
+// 산만하지 않게 한꺼번에 걷는 사람은 share(전체의 몫)까지만, 넘으면 retry(ms 범위)만큼 뒤로 미룬다
+export function forEachReady(people, { share, retry }, act) {
+  const now = performance.now();
+  const limit = Math.max(1, Math.ceil(people.size * share));
+  for (const walker of people.values()) {
+    if (walker.busy || walker.leaving || now < walker.until) continue;
+    const walking = [...people.values()].filter((other) => other.busy).length;
+    if (walking >= limit) {
+      walker.until = now + between(...retry);
+      continue;
+    }
+    act(walker, walking, limit);
+  }
+}

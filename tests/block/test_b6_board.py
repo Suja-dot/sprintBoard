@@ -7,7 +7,7 @@ import pytest
 from src import board, projects, sprints
 from src.errors import Conflict, PermissionDenied, ValidationError
 from src.models import MoveRequest, SprintPlan, TaskDraft, TaskEdit
-from tests.conftest import TODAY
+from tests.conftest import TODAY, add_member
 
 
 def create(conn, user, sprint, title="할 일", priority=2):
@@ -94,7 +94,7 @@ def test_admin_outside_room_only_watches(conn, people, sprint):
 
 def test_admin_works_after_joining(conn, people, sprint):
     admin = people["admin"]
-    projects.request_join(conn, admin.id, sprint["project_id"])
+    add_member(conn, admin.id, sprint["project_id"], admin.id)  # 관리자도 코드로 참여한다
     task = create(conn, people["member"], sprint)
     moved = board.move_task(conn, admin.id, task["id"], MoveRequest("doing"), task["version"])
     assert moved["assignee"]["id"] == admin.id

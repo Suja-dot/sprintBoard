@@ -1,11 +1,16 @@
-"""B13 presence 블록 시험: 쓰는 중(메모판 앞 메모·화이트보드 앞 할 일)의 표시·거두기·보드 버전."""
+"""B13 presence 블록 시험: 쓰는 중(메모판 앞 메모·화이트보드 앞 할 일)의 표시·거두기·보드 버전,
+그리고 복도에 지금 있는 사람(F25)."""
+
+from datetime import timedelta
 
 import pytest
 
-from src import board, memos, presence
+from src import accounts, board, characters, memos, presence
+from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
-from src.models import MemoDraft, TaskDraft
+from src.models import MemoDraft, TaskDraft, UserChanges
 from tests.block.conftest import HEADERS, ids, login
+from tests.conftest import image_bytes
 
 PIN = "1234"
 
@@ -101,3 +106,85 @@ def test_writing_api_puts_member_at_whiteboard(app):
     )
     # CSRF 머리말 없음
     assert member.post(url, json={"spot": "task", "writing": True}).status_code == 403
+
+
+# --- 복도 (F25) ---------------------------------------------------------------------------
+def _ids(people_list):
+    return [person["id"] for person in people_list]
+
+
+def test_hall_signal_shows_others_but_not_me(conn, people):
+    now = utc_now()
+    presence.hall_here(conn, people["member"].id, now)
+    presence.hall_here(conn, people["outsider"].id, now + timedelta(seconds=1))
+    seen = presence.hall_people(conn, people["member"].id, now + timedelta(seconds=2))
+    assert _ids(seen) == [people["outsider"].id]
+    assert seen[0]["name"] == "바깥" and seen[0]["character"]["kind"] == "preset"
+    # 들어온 순서 (되풀이해 알려도 들어온 때는 그대로)
+    presence.hall_here(conn, people["member"].id, now + timedelta(seconds=3))
+    order = presence.hall_people(conn, people["owner"].id, now + timedelta(seconds=4))
+    assert _ids(order) == [people["member"].id, people["outsider"].id]
+    assert order[0]["since"] == now.isoformat(timespec="seconds")
+
+
+def test_hall_people_expire_after_15_seconds(conn, people):
+    now = utc_now()
+    presence.hall_here(conn, people["member"].id, now)
+    viewer = people["owner"].id
+    assert _ids(presence.hall_people(conn, viewer, now + timedelta(seconds=14))) == [
+        people["member"].id
+    ]
+    assert presence.hall_people(conn, viewer, now + timedelta(seconds=16)) == []
+    # 다음 신호 때 오래된 줄은 지워지고, 돌아오면 새로 들어온 사람이 된다
+    presence.hall_here(conn, viewer, now + timedelta(seconds=20))
+    assert conn.execute("SELECT COUNT(*) FROM hall_presence").fetchone()[0] == 1
+    presence.hall_here(conn, people["member"].id, now + timedelta(seconds=21))
+    back = presence.hall_people(conn, viewer, now + timedelta(seconds=22))
+    assert back[0]["since"] == (now + timedelta(seconds=21)).isoformat(timespec="seconds")
+
+
+def test_hall_leave_removes_at_once(conn, people):
+    now = utc_now()
+    presence.hall_here(conn, people["member"].id, now)
+    presence.hall_leave(conn, people["member"].id)
+    assert presence.hall_people(conn, people["owner"].id, now) == []
+    presence.hall_leave(conn, people["member"].id)  # 없는데 또 나가도 괜찮다
+
+
+def test_inactive_users_are_not_in_hall(conn, people):
+    now = utc_now()
+    presence.hall_here(conn, people["outsider"].id, now)
+    accounts.admin_update_user(
+        conn, people["admin"].id, people["outsider"].id, UserChanges(is_active=False)
+    )
+    assert presence.hall_people(conn, people["member"].id, now) == []
+
+
+def test_photo_face_only_for_roommates_and_admin(conn, people, room):
+    now = utc_now()
+    characters.save_upload(conn, people["member"].id, image_bytes())
+    presence.hall_here(conn, people["member"].id, now)
+
+    def face(viewer):
+        return presence.hall_people(conn, people[viewer].id, now)[0]["character"]
+
+    assert face("owner")["photo_url"].startswith(f"/avatars/{people['member'].id}.png?v=")
+    assert face("admin")["has_photo"] is True and "photo_url" in face("admin")
+    stranger = face("outsider")
+    assert "photo_url" not in stranger and stranger["has_photo"] is False
+    assert stranger["preset_key"]  # 프리셋 모습은 보인다
+
+
+def test_hall_api_login_csrf_and_leave(app):
+    assert app.test_client().post("/api/hall/here", headers=HEADERS, json={}).status_code == 401
+    member = login(app.test_client(), "member")
+    owner = login(app.test_client(), "owner")
+    assert member.post("/api/hall/here", json={}).status_code == 403  # CSRF 머리말 없음
+    first = member.post("/api/hall/here", headers=HEADERS, json={})
+    assert first.status_code == 200 and first.get_json() == {"people": []}
+    seen = owner.post("/api/hall/here", headers=HEADERS, json={}).get_json()["people"]
+    assert [person["id"] for person in seen] == [ids(app)["member"]]
+    assert set(seen[0]) == {"id", "name", "character", "since"}
+    assert member.post("/api/hall/leave", headers=HEADERS, json={}).status_code == 200
+    assert owner.post("/api/hall/here", headers=HEADERS, json={}).get_json()["people"] == []
+    assert member.post("/api/hall/leave", json={}).status_code == 403

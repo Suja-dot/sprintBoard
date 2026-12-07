@@ -1,10 +1,14 @@
-"""B4 projects 블록 시험: 방 만들기·참여 승인·접근 권한."""
+"""B4 projects 블록 시험: 방 만들기·초대 코드 참여·내보내기·접근 권한·복도의 교실 목록."""
+
+from datetime import timedelta
 
 import pytest
 
-from src import projects
+from src import board, projects
+from src.db import init_schema, utc_now
 from src.errors import PermissionDenied, ValidationError
 from src.models import ProjectChanges
+from tests.conftest import add_member
 
 
 def test_anyone_creates_and_becomes_owner(conn, people):
@@ -77,60 +81,165 @@ def test_delete_project_removes_everything(conn, people, sprint):
         assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table  # noqa: S608
 
 
-def test_admin_join_is_approved_at_once(conn, people, room):
+def test_admin_joins_by_code_like_anyone(conn, people, room):
     assert not projects.is_participant(conn, people["admin"].id, room["id"])
-    projects.request_join(conn, people["admin"].id, room["id"])
+    add_member(conn, people["admin"].id, room["id"], people["admin"].id)
     assert projects.is_participant(conn, people["admin"].id, room["id"])
     assert projects.require_member(conn, people["admin"].id, room["id"]) == "admin"
 
 
-def test_outsider_blocked_until_approved(conn, people, room):
+def test_only_owner_or_admin_makes_sees_and_clears_code(conn, people, room):
+    owner, member = people["owner"].id, people["member"].id
+    assert projects.invite_of(conn, owner, room["id"]) is None
+    code = projects.make_invite(conn, owner, room["id"])
+    assert len(code) == 9 and code[4] == "-"
+    assert projects.invite_of(conn, owner, room["id"]) == code
+    assert projects.invite_of(conn, people["admin"].id, room["id"]) == code
+    for action in (projects.make_invite, projects.invite_of, projects.clear_invite):
+        with pytest.raises(PermissionDenied):
+            action(conn, member, room["id"])  # 일반 참여자는 코드를 못 본다
+        with pytest.raises(PermissionDenied):
+            action(conn, people["outsider"].id, room["id"])
+    projects.clear_invite(conn, people["admin"].id, room["id"])
+    assert projects.invite_of(conn, owner, room["id"]) is None
+    with pytest.raises(ValidationError, match="맞지 않아요"):
+        projects.join_by_code(conn, people["outsider"].id, code, utc_now())
+
+
+def test_new_code_replaces_old_one(conn, people, room):
+    old = projects.make_invite(conn, people["owner"].id, room["id"])
+    new = projects.make_invite(conn, people["owner"].id, room["id"])
+    assert new != old
+    with pytest.raises(ValidationError, match="초대 코드가 맞지 않아요"):
+        projects.join_by_code(conn, people["outsider"].id, old, utc_now())
+    assert projects.join_by_code(conn, people["outsider"].id, new, utc_now()) == room["id"]
+
+
+def test_join_by_code_makes_member_and_bumps_board(conn, people, room):
     outsider = people["outsider"].id
     with pytest.raises(PermissionDenied):
         projects.require_member(conn, outsider, room["id"])
-    projects.request_join(conn, outsider, room["id"])
-    with pytest.raises(PermissionDenied):
-        projects.require_member(conn, outsider, room["id"])
-    lobby = {item["id"]: item for item in projects.list_lobby(conn, outsider)}
-    assert lobby[room["id"]]["my_status"] == "pending"
-    assert lobby[room["id"]]["can_enter"] is False
-    projects.decide_member(conn, people["owner"].id, room["id"], outsider, "approve")
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    before = board.board_version(conn, people["owner"].id, room["id"])
+    # 소문자·하이픈 없음·공백도 같은 코드로 본다
+    typed = f" {code.replace('-', '').lower()} "
+    assert projects.join_by_code(conn, outsider, typed, utc_now()) == room["id"]
     assert projects.require_member(conn, outsider, room["id"]) == "member"
+    assert board.board_version(conn, people["owner"].id, room["id"]) == before + 1
+    assert outsider in projects.approved_member_ids(conn, room["id"])
 
 
-def test_member_cannot_approve(conn, people, room):
-    projects.request_join(conn, people["outsider"].id, room["id"])
+def test_already_member_gets_same_room_without_change(conn, people, room):
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    before = board.board_version(conn, people["owner"].id, room["id"])
+    assert projects.join_by_code(conn, people["owner"].id, code, utc_now()) == room["id"]
+    assert projects.join_by_code(conn, people["member"].id, code, utc_now()) == room["id"]
+    assert projects.require_member(conn, people["owner"].id, room["id"]) == "owner"  # 그대로
+    assert board.board_version(conn, people["owner"].id, room["id"]) == before
+
+
+def test_removed_member_can_come_back_with_code(conn, people, room):
+    member = people["member"].id
+    projects.remove_member(conn, people["owner"].id, room["id"], member)
     with pytest.raises(PermissionDenied):
-        projects.decide_member(
-            conn, people["member"].id, room["id"], people["outsider"].id, "approve"
-        )
+        projects.require_member(conn, member, room["id"])
+    removed = projects.list_members(conn, people["owner"].id, room["id"], "rejected")
+    assert [person["id"] for person in removed] == [member]
+    with pytest.raises(ValidationError, match="참여 중인 사람만"):
+        projects.remove_member(conn, people["owner"].id, room["id"], member)
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    projects.join_by_code(conn, member, code, utc_now())
+    assert projects.require_member(conn, member, room["id"]) == "member"
+
+
+def test_wrong_codes_lock_for_ten_minutes(conn, people, room):
+    outsider = people["outsider"].id
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    now = utc_now()
+    for _ in range(4):
+        with pytest.raises(ValidationError, match="맞지 않아요"):
+            projects.join_by_code(conn, outsider, "AAAA-BBBB", now)
+    with pytest.raises(PermissionDenied, match="10분 뒤"):
+        projects.join_by_code(conn, outsider, "AAAA-BBBB", now)
+    # 잠긴 동안은 맞는 코드도 안 된다
+    with pytest.raises(PermissionDenied, match="여러 번 틀렸어요"):
+        projects.join_by_code(conn, outsider, code, now + timedelta(minutes=9))
+    assert projects.join_by_code(conn, outsider, code, now + timedelta(minutes=11)) == room["id"]
+    # 다른 사람은 잠기지 않는다
+    with pytest.raises(ValidationError, match="맞지 않아요"):
+        projects.join_by_code(conn, people["member"].id, "AAAA-BBBB", now)
+
+
+def test_stale_read_cannot_clear_an_active_lock(conn, people, room, monkeypatch):
+    """두 요청이 동시에 들어와 한 요청이 잠기기 전의 값을 읽었더라도(잠금 검사를 지나침),
+    틀린 코드를 남길 때 트랜잭션 안에서 다시 읽으므로 걸린 잠금은 그대로 남는다."""
+    outsider = people["outsider"].id
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    now = utc_now()
+    for _ in range(4):
+        with pytest.raises(ValidationError):
+            projects.join_by_code(conn, outsider, "AAAA-BBBB", now)
     with pytest.raises(PermissionDenied):
-        projects.list_members(conn, people["member"].id, room["id"], "pending")
-
-
-def test_admin_can_approve_any_room(conn, people, room):
-    projects.request_join(conn, people["outsider"].id, room["id"])
-    projects.decide_member(conn, people["admin"].id, room["id"], people["outsider"].id, "approve")
-    assert projects.require_member(conn, people["outsider"].id, room["id"]) == "member"
-
-
-def test_reject_and_remove_block_access(conn, people, room):
-    projects.request_join(conn, people["outsider"].id, room["id"])
-    projects.decide_member(conn, people["owner"].id, room["id"], people["outsider"].id, "reject")
+        projects.join_by_code(conn, outsider, "AAAA-BBBB", now)  # 다른 요청이 잠갔다
+    locked = conn.execute("SELECT * FROM join_failures WHERE user_id = ?", (outsider,)).fetchone()
+    # 잠기기 전에 잠금 검사를 지나친 늦은 요청을 흉내 낸다
+    monkeypatch.setattr(projects, "_check_join_lock", lambda *_args: None)
+    with pytest.raises(PermissionDenied, match="여러 번 틀렸어요"):
+        projects.join_by_code(conn, outsider, "CCCC-DDDD", now + timedelta(seconds=1))
+    after = conn.execute("SELECT * FROM join_failures WHERE user_id = ?", (outsider,)).fetchone()
+    assert tuple(after) == tuple(locked)
+    monkeypatch.undo()
     with pytest.raises(PermissionDenied):
-        projects.require_member(conn, people["outsider"].id, room["id"])
-    projects.decide_member(conn, people["owner"].id, room["id"], people["member"].id, "remove")
+        projects.join_by_code(conn, outsider, code, now + timedelta(minutes=5))
+
+
+def test_wrong_codes_spread_over_time_do_not_lock(conn, people, room):
+    outsider = people["outsider"].id
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    start = utc_now()
+    for minute in (0, 3, 6, 9, 12, 15):  # 처음 틀린 때부터 10분이 지나면 새로 센다
+        with pytest.raises(ValidationError):
+            projects.join_by_code(conn, outsider, "AAAA-BBBB", start + timedelta(minutes=minute))
+    assert projects.join_by_code(conn, outsider, code, start + timedelta(minutes=16)) == room["id"]
+
+
+def test_badly_formed_code_rejected_without_counting(conn, people, room):
+    for typed in ("", "ABC", "ABCD-EFGH-J", "0000-0000"):
+        with pytest.raises(ValidationError, match="8자"):
+            projects.join_by_code(conn, people["outsider"].id, typed, utc_now())
+    assert conn.execute("SELECT COUNT(*) FROM join_failures").fetchone()[0] == 0
+
+
+def test_member_cannot_remove_and_removal_blocks_access(conn, people, room):
+    with pytest.raises(PermissionDenied):
+        projects.remove_member(conn, people["member"].id, room["id"], people["owner"].id)
+    projects.remove_member(conn, people["admin"].id, room["id"], people["member"].id)
     with pytest.raises(PermissionDenied):
         projects.require_member(conn, people["member"].id, room["id"])
-    # 거절된 사람은 다시 요청할 수 있다
-    projects.request_join(conn, people["outsider"].id, room["id"])
-    pending = projects.list_members(conn, people["owner"].id, room["id"], "pending")
-    assert [member["id"] for member in pending] == [people["outsider"].id]
 
 
 def test_owner_cannot_be_removed(conn, people, room):
     with pytest.raises(ValidationError, match="담당자"):
-        projects.decide_member(conn, people["admin"].id, room["id"], people["owner"].id, "remove")
+        projects.remove_member(conn, people["admin"].id, room["id"], people["owner"].id)
+
+
+def test_upgrade_to_version_10_drops_pending_requests(conn, people, room):
+    conn.execute(
+        "INSERT INTO memberships (project_id, user_id, role, status, requested_at)"
+        " VALUES (?, ?, 'member', 'pending', 'now')",
+        (room["id"], people["outsider"].id),
+    )
+    projects.remove_member(conn, people["owner"].id, room["id"], people["member"].id)
+    conn.execute("PRAGMA user_version = 9")
+    init_schema(conn)
+    statuses = dict(
+        conn.execute(
+            "SELECT user_id, status FROM memberships WHERE project_id = ?", (room["id"],)
+        ).fetchall()
+    )
+    assert people["outsider"].id not in statuses  # 기다리던 요청은 지운다
+    assert statuses[people["member"].id] == "rejected"  # 내보낸 기록은 남는다
+    assert statuses[people["owner"].id] == "approved"
 
 
 def test_change_owners_keeps_old_owner_as_member(conn, people, room):
@@ -146,8 +255,28 @@ def test_shares_project(conn, people, room):
     assert not projects.shares_project(conn, people["owner"].id, people["outsider"].id)
 
 
-def test_lobby_lists_all_rooms_with_owner_names(conn, people, room):
-    rooms = projects.list_lobby(conn, people["outsider"].id)
-    assert rooms[0]["name"] == "우리방"
+def test_lobby_lists_only_my_rooms(conn, people, room):
+    other = projects.create_project(conn, people["outsider"].id, "남의방")
+    rooms = projects.list_lobby(conn, people["member"].id)
+    assert [item["id"] for item in rooms] == [room["id"]]
+    assert "남의방" not in str(rooms) and other["id"] not in [item["id"] for item in rooms]
     assert rooms[0]["owner_names"] == "담당"
     assert rooms[0]["member_count"] == 2
+    assert rooms[0]["joined"] is True and rooms[0]["is_owner"] is False
+    assert projects.list_lobby(conn, people["owner"].id)[0]["is_owner"] is True
+    outsider_rooms = projects.list_lobby(conn, people["outsider"].id)
+    assert [item["name"] for item in outsider_rooms] == ["남의방"]
+    # 내보내지면 복도에서도 빠진다
+    projects.remove_member(conn, people["owner"].id, room["id"], people["member"].id)
+    assert projects.list_lobby(conn, people["member"].id) == []
+
+
+def test_admin_lobby_shows_all_rooms_joined_first(conn, people, room):
+    projects.create_project(conn, people["outsider"].id, "가나다방")
+    projects.create_project(conn, people["admin"].id, "하하방")
+    rooms = projects.list_lobby(conn, people["admin"].id)
+    assert [(item["name"], item["joined"]) for item in rooms] == [
+        ("하하방", True),
+        ("가나다방", False),
+        ("우리방", False),
+    ]

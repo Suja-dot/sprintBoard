@@ -1,12 +1,15 @@
-"""B4 projects: 프로젝트(방)·담당자·참여 승인, 그리고 접근 권한 판정.
+"""B4 projects: 프로젝트(방)·담당자·초대 코드 참여·내보내기, 그리고 접근 권한 판정.
 
 방은 가입한 누구나 만들 수 있고(만든 사람이 담당자), 관리자나 그 방 담당자가 없앨 수 있다.
+참여는 담당자가 만든 초대 코드로만 한다(2026-12-07, 예전의 참여 요청·승인은 없앴다).
 할 일을 붙이고 옮기는 일(과제 진행)은 그 방 참여자만 한다 — 관리자도 참여자가 아니면 보기만 한다.
 """
 
 import sqlite3
+from datetime import datetime
 
-from src.accounts import get_user, is_admin, require_admin
+from src import invite_code
+from src.accounts import get_user, is_admin, remaining_lock_minutes, require_admin
 from src.db import row_dict, transaction, utc_now_iso
 from src.errors import NotFound, PermissionDenied, ValidationError
 from src.models import ProjectChanges
@@ -14,12 +17,13 @@ from src.models import ProjectChanges
 ROOM_THEME = "classroom"  # 방 테마는 교실 하나로 합쳤다
 MAX_PROJECT_NAME = 30
 MAX_ROOMS_PER_USER = 10  # 관리자가 아닌 사람이 만들 수 있는 방 수
-DECISIONS = ("approve", "reject", "remove")
 ROLE_ADMIN = "admin"
 ROLE_OWNER = "owner"
 ROLE_MEMBER = "member"
-NOT_MEMBER_MSG = "이 방의 담당자 승인을 받아야 볼 수 있어요."
+NOT_MEMBER_MSG = "이 교실 참여자만 볼 수 있어요. 담당자에게 초대 코드를 받아 참여해 주세요."
 NOT_PARTICIPANT_MSG = "이 방 참여자만 할 일을 붙이거나 옮길 수 있어요."
+WRONG_CODE_MSG = "초대 코드가 맞지 않아요"
+JOIN_LOCKED_MSG = "초대 코드를 여러 번 틀렸어요."
 
 
 def get_project(conn: sqlite3.Connection, project_id: int) -> dict:
@@ -190,84 +194,167 @@ def can_manage(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
 
 
 def list_lobby(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """복도에 보이는 교실. 내가 참여한(승인된) 교실만 — 남의 교실은 이름도 보이지 않는다.
+
+    관리자는 모든 교실을 본다(참여한 교실이 먼저, 그다음 나머지. 참여하지 않은 교실은 볼 수만).
+    """
+    admin = is_admin(conn, user_id)
     rows = conn.execute(
-        "SELECT p.id, p.name, p.room_theme, m.status AS my_status, m.role AS my_role,"
+        "SELECT p.id, p.name, p.room_theme, m.role AS my_role, m.user_id IS NOT NULL AS joined,"
         " (SELECT COUNT(*) FROM memberships x WHERE x.project_id = p.id"
         "  AND x.status = 'approved') AS member_count,"
         " (SELECT GROUP_CONCAT(u.display_name, ', ') FROM memberships o"
         "  JOIN users u ON u.id = o.user_id WHERE o.project_id = p.id"
         "  AND o.role = 'owner') AS owner_names"
         " FROM projects p LEFT JOIN memberships m ON m.project_id = p.id AND m.user_id = ?"
-        " ORDER BY p.name",
-        (user_id,),
+        "  AND m.status = 'approved'"
+        " WHERE ? OR m.user_id IS NOT NULL"
+        " ORDER BY m.user_id IS NULL, p.name",
+        (user_id, int(admin)),
     ).fetchall()
-    admin = is_admin(conn, user_id)
-    return [_lobby_room(dict(row), admin) for row in rows]
+    return [_lobby_room(dict(row)) for row in rows]
 
 
-def _lobby_room(row: dict, admin: bool) -> dict:
-    status = row.pop("my_status") or "none"
+def _lobby_room(row: dict) -> dict:
     role = row.pop("my_role")
-    row["my_status"] = status
-    row["is_owner"] = role == ROLE_OWNER and status == "approved"
-    row["can_enter"] = status == "approved" or admin
+    row["joined"] = bool(row["joined"])
+    row["is_owner"] = role == ROLE_OWNER
     row["owner_names"] = row["owner_names"] or ""
     return row
 
 
-def request_join(conn: sqlite3.Connection, user_id: int, project_id: int) -> None:
-    """참여 요청. 관리자는 누구를 들일지 정할 수 있는 사람이라 요청하면 바로 참여자가 된다."""
-    get_project(conn, project_id)
-    membership = _membership(conn, user_id, project_id)
-    if membership and membership["status"] == "approved":
-        raise ValidationError("이미 이 방의 참여자예요.")
-    admin = is_admin(conn, user_id)
-    if membership and membership["status"] == "pending" and not admin:
-        return
+# --- 초대 코드 (F4) -----------------------------------------------------------------------
+def make_invite(conn: sqlite3.Connection, actor_id: int, project_id: int) -> str:
+    """담당자·관리자가 새 초대 코드를 만든다. 예전 코드는 바로 더 안 된다.
+
+    돌려주는 값은 화면에 보이는 모양(ABCD-EFGH).
+    """
+    require_owner(conn, actor_id, project_id)
+    with transaction(conn):
+        code = invite_code.new_code()
+        # 31^8 가지라 겹칠 일은 거의 없지만, 겹치면 부분 UNIQUE 가 막기 전에 다시 뽑는다
+        while conn.execute("SELECT 1 FROM projects WHERE invite_code = ?", (code,)).fetchone():
+            code = invite_code.new_code()
+        conn.execute(
+            "UPDATE projects SET invite_code = ?, invite_created_at = ?, invite_created_by = ?"
+            " WHERE id = ?",
+            (code, utc_now_iso(), actor_id, project_id),
+        )
+    return invite_code.display(code)
+
+
+def clear_invite(conn: sqlite3.Connection, actor_id: int, project_id: int) -> None:
+    """초대 코드 끄기. 다시 만들 때까지 아무 코드로도 들어올 수 없다."""
+    require_owner(conn, actor_id, project_id)
+    with transaction(conn):
+        conn.execute(
+            "UPDATE projects SET invite_code = NULL, invite_created_at = NULL,"
+            " invite_created_by = NULL WHERE id = ?",
+            (project_id,),
+        )
+
+
+def invite_of(conn: sqlite3.Connection, actor_id: int, project_id: int) -> str | None:
+    """지금 초대 코드(보이는 모양). 담당자·관리자만 본다 — 일반 참여자가 마음대로 사람을 들이지
+    않게."""
+    require_owner(conn, actor_id, project_id)
+    code = get_project(conn, project_id)["invite_code"]
+    return invite_code.display(code) if code else None
+
+
+def _join_locked(locked_until: str | None, now: datetime) -> PermissionDenied | None:
+    """잠겨 있으면 남은 분을 알리는 예외, 아니면 None."""
+    minutes = remaining_lock_minutes(locked_until, now)
+    if not minutes:
+        return None
+    return PermissionDenied(f"{JOIN_LOCKED_MSG} {minutes}분 뒤에 다시 해 주세요.")
+
+
+def _check_join_lock(conn: sqlite3.Connection, user_id: int, now: datetime) -> None:
+    row = conn.execute(
+        "SELECT locked_until FROM join_failures WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    locked = _join_locked(row["locked_until"] if row else None, now)
+    if locked:
+        raise locked
+
+
+def _record_join_failure(conn: sqlite3.Connection, user_id: int, now: datetime) -> str | None:
+    """틀린 코드 한 번을 남긴다. 잠겨 있게 됐으면(이번에 잠갔거나 그사이 다른 요청이 잠갔으면)
+    잠금 끝 시각.
+
+    읽고 계산하고 쓰는 것을 한 트랜잭션(BEGIN IMMEDIATE)으로 묶는다. 밖에서 읽은 값으로 쓰면 동시에
+    들어온 요청이 횟수를 덮어쓰거나 걸린 잠금을 풀어 버릴 수 있다.
+    """
+    with transaction(conn):
+        row = conn.execute(
+            "SELECT count, window_start, locked_until FROM join_failures WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if row and remaining_lock_minutes(row["locked_until"], now):
+            return row["locked_until"]
+        count, window_start, locked_until = invite_code.next_failure(
+            row["count"] if row else 0, row["window_start"] if row else None, now
+        )
+        conn.execute(
+            "INSERT INTO join_failures (user_id, count, window_start, locked_until)"
+            " VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET count = excluded.count,"
+            " window_start = excluded.window_start, locked_until = excluded.locked_until",
+            (user_id, count, window_start, locked_until),
+        )
+    return locked_until
+
+
+def _admit(conn: sqlite3.Connection, user_id: int, project_id: int) -> None:
+    """코드로 들어온 사람을 참여자로. 내보내졌던 줄은 다시 참여자로 고친다."""
     now = utc_now_iso()
-    status, decided_by, decided_at = (
-        ("approved", user_id, now) if admin else ("pending", None, None)
-    )
     with transaction(conn):
         conn.execute(
             "INSERT INTO memberships"
             " (project_id, user_id, role, status, requested_at, decided_by, decided_at)"
-            " VALUES (?, ?, 'member', ?, ?, ?, ?)"
-            " ON CONFLICT(project_id, user_id) DO UPDATE SET status = excluded.status,"
-            " requested_at = excluded.requested_at, decided_by = excluded.decided_by,"
-            " decided_at = excluded.decided_at",
-            (project_id, user_id, status, now, decided_by, decided_at),
+            " VALUES (?, ?, ?, 'approved', ?, ?, ?)"
+            " ON CONFLICT(project_id, user_id) DO UPDATE SET role = excluded.role,"
+            " status = 'approved', requested_at = excluded.requested_at,"
+            " decided_by = excluded.decided_by, decided_at = excluded.decided_at",
+            (project_id, user_id, ROLE_MEMBER, now, user_id, now),
         )
-        if admin:
-            bump_version(conn, project_id)
+        bump_version(conn, project_id)
 
 
-def _next_status(membership: dict | None, decision: str) -> str:
-    if decision not in DECISIONS:
-        raise ValidationError("approve·reject·remove 중 하나를 골라 주세요.")
-    if membership is None:
-        raise NotFound("참여 요청을 찾을 수 없어요.")
-    if decision == "remove":
-        if membership["role"] == ROLE_OWNER:
-            raise ValidationError("담당자는 내보낼 수 없어요. 관리자가 담당자를 먼저 바꿔 주세요.")
-        if membership["status"] != "approved":
-            raise ValidationError("참여 중인 사람만 내보낼 수 있어요.")
-        return "rejected"
-    if membership["status"] != "pending":
-        raise ValidationError("기다리는 참여 요청이 아니에요.")
-    return "approved" if decision == "approve" else "rejected"
+def join_by_code(conn: sqlite3.Connection, user_id: int, code: str | None, now: datetime) -> int:
+    """초대 코드로 참여해 그 교실 id 를 돌려준다. 이미 참여 중이면 그 id 만 (아무것도 바꾸지 않음).
+
+    틀리면 ValidationError, 10분 안에 5번 틀리면 10분 동안 PermissionDenied(남은 분).
+    """
+    get_user(conn, user_id)
+    _check_join_lock(conn, user_id, now)
+    normalized = invite_code.normalize(code)
+    row = conn.execute("SELECT id FROM projects WHERE invite_code = ?", (normalized,)).fetchone()
+    if row is None:
+        # 이번에 잠겼으면 다음에 넣어 보고서야 알지 않게 바로 알린다
+        locked = _join_locked(_record_join_failure(conn, user_id, now), now)
+        if locked:
+            raise locked
+        raise ValidationError(WRONG_CODE_MSG)
+    if not is_participant(conn, user_id, row["id"]):
+        _admit(conn, user_id, row["id"])
+    return row["id"]
 
 
-def decide_member(
-    conn: sqlite3.Connection, actor_id: int, project_id: int, user_id: int, decision: str
-) -> None:
+def remove_member(conn: sqlite3.Connection, actor_id: int, project_id: int, user_id: int) -> None:
+    """담당자·관리자가 참여자를 내보낸다. 담당자는 못 내보낸다. 기록은 'rejected' 로 남고, 코드를
+    다시 받으면 또 들어올 수 있다."""
     require_owner(conn, actor_id, project_id)
-    status = _next_status(_membership(conn, user_id, project_id), decision)
+    membership = _membership(conn, user_id, project_id)
+    if membership is None or membership["status"] != "approved":
+        raise ValidationError("참여 중인 사람만 내보낼 수 있어요.")
+    if membership["role"] == ROLE_OWNER:
+        raise ValidationError("담당자는 내보낼 수 없어요. 관리자가 담당자를 먼저 바꿔 주세요.")
     with transaction(conn):
         conn.execute(
-            "UPDATE memberships SET status = ?, decided_by = ?, decided_at = ?"
+            "UPDATE memberships SET status = 'rejected', decided_by = ?, decided_at = ?"
             " WHERE project_id = ? AND user_id = ?",
-            (status, actor_id, utc_now_iso(), project_id, user_id),
+            (actor_id, utc_now_iso(), project_id, user_id),
         )
         bump_version(conn, project_id)
 
@@ -275,7 +362,7 @@ def decide_member(
 def list_members(
     conn: sqlite3.Connection, actor_id: int, project_id: int, status: str | None = None
 ) -> list[dict]:
-    """status 가 없으면 승인된 참여자. 기다리는·거절된 목록은 담당자만 본다."""
+    """status 가 없으면 승인된 참여자. 내보낸('rejected') 목록은 담당자만 본다."""
     wanted = status or "approved"
     if wanted == "approved":
         require_member(conn, actor_id, project_id)
@@ -317,6 +404,15 @@ def bump_rooms_of(conn: sqlite3.Connection, user_id: int) -> None:
             " WHERE id IN (SELECT project_id FROM memberships WHERE user_id = ?)",
             (user_id,),
         )
+
+
+def can_see_photo(conn: sqlite3.Connection, viewer_id: int, owner_id: int) -> bool:
+    """사진 얼굴은 본인·관리자·같은 교실 사람만 본다 (`/avatars` 와 복도 사람들이 같은 규칙)."""
+    return (
+        viewer_id == owner_id
+        or is_admin(conn, viewer_id)
+        or shares_project(conn, viewer_id, owner_id)
+    )
 
 
 def shares_project(conn: sqlite3.Connection, user_a: int, user_b: int) -> bool:

@@ -7,7 +7,7 @@ import pytest
 from src import board, report, sprints
 from src.errors import PermissionDenied
 from src.models import MoveRequest, SprintPlan, TaskDraft
-from tests.conftest import TODAY, make_user
+from tests.conftest import TODAY, add_member, make_user
 
 
 def add(conn, user, sprint_id, title):
@@ -73,11 +73,8 @@ def test_past_sprint_report_excludes_carried_originals(conn, people, two_sprints
 
 
 def test_same_name_members_are_counted_separately(conn, people, room, sprint):
-    from src.projects import decide_member, request_join
-
     twin = make_user(conn, "member2", "참여")
-    request_join(conn, twin.id, room["id"])
-    decide_member(conn, people["owner"].id, room["id"], twin.id, "approve")
+    add_member(conn, people["owner"].id, room["id"], twin.id)
     finish(conn, people["member"], add(conn, people["member"], sprint["id"], "일 하나"))
     built = report.build_report(conn, people["member"].id, sprint["id"], TODAY)
     same_name = [m["done_count"] for m in built["members"]["items"] if m["name"] == "참여"]

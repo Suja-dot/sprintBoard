@@ -229,8 +229,14 @@ def test_walkers_face_where_they_go_and_workers_face_their_monitor():
     for pose in ("walking-side", "carrying-side", "working"):
         assert f'"{pose}"' in character_js, pose
     assert "export function walkFacing(dx, dy)" in (js_dir / "walk.js").read_text(encoding="utf-8")
-    for name in ("wander.js", "lobby.js", "office.js"):
+    for name in ("lobby.js", "office.js"):
         assert "walkFacing(" in (js_dir / name).read_text(encoding="utf-8"), name
+    # 교실·복도 돌아다니기는 walk.js 의 walkPath 가 걷는 방향(walkFacing)으로 모습을 정한다
+    assert "turn(walkFacing(point.x - walker.x, point.y - walker.y));" in (
+        js_dir / "walk.js"
+    ).read_text(encoding="utf-8")
+    for name in ("wander.js", "hall-people.js"):
+        assert "walkPath(" in (js_dir / name).read_text(encoding="utf-8"), name
     assert ".face-left > .char" in character_css
     assert 'personNode(member, "working")' in (js_dir / "office.js").read_text(encoding="utf-8")
     plate = office_css[office_css.index(".door-plate {") :]
@@ -384,10 +390,10 @@ def test_task_writer_stands_at_whiteboard(app):
     assert 'el("span", { class: "write-bubble", "aria-hidden": "true" })' in office_js
 
 
-def test_lobby_pages_with_arrows_and_locked_doors(app):
+def test_lobby_pages_with_arrows_and_only_my_doors(app):
     """복도는 한 줄: 교실이 많으면 양 끝 화살표로 옆 복도로 넘어가고(걸어가며 화면이 밀린다),
-    참여하지 않은 교실은 불이 꺼져 있고 문에 작은 자물쇠가 걸려 있다. 자물쇠를 누르면 참여 요청
-    (폴리스 라인·ACCESS DENIED·'참여 요청' 쪽지는 없다)."""
+    복도에는 내 교실 문만 있어 모두 불이 켜져 있다 (2026-12-07: 불 꺼진 교실·자물쇠·'승인 대기'
+    쪽지·참여 요청 창은 없앴다)."""
     html = login(app.test_client(), "member").get("/").get_data(as_text=True)
     for piece in ('id="hall-track"', 'id="hall-prev"', 'id="hall-next"', 'id="hall-page"'):
         assert piece in html, piece
@@ -397,33 +403,35 @@ def test_lobby_pages_with_arrows_and_locked_doors(app):
         "function doorsPerPage()",
         "hall.queued = step",
         "pageOf(from)",
-        "STATE_ORDER[roomState(a)]",
-        "function doorLock(room, pending)",
-        'el("div", { class: "classroom-door" }',
-        "onclick: () => visit(room.id, () => knock(room), true)",
+        "hall.rooms = rooms;",
+        'el("a", { class: "classroom-door", href: `/p/${room.id}`',
     ):
         assert piece in lobby_js, piece
-    # 문에 '참여 요청' 쪽지는 없다
-    for gone in ("ACCESS DENIED", "policeTape", ': "참여 요청")', "다시 요청 가능"):
+    for gone in (
+        "ACCESS DENIED",
+        "policeTape",
+        "doorLock",
+        "knock",
+        "padlock",
+        "승인 대기",
+        "참여를 요청",
+        "/join`",
+        "STATE_ORDER",
+    ):
         assert gone not in lobby_js, gone
     office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    for gone in (".door-lock", ".door-note", "knocking", ":not(.is-open)", "--glass-dark"):
+        assert gone not in office_css, gone
     for piece in (
-        ".door-lock {",
-        ".classroom.knocking .door-lock img {",
         ".hall-next img {",
         "repeat(var(--per-page, 1), minmax(0, 1fr))",
         ".classrooms.from-right {",
     ):
         assert piece in office_css, piece
     assert ".door-tape" not in office_css
-    lock = office_css[office_css.index(".door-lock {") :]
-    lock = lock[: lock.index("}")]
-    # 그림은 작아도 누르는 곳은 44px
-    assert "min-width: var(--tap)" in lock and "min-height: var(--tap)" in lock
     tokens = (CSS_DIR / "tokens.css").read_text(encoding="utf-8")
-    assert "--glass-dark:" in tokens  # 불 꺼진 유리창
-    padlock = (SRC / "static" / "img" / "padlock.svg").read_text(encoding="utf-8")
-    assert 'shape-rendering="crispEdges"' in padlock
+    assert "--glass-lit:" in tokens and "--glass-dark" not in tokens  # 복도의 교실은 모두 불이 켜짐
+    assert not (SRC / "static" / "img" / "padlock.svg").exists()
     # 옆 복도에서 밀려 들어오는 문들은 움직이지 않는 창(.hall-view)에서 잘린다
     assert '<div class="hall-view" id="hall-view">' in html
     view = office_css[office_css.index(".hall-view {") :]
@@ -640,10 +648,9 @@ def test_trash_shows_heap_not_count_and_can_be_emptied(app):
         ), name
 
 
-def test_sprint_switch_wipes_diagonally_and_lock_hangs_on_handle():
-    """스프린트를 바꿀 때 지우개·마커는 비스듬한 선을 따라 대각선으로 오가고(자연스러운
-    ease-in-out),
-    복도의 자물쇠는 오른쪽 문짝 손잡이에 걸린다."""
+def test_sprint_switch_wipes_diagonally():
+    """스프린트를 바꿀 때 지우개·마커는 비스듬한 선을 따라 대각선으로 오간다(자연스러운
+    ease-in-out). (복도의 자물쇠는 2026-12-07 초대 코드로 바꾸며 없앴다.)"""
     wipe_js = (SRC / "static" / "js" / "board-wipe.js").read_text(encoding="utf-8")
     for piece in (
         "function edgeEnds(edge, slant, lean)",
@@ -655,10 +662,6 @@ def test_sprint_switch_wipes_diagonally_and_lock_hangs_on_handle():
     ):
         assert piece in wipe_js, piece
     assert "inset(" not in wipe_js and "steps(" not in wipe_js
-    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
-    lock = office_css[office_css.index(".door-lock {") :]
-    lock = lock[: lock.index("}")]
-    assert "left: calc(100% - 0.4rem - var(--px))" in lock and "top: 5.5rem" in lock
 
 
 def test_themed_confirm_school_name_and_topbar_icons(app):
@@ -683,8 +686,8 @@ def test_themed_confirm_school_name_and_topbar_icons(app):
     assert (
         "export function askConfirm(" in api_js and "export async function setTopbarFace(" in api_js
     )
-    lobby_js = (js_dir / "lobby.js").read_text(encoding="utf-8")
-    assert 'askConfirm({ title: "참여 요청"' in lobby_js and "icon: LOCK_SRC" in lobby_js
+    manage_js = (js_dir / "manage.js").read_text(encoding="utf-8")
+    assert 'askConfirm({ title: "새 코드 만들기"' in manage_js
     assert "setTopbarFace(character)" in (js_dir / "me.js").read_text(encoding="utf-8")
     base_css = (CSS_DIR / "base.css").read_text(encoding="utf-8")
     for piece in (".confirm-dialog {", ".me-link {", ".icon-btn {"):
@@ -707,10 +710,11 @@ def test_hallway_windows_between_doors_and_slower_motion():
         ".win-curtain,",
         ".win-blind {",
         ".prop-flower {",
-        ".classroom.is-open .win-glass {",
         "--door-slot: 20rem;",
     ):
         assert piece in office_css, piece
+    glass = office_css[office_css.index(".win-glass {") :]
+    assert "background: var(--glass-lit)" in glass[: glass.index("}")]
     for name in ("win-flower.svg", "win-cactus.svg", "win-drawing.svg"):
         assert 'shape-rendering="crispEdges"' in (SRC / "static" / "img" / name).read_text(
             encoding="utf-8"
@@ -814,3 +818,129 @@ def test_coins_in_topbar_and_shop_at_hallway_start(app):
         assert 'shape-rendering="crispEdges"' in (SRC / "static" / "img" / name).read_text(
             encoding="utf-8"
         )
+
+
+def test_lobby_join_button_dialog_and_empty_note(app):
+    """복도 아래 '프로젝트 추가' 왼쪽에 같은 모양의 '프로젝트 참여' 단추, 누르면 도트풍 창에
+    초대 코드 한 칸. 성공하면 복도를 새로 그리고 내 캐릭터가 그 교실 문으로 걸어 들어간다.
+    교실이 없으면 안내 쪽지 (F3·F4)."""
+    html = login(app.test_client(), "outsider").get("/").get_data(as_text=True)
+    actions = html[html.index('<div class="lobby-actions">') :]
+    actions = actions[: actions.index("</div>")]
+    assert actions.index('id="join-class"') < actions.index('id="create-class"')
+    assert 'class="btn btn-primary join-class" id="join-class"' in actions
+    assert ">프로젝트 참여</button>" in actions
+    dialog = html[html.index('<dialog id="join-dialog"') :]
+    dialog = dialog[: dialog.index("</dialog>")]
+    for piece in (
+        'class="dialog-head"',
+        'id="join-title">프로젝트 참여</h2>',
+        'id="join-code"',
+        'placeholder="ABCD-EFGH"',
+        'id="join-error"',
+        'id="join-submit"',
+    ):
+        assert piece in dialog, piece
+    hallway = html[html.index('id="hallway"') : html.index("</section>")]
+    assert 'id="hall-empty" hidden' in hallway and "프로젝트 참여" in hallway
+    assert 'id="hall-people"' in hallway
+    lobby_js = (SRC / "static" / "js" / "lobby.js").read_text(encoding="utf-8")
+    for piece in (
+        'api("/api/join", { method: "POST", body: { code: $("join-code").value } })',
+        "walkIn(roomId);",
+        '$("hall-empty").hidden = hall.rooms.length > 0;',
+        'sendOnLeave("/api/hall/leave", {})',
+        'api("/api/hall/here", { method: "POST", body: {} })',
+        "if (document.hidden || hallState.leaving || hallState.beat) return;",
+        "if (hallState.beat) await hallState.beat;",
+        "hallState.leaving = true;",
+        "setInterval(hallBeat, HALL_BEAT_MS);",
+        'window.addEventListener("pagehide", leaveHall);',
+        "crowd.show(hall.page, count);",
+        "crowd.resettle();",
+    ):
+        assert piece in lobby_js, piece
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    actions_css = office_css[office_css.index(".lobby-actions {") :]
+    assert "gap: var(--space-2)" in actions_css[: actions_css.index("}")]
+
+
+def test_manage_page_has_invite_code_instead_of_requests(app):
+    """담당자 관리의 '참여 요청' 칸은 '초대 코드' 칸으로: 지금 코드(크게)·복사·새 코드 만들기(있으면
+    확인 창)·코드 끄기. 내보내기는 그대로."""
+    html = login(app.test_client(), "owner").get(f"/p/{ids(app)['project']}/manage")
+    html = html.get_data(as_text=True)
+    assert "참여 요청" not in html and "pending-list" not in html
+    for piece in ('id="invite-code"', 'id="invite-copy"', 'id="invite-new"', 'id="invite-off"'):
+        assert piece in html, piece
+    assert ">새 코드 만들기</button>" in html and ">코드 끄기</button>" in html
+    manage_js = (SRC / "static" / "js" / "manage.js").read_text(encoding="utf-8")
+    for piece in (
+        "const inviteUrl = `/api/projects/${projectId}/invite`;",
+        "navigator.clipboard.writeText(inviteCode)",
+        "if (inviteCode) {",
+        "/members/${member.id}/remove`",
+    ):
+        assert piece in manage_js, piece
+    for gone in ("status=pending", "decision", "pendingItem"):
+        assert gone not in manage_js, gone
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    code = office_css[office_css.index(".invite-code {") :]
+    assert "font-size: var(--fs-6)" in code[: code.index("}")]
+
+
+def test_hall_people_walk_chat_and_stay_still_when_reduced():
+    """복도에 함께 있기(F25): 다른 사람들은 쪽마다 최대 12명, 걷기는 walk.js, 이야기는 교실의
+    chat 모양·CSS 를 같이 쓰고, 한꺼번에 걷는 사람은 1/3, 움직임 줄이기면 서 있기만. 문·단추를
+    가리지 않고 이름은 F23 말풍선."""
+    js_dir = SRC / "static" / "js"
+    people_js = (js_dir / "hall-people.js").read_text(encoding="utf-8")
+    for piece in (
+        "walkPath(walker, points, speed,",
+        "forEachReady(people, { share: WALKERS_SHARE, retry: RETRY_MS }",
+        "removeWalker(people, walker);",
+        'import { drawCharacter, nameBubble } from "./character.js";',
+        "const MAX_PER_PAGE = 12;",
+        "const WALKERS_SHARE = 1 / 3;",
+        'el("span", { class: "talk-bubble", "aria-hidden": "true" })',
+        'setPose(walker, "standing-side", { left: chat.left, mood: "chat" });',
+        'walker.node.classList.toggle("talk-1", chat.second);',
+        "if (document.hidden || reduced() || !people.size) return;",
+        "if (!comeIn || reduced()) {",
+        "document.elementsFromPoint(x, y)",
+        "controlBelow(event.clientX, event.clientY)?.click();",
+        # 터치: 아래에 문·단추가 있으면 그것을, 없을 때만 이름을
+        "if (control) control.click();",
+        'else holder.classList.toggle("show-name");',
+        ".slice(0, MAX_PER_PAGE)",
+    ):
+        assert piece in people_js, piece
+    assert "export function nameBubble(member, ...extra)" in (js_dir / "character.js").read_text(
+        encoding="utf-8"
+    )
+    assert "function nameBubble" not in (js_dir / "office.js").read_text(encoding="utf-8")
+    # 교실·복도가 공용 도우미(walk.js)를 쓰고 같은 것을 따로 두지 않는다
+    for name in ("wander.js", "hall-people.js"):
+        code = (js_dir / name).read_text(encoding="utf-8")
+        for gone in (
+            "const between =",
+            "function weightedChoice(",
+            "function pathLength(",
+            "const plan = walker.plan",
+        ):
+            assert gone not in code, (name, gone)
+    # 사람 층은 교실·복도가 같은 .people-layer 규칙을 쓴다. 복도 층에는 z-index 가 없다('나'와 앞뒤)
+    office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
+    layer = office_css[office_css.index(".people-layer {") :]
+    layer = layer[: layer.index("}")]
+    assert "pointer-events: none" in layer and "z-index" not in layer
+    person = office_css[office_css.index(".people-layer > .person {") :]
+    assert "pointer-events: auto" in person[: person.index("}")]
+    assert ".hall-people {" not in office_css and ".hall-person {" not in office_css
+    lobby_html = (SRC / "templates" / "lobby.html").read_text(encoding="utf-8")
+    office_html = (SRC / "templates" / "office.html").read_text(encoding="utf-8")
+    assert 'class="people-layer hall-people" id="hall-people"' in lobby_html
+    assert 'class="people-layer wander" id="wander"' in office_html
+    # 움직임 줄이기면 모든 움직임이 멈춘다 (base.css 의 전체 규칙)
+    base_css = (CSS_DIR / "base.css").read_text(encoding="utf-8")
+    assert "@media (prefers-reduced-motion: reduce)" in base_css

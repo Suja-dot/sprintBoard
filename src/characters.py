@@ -158,6 +158,18 @@ def get_character(conn: sqlite3.Connection, user_id: int) -> dict:
     }
 
 
+def with_photo_url(character: dict, user_id: int, *, visible: bool = True) -> dict:
+    """사진 얼굴 주소를 붙인다(바뀔 때마다 주소가 달라지게 시각을 붙임).
+
+    visible 이 아니면(같은 교실이 아닌 사람에게 보일 때) 사진은 빼고 프리셋 모습만 보이게 한다.
+    """
+    if not character["has_photo"]:
+        return character
+    if not visible:
+        return {**character, "has_photo": False}
+    return {**character, "photo_url": f"/avatars/{user_id}.png?v={character['updated_at']}"}
+
+
 def _upsert(conn: sqlite3.Connection, user_id: int, fields: dict) -> None:
     current = get_character(conn, user_id)
     merged = {

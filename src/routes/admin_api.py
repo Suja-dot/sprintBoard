@@ -62,7 +62,8 @@ def _project_json(project: dict) -> dict:
 @login_api
 def list_projects():
     accounts.require_admin(conn(), me().id)
-    rooms = projects.list_lobby(conn(), me().id)
+    # 복도는 참여한 교실이 먼저지만, 관리 화면 목록은 예전처럼 이름 순
+    rooms = sorted(projects.list_lobby(conn(), me().id), key=lambda room: room["name"])
     return jsonify(
         {"projects": [_project_json(projects.get_project(conn(), room["id"])) for room in rooms]}
     )

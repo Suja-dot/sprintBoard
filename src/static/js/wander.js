@@ -10,7 +10,7 @@
 
 import { el } from "./api.js";
 import { drawCharacter } from "./character.js";
-import { placeAt, stepTo, WALK_POSES, walkFacing } from "./walk.js";
+import { between, forEachReady, pathLength, placeAt, removeWalker, WALK_POSES, walkPath, weightedChoice } from "./walk.js";
 
 const TICK_MS = 800;
 const STAY_MS = { think: [9000, 16000], look: [7000, 12000], roam: [8000, 15000], chat: [14000, 22000] };
@@ -35,29 +35,8 @@ const EXIT_SPEED_REM = 4.5;  // 나갈 때는 평소보다 조금 빠른 걸음�
 const EXIT_MAX_S = 3.2;      // 아무리 멀어도 이 안에 나간다
 const EPS = 2;              // 통로 위에 있는지 볼 때의 오차(px)
 
-const between = (min, max) => min + Math.random() * (max - min);
 const spread = (range) => (range.x1 > range.x0 ? between(range.x0, range.x1) : (range.x0 + range.x1) / 2);
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
-
-function weightedChoice() {
-  const total = CHOICES.reduce((sum, [, weight]) => sum + weight, 0);
-  let roll = Math.random() * total;
-  for (const [kind, weight] of CHOICES) {
-    roll -= weight;
-    if (roll < 0) return kind;
-  }
-  return CHOICES[0][0];
-}
-
-function pathLength(from, points) {
-  let length = 0;
-  let at = from;
-  for (const point of points) {
-    length += Math.hypot(point.x - at.x, point.y - at.y);
-    at = point;
-  }
-  return length;
-}
 
 // 가장 덜 돌아가는 통로: from 에서 통로까지 + 통로에서 to 까지가 가장 짧은 것
 function nearestVia(values, from, to) {
@@ -201,19 +180,8 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
   }
 
   // 새로 걷기 시작하면(다른 할 일·나가기·화면 크기 바뀜) 하던 걸음은 그 자리에서 그친다
-  async function walk(walker, points, speed = WALK_SPEED_REM) {
-    walker.plan += 1;
-    const plan = walker.plan;
-    for (const point of points) {
-      if (walker.gone || walker.plan !== plan) return false;
-      const facing = walkFacing(point.x - walker.x, point.y - walker.y);
-      setPose(walker, WALK_POSES[facing.view], "", facing.left);
-      const from = { x: walker.x, y: walker.y };
-      walker.x = point.x;
-      walker.y = point.y;
-      if (!(await stepTo(walker.node, from, point, speed))) return false;
-    }
-    return !walker.gone && walker.plan === plan;
+  function walk(walker, points, speed = WALK_SPEED_REM) {
+    return walkPath(walker, points, speed, (facing) => setPose(walker, WALK_POSES[facing.view], "", facing.left));
   }
 
   function moodAt(kind) {
@@ -257,7 +225,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
   }
 
   function next(walker, geo) {
-    const kind = weightedChoice();
+    const kind = weightedChoice(CHOICES);
     if (kind === "chat" && startChat(walker, geo)) return;
     const chosen = spotFor(kind === "chat" ? "roam" : kind, geo, walker, walker);
     go(walker, chosen.kind, chosen.spot, geo);
@@ -266,19 +234,14 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
   function tick() {
     if (document.hidden || reduced() || !people.size) return;
     const now = performance.now();
-    const limit = Math.max(1, Math.ceil(people.size * WALKERS_SHARE));
-    let geo = null;
     for (const walker of people.values()) {
       if (walker.pose === "cheer" && now >= walker.cheerUntil && !walker.busy) setPose(walker, "front");
-      if (walker.busy || walker.leaving || now < walker.until) continue;
-      const walking = [...people.values()].filter((other) => other.busy).length;
-      if (walking >= limit) {
-        walker.until = now + between(...RETRY_MS);
-        continue;
-      }
+    }
+    let geo = null;
+    forEachReady(people, { share: WALKERS_SHARE, retry: RETRY_MS }, (walker) => {
       geo ??= places();
       next(walker, geo);
-    }
+    });
   }
 
   function add(member, geo, from = null) {
@@ -309,10 +272,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
   }
 
   function remove(walker) {
-    walker.gone = true;
-    walker.node.getAnimations().forEach((animation) => animation.cancel());
-    walker.node.remove();
-    people.delete(walker.member.id);
+    removeWalker(people, walker);
   }
 
   // 쉬는 사람 목록이 바뀌면: 빠진 사람은 거두고(일을 맡아 책상으로 간다), 새로 쉬게 된 사람은 책상 앞에서 일어난다

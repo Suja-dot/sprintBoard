@@ -287,15 +287,15 @@
   overflow: visible;
 }
 
-/* 돌아다니는 사람들: 발밑 가운데를 기준으로 자리를 잡고(wander.js), 아래에 선 사람이 앞에 보인다 */
-.wander {
+/* 돌아다니는 사람들 층 (교실 .wander·복도 .hall-people 이 함께 쓴다): 층 자체는 누르는 곳이 없고,
+   사람은 발밑 가운데를 기준으로 자리를 잡아(walk.js placeAt) 아래에 선 사람이 앞에 보인다 */
+.people-layer {
   position: absolute;
   inset: 0;
-  z-index: 3;
   pointer-events: none;
 }
 
-.wander .person {
+.people-layer > .person {
   position: absolute;
   top: 0;
   left: 0;
@@ -303,10 +303,15 @@
   pointer-events: auto;
 }
 
-.wander .person:hover,
-.wander .person:focus-visible,
-.wander .person.show-name {
+.people-layer > .person:hover,
+.people-layer > .person:focus-visible,
+.people-layer > .person.show-name {
   z-index: 10000;
+}
+
+/* 교실: 돌아다니는 사람들은 책상·보드 위 한 층에 모은다 (wander.js) */
+.wander {
+  z-index: 3;
 }
 
 /* 포스트잇을 끌고 가는 동안에는 사람이 쓰레기통·칸을 가리지 않게 */
@@ -1005,7 +1010,7 @@ body:has(.note.dragging) .wander .person {
 }
 
 /* 교실 창문: 문 유리창과 같은 높이에서 시작하는 나무틀 미닫이 창 두 짝(가운데 창살)과 아래 창턱.
-   불이 켜진 교실은 유리가 밝고, 아니면 어둡다. 안쪽 모습(커튼·화분·블라인드·그림)은 교실마다 다르다 */
+   복도에는 들어갈 수 있는 교실만 있어 모두 불이 켜져 유리가 밝다. 안쪽 모습(커튼·화분·블라인드·그림)은 교실마다 다르다 */
 .hall-window {
   --window-width: 6.5rem;   /* 가장 좁을 때 */
   --window-basis: 7rem;
@@ -1023,15 +1028,11 @@ body:has(.note.dragging) .wander .person {
   display: block;
   height: var(--glass-height);
   overflow: hidden;
-  background: var(--glass-dark);
+  background: var(--glass-lit);
   box-shadow:
     0 0 0 var(--px) var(--ink),
     0 0 0 calc(var(--px) * 3) var(--wood-dark),
     0 0 0 calc(var(--px) * 4) var(--ink);
-}
-
-.classroom.is-open .win-glass {
-  background: #ffe9a3;
 }
 
 /* 가운데 창살: 커튼·화분보다 앞(유리창 틀) */
@@ -1049,11 +1050,6 @@ body:has(.note.dragging) .wander .person {
   margin: calc(var(--px) * 4) calc(var(--px) * -5) 0;
   background: var(--wood);
   box-shadow: 0 0 0 var(--px) var(--ink);
-}
-
-/* 불 꺼진 교실은 창 안쪽 물건도 어둡게 */
-.classroom:not(.is-open) .win-glass > * {
-  filter: brightness(0.55) saturate(0.8);
 }
 
 .cloth-pink {
@@ -1372,15 +1368,11 @@ div.classroom-door {
   position: relative;
   display: block;
   height: 9.5rem;
-  background: linear-gradient(#6c5a70 0 62%, #57475a 0);
+  background: linear-gradient(#fff3c4 0 62%, #e8c98a 0);
   box-shadow:
     0 0 0 var(--px) var(--ink),
     0 0 0 calc(var(--px) * 3) var(--wood-dark),
     0 0 0 calc(var(--px) * 4) var(--ink);
-}
-
-.classroom.is-open .door-way {
-  background: linear-gradient(#fff3c4 0 62%, #e8c98a 0);
 }
 
 /* 미닫이 문 두 짝: 나무 문짝마다 위쪽 유리창(십자 살). 오른쪽 문짝에 손잡이가 있고,
@@ -1414,7 +1406,7 @@ div.classroom-door {
   background:
     linear-gradient(transparent 46%, var(--wood-dark) 0 54%, transparent 0),
     linear-gradient(90deg, transparent 45%, var(--wood-dark) 0 55%, transparent 0),
-    var(--glass-dark);
+    var(--glass-lit);
   box-shadow: 0 0 0 var(--px) var(--ink);
 }
 
@@ -1427,89 +1419,7 @@ div.classroom-door {
   background: var(--ink);
 }
 
-/* 들어갈 수 있는 교실은 유리창에 불빛이 비친다. 아니면 불이 꺼져 유리창이 어둡다 (위 기본값 --glass-dark) */
-.classroom.is-open .door-window {
-  background:
-    linear-gradient(transparent 46%, var(--wood-dark) 0 54%, transparent 0),
-    linear-gradient(90deg, transparent 45%, var(--wood-dark) 0 55%, transparent 0),
-    #ffe9a3;
-}
-
-/* 문에 붙은 쪽지: 승인 대기. 자물쇠(오른쪽 문짝 손잡이)와 문 앞에 선 캐릭터(오른쪽 문짝 앞)를 피해 왼쪽 문짝 아래쪽에 */
-.door-note {
-  position: absolute;
-  z-index: 2;
-  left: 25%;
-  top: 6.4rem;
-  padding: 0.1em 0.45em;
-  background: var(--memo-yellow);
-  font-size: var(--fs-1);
-  line-height: 1.4;
-  white-space: nowrap;
-  box-shadow: var(--pixel-outline);
-  transform: translateX(-50%) rotate(-3deg);
-}
-
-/* 들어갈 수 없는 교실(참여하지 않음·승인 대기): 오른쪽 문짝 손잡이에 작은 자물쇠가 걸려 있다.
-   고리가 손잡이(문 높이 55%~, 오른쪽에서 0.4rem)를 감싸도록 손잡이 한가운데 아래에 매단다.
-   그림은 작지만 누르는 곳은 44px. 누르면 내 캐릭터가 걸어가 자물쇠를 덜컹거리고 참여를 요청한다 */
-.door-lock {
-  position: absolute;
-  z-index: 3;
-  top: 5.5rem;
-  left: calc(100% - 0.4rem - var(--px));
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  transform: translateX(-50%);
-}
-
-.door-lock img {
-  display: block;
-  width: 1.25rem;
-  height: auto;
-  image-rendering: pixelated;
-  transform-origin: 50% 0;
-}
-
-.door-lock:focus-visible {
-  outline: var(--px) dashed var(--accent-deep);
-  outline-offset: calc(var(--px) * -1);
-}
-
-/* 자물쇠에 마우스를 올리면 살랑, 문 앞에 가서 열어 보려 할 때는 덜컹덜컹 */
-.door-lock:hover img,
-.door-lock:focus-visible img {
-  animation: lock-swing 0.6s steps(1) infinite;
-}
-
-.classroom.knocking .door-lock img {
-  animation: lock-jiggle 0.2s steps(1) infinite;
-}
-
-@keyframes lock-swing {
-  50% {
-    transform: translateX(var(--px));
-  }
-}
-
-@keyframes lock-jiggle {
-  0% {
-    transform: translate(calc(var(--px) * -2), 0);
-  }
-
-  50% {
-    transform: translate(calc(var(--px) * 2), var(--px));
-  }
-}
-
-/* 들어갈 수 있는 교실 문에 마우스를 올리면 문이 옆으로 한 칸 드르륵, 들어갈 때는 열리고, 잠긴 문을 열어 보려 하면 덜컹덜컹 */
+/* 교실 문에 마우스를 올리면 문이 옆으로 한 칸 드르륵, 들어갈 때는 열린다 */
 a.classroom-door:hover .door-slide,
 a.classroom-door:focus-visible .door-slide {
   animation: door-rattle 0.5s steps(1) infinite;
@@ -1518,10 +1428,6 @@ a.classroom-door:focus-visible .door-slide {
 .classroom.opening .door-slide {
   animation: none;
   transform: translateX(-100%);
-}
-
-.classroom.knocking .door-slide {
-  animation: door-rattle 0.2s steps(1) infinite;
 }
 
 @keyframes door-rattle {
@@ -1534,11 +1440,38 @@ a.classroom-door:focus-visible .door-slide {
   }
 }
 
-/* 새 교실 만들기 단추: 복도 그림 바로 아래 오른쪽 */
+/* 프로젝트 참여(초대 코드)·프로젝트 추가 단추: 복도 그림 바로 아래 오른쪽에 같은 모양으로 나란히 */
 .lobby-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-2);
   margin-top: var(--space-3);
+}
+
+/* 참여한 교실이 하나도 없을 때 복도 벽 가운데에 붙은 안내 쪽지 (계단·화살표 자리는 비켜서) */
+.hall-empty {
+  position: absolute;
+  z-index: 1;
+  top: 3rem;
+  left: calc(var(--hall-start) + var(--space-3));
+  right: calc(var(--hall-side) + var(--space-3));
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+  background: var(--memo-yellow);
+  font-size: var(--fs-3);
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;  /* 한글 낱말 가운데서 줄을 바꾸지 않게 */
+  box-shadow: var(--pixel-outline);
+  transform: rotate(-1deg);
+}
+
+/* 복도에 함께 있는 다른 사람들 (F25, hall-people.js): 공용 .people-layer 층. 복도 층에는 z-index 를 주지 않아
+   '나'(.hall-me)와 같은 기준으로 앞뒤가 정해진다. 캐릭터는 '나'와 같은 크기 */
+.hall-person > .char {
+  width: 3rem;
 }
 
 /* 복도의 내 캐릭터: 발밑 가운데를 기준으로 서고, 머리 위에 '나' 이름표 */
@@ -1800,6 +1733,40 @@ a.classroom-door:focus-visible .door-slide {
 }
 
 /* 관리 화면 */
+/* 초대 코드: 지금 코드를 크게(불러 주거나 옮겨 적기 쉽게), 아래에 복사·새로 만들기·끄기 */
+.invite-code {
+  margin: var(--space-2) 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-6);
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+
+.invite-code.is-off {
+  color: var(--ink-soft);
+  font-size: var(--fs-4);
+  letter-spacing: 0;
+}
+
+.invite-card .hint {
+  word-break: keep-all;
+}
+
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* 복도의 초대 코드 입력 칸: 코드처럼 넓은 글자 사이 */
+.code-input {
+  font-family: var(--font-title);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .manage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));

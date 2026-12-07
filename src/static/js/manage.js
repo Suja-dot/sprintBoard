@@ -1,6 +1,7 @@
-// 담당자 관리: 참여 요청 승인·거절, 참여자 내보내기, 스프린트 만들기·종료일 바꾸기, 교실 없애기.
+// 담당자 관리: 초대 코드(만들기·복사·끄기), 참여자 내보내기, 스프린트 만들기·종료일 바꾸기, 교실 없애기.
+// 참여는 담당자가 만든 초대 코드로만 한다 (예전의 참여 요청·승인은 없앴다). 코드는 담당자·관리자만 본다.
 
-import { act, api, askConfirm, byId, el, initTopbar, showError } from "./api.js";
+import { act, api, askConfirm, byId, el, initTopbar, showError, toast } from "./api.js";
 
 const projectId = Number(document.body.dataset.projectId);
 const $ = byId;
@@ -16,19 +17,49 @@ function run(action, message) {
   return act(action, { message, errorTarget: errorBox(), reload: load });
 }
 
-function decide(member, decision, message) {
-  return run(() => api(`/api/projects/${projectId}/members`, { method: "POST",
-    body: { user_id: member.id, decision } }), message);
+// --- 초대 코드 --------------------------------------------------------------------------------
+const inviteUrl = `/api/projects/${projectId}/invite`;
+let inviteCode = null;
+
+function renderInvite(code) {
+  inviteCode = code;
+  $("invite-code").textContent = code || "코드 없음";
+  $("invite-code").classList.toggle("is-off", !code);
+  $("invite-hint").textContent = code
+    ? "이 코드를 받은 사람은 복도의 '프로젝트 참여'에 넣으면 바로 이 교실 참여자가 돼요."
+    : "지금은 코드로 들어올 수 없어요. '새 코드 만들기'를 눌러 코드를 만드세요.";
+  $("invite-copy").hidden = !code;
+  $("invite-off").hidden = !code;
 }
 
-function pendingItem(member) {
-  return el("li", {},
-    el("strong", { text: member.name }),
-    el("span", { class: "spacer" }),
-    el("button", { class: "btn btn-small btn-mint", type: "button", text: "승인",
-      onclick: () => decide(member, "approve", `${member.name} 님을 들였어요.`) }),
-    el("button", { class: "btn btn-small", type: "button", text: "거절",
-      onclick: () => decide(member, "reject", "거절했어요.") }));
+async function newInvite() {
+  if (inviteCode) {
+    const yes = await askConfirm({ title: "새 코드 만들기", message: "새 초대 코드를 만들까요?",
+      hint: `지금 코드 ${inviteCode} 는 더 쓸 수 없어요. 이미 참여한 사람은 그대로예요.`, ok: "새로 만들기" });
+    if (!yes) return;
+  }
+  run(async () => renderInvite((await api(inviteUrl, { method: "POST", body: {} })).code),
+    "새 초대 코드를 만들었어요.");
+}
+
+function clearInvite() {
+  run(async () => renderInvite((await api(inviteUrl, { method: "DELETE", body: {} })).code),
+    "초대 코드를 껐어요. 이제 코드로 들어올 수 없어요.");
+}
+
+// 복사는 HTTPS(터널)·localhost 에서만 된다. 안 되면 코드를 직접 적게 알린다
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(inviteCode);
+    toast("초대 코드를 복사했어요.");
+  } catch {
+    toast("복사하지 못했어요. 코드를 직접 적어 주세요.");
+  }
+}
+
+function removeMember(member) {
+  return run(() => api(`/api/projects/${projectId}/members/${member.id}/remove`, { method: "POST", body: {} }),
+    "내보냈어요.");
 }
 
 function memberItem(member) {
@@ -39,8 +70,8 @@ function memberItem(member) {
     member.role === "owner" ? null : el("button", { class: "btn btn-small btn-danger", type: "button",
       text: "내보내기", onclick: async () => {
         const yes = await askConfirm({ title: "내보내기", message: `${member.name} 님을 이 교실에서 내보낼까요?`,
-          ok: "내보내기", danger: true });
-        if (yes) decide(member, "remove", "내보냈어요.");
+          hint: "초대 코드를 다시 받으면 또 들어올 수 있어요.", ok: "내보내기", danger: true });
+        if (yes) removeMember(member);
       } }));
 }
 
@@ -71,13 +102,12 @@ function renderSprintForm(sprints) {
 }
 
 async function load() {
-  const [pending, members, board] = await Promise.all([
-    api(`/api/projects/${projectId}/members?status=pending`),
+  const [invite, members, board] = await Promise.all([
+    api(inviteUrl),
     api(`/api/projects/${projectId}/members`),
     api(`/api/projects/${projectId}/board`),
   ]);
-  $("pending-list").replaceChildren(...(pending.members.length ? pending.members.map(pendingItem)
-    : [el("li", { class: "hint", text: "기다리는 요청이 없어요." })]));
+  renderInvite(invite.code);
   $("member-list").replaceChildren(...members.members.map(memberItem));
   $("sprint-list").replaceChildren(...(board.sprints.length ? board.sprints.map(sprintItem)
     : [el("li", { class: "hint", text: "아직 스프린트가 없어요." })]));
@@ -105,5 +135,8 @@ async function deleteRoom(event) {
 }
 
 $("delete-room").addEventListener("click", deleteRoom);
+$("invite-new").addEventListener("click", newInvite);
+$("invite-off").addEventListener("click", clearInvite);
+$("invite-copy").addEventListener("click", copyInvite);
 initTopbar();
 load().catch((error) => showError(errorBox(), error));

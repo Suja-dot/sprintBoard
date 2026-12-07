@@ -1,4 +1,4 @@
--- sprintBoard 스키마 v3. 시각은 UTC ISO8601, 날짜는 YYYY-MM-DD.
+-- sprintBoard 스키마 (판은 db.py 의 SCHEMA_VERSION). 시각은 UTC ISO8601, 날짜는 YYYY-MM-DD.
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY,
     login_id      TEXT NOT NULL UNIQUE,
@@ -32,9 +32,16 @@ CREATE TABLE IF NOT EXISTS projects (
     room_theme    TEXT NOT NULL CHECK (room_theme IN ('office', 'classroom')),  -- 판 3부터 모두 classroom
     board_version INTEGER NOT NULL DEFAULT 0,
     created_by    INTEGER NOT NULL REFERENCES users(id),
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    -- 판 10: 초대 코드(정규화한 8자, src/invite_code.py). 담당자가 다시 봐야 해서 원문으로 둔다. 끄면 NULL
+    invite_code       TEXT,
+    invite_created_at TEXT,
+    invite_created_by INTEGER REFERENCES users(id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_invite_code ON projects (invite_code)
+    WHERE invite_code IS NOT NULL;
 
+-- 판 10: 'pending'(참여 요청)은 더 만들지 않는다(초대 코드로만 참여). 'rejected' = 내보냄(코드로 다시 들어올 수 있음)
 CREATE TABLE IF NOT EXISTS memberships (
     project_id   INTEGER NOT NULL REFERENCES projects(id),
     user_id      INTEGER NOT NULL REFERENCES users(id),
@@ -163,3 +170,18 @@ CREATE TABLE IF NOT EXISTS coin_ledger (
 CREATE INDEX IF NOT EXISTS idx_coin_ledger_user ON coin_ledger (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_ledger_task_done ON coin_ledger (task_id)
     WHERE reason = 'task_done';
+
+-- 판 10: 틀린 초대 코드 잠금. 처음 틀린 때(window_start)부터 10분 안에 5번 틀리면 10분 잠근다
+CREATE TABLE IF NOT EXISTS join_failures (
+    user_id      INTEGER PRIMARY KEY REFERENCES users(id),
+    count        INTEGER NOT NULL,
+    window_start TEXT,
+    locked_until TEXT
+);
+
+-- 판 10: 지금 복도(로비)를 보고 있는 사람 (F25). 화면이 3초마다 seen_at 을 새로 하고, 15초 소식이 없으면 빠진다
+CREATE TABLE IF NOT EXISTS hall_presence (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id),
+    entered_at TEXT NOT NULL,
+    seen_at    TEXT NOT NULL
+);
