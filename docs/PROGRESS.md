@@ -39,6 +39,8 @@
 ## 테스트 결과 (최근)
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
+| 게이트 (12-10, 1단계 일부·커밋 전) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수(SMTP·PUBLIC_URL 포함)·ruff·pylint 중복·unit·block 모두 PASS | 2026-12-10 |
+| Unit+Block (12-10) | `.venv/bin/python -m pytest -q tests` | 382 passed | 2026-12-10 |
 | 화면 (리뷰 반영 뒤 교실 회귀) | 스크래치 wander_check.py (임시 DB·포트 5907, 1440px) | 교실 돌아다니기 5명·걷기 보임·`#wander` 는 absolute·z-index 3 그대로, JS 오류 없음 | 2026-12-07 |
 | 린트 (12-07) | `.venv/bin/ruff check --config ../../ruff.toml src tests`, `ruff format --check` | All checks passed, 63 files left unchanged (리뷰 반영 뒤) | 2026-12-07 |
 | Unit (12-07) | `.venv/bin/python -m pytest tests/unit` | 142 passed | 2026-12-07 |
@@ -62,6 +64,7 @@
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
 
 ## 결정 사항·변경 이력
+- 2026-12-10 다음에 할 일 (재승인 뒤): ① 작업 중인 코드(판 11·이메일·비밀번호 찾기 도메인·mailer, 아직 커밋 전 — 설계를 바꾼 뒤라 가드가 재승인 전 스테이징을 막음)를 이어서 비밀번호 찾기 라우트·화면(/forgot·/reset·내 정보 이메일), ② 완료자 = 담당자·코인 3·2·1, ③ 쪽지 B17·공지 B18, ④ 새 일 알림·초대 링크(B4), ⑤ 가입 뒤 꾸미기·메모 옮기기 버그·메모 글자·블라인드·진행 표정·쓰레기통 비우기 안내(B10), ⑥ 각 시험, 화면 확인, code-reviewer, 커밋 하나
 - 2026-12-10: 1단계 설계 승인(6e852265d610b61f) 뒤 구현 시작 — 한 것: DB 판 11(`schema.sql`: users.email(부분 UNIQUE)·notices_seen_at, memberships.board_seen_at(판 올릴 때 지금 시각), password_resets·notes·notices 표, `db.py` SEEN_VERSION), `config.py` SmtpSettings·public_url(SPRINTBOARD_PUBLIC_URL·SMTP_* 읽기, `.env.example` 추가), `accounts.py` clean_email·signup 이메일 필수·set_email·email_of·request_password_reset(토큰 sha256 만 저장, 30분, 1시간 3번)·reset_password(다른 링크 끝냄·로그인 잠금 지움), `mailer.py`(B19 reset_mail·send·mail_ready), `/api/signup` 에 email, 시험의 signup 에 이메일·B9 가입 시험에 이메일 없으면 400, 판 고정 시험 10→11. 게이트 PASS(Unit·Block 382). 아직 안 한 것: 비밀번호 찾기 라우트·화면, 완료자=담당자·코인 차등, 쪽지·공지·새 일·블라인드·표정·초대 링크·가입 뒤 꾸미기·메모 버그·글자, 그에 맞는 시험, code-reviewer 리뷰(1단계 끝에 한 번)
 - 2026-12-10: 사용자 결정 — 사진에서 할 일(F32)도 로컬 모델 feasibility 뒤로 미룬다. 설계에서 F32 를 빼 재승인 대기. 로컬 모델 시험은 새 요청 `TeamOffice/localLlmFeasibility` 에서
 - 2026-12-10: 사용자 결정 — 로컬 모델 기능은 이번 1단계에서 빼고 feasibility 부터 본다. 설계에서 B16 local_llm·Ollama 추가 서버·공급자 환경변수를 지우고, F32 는 '사진에서 할 일'(지금 AI 키, Anthropic)으로 줄임
