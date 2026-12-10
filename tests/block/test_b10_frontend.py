@@ -208,7 +208,9 @@ def test_idle_people_wander_and_busy_desks_pile_up():
     for kind in ("think", "look", "roam", "chat"):
         assert f"{kind}:" in wander_js, kind
     assert "function paperStack(member)" in office_js
-    assert "drawMonitor(working)" in office_js
+    assert "deskTopNode(desk, working, working ? paperStack(member) : null)" in office_js
+    desk_view = (SRC / "static" / "js" / "desk-view.js").read_text(encoding="utf-8")
+    assert "drawMonitor(working, desk.monitor)" in desk_view
     for selector in (".paper-stack", ".sweat", ".mood-bubble", ".wander .person", ".exit-arrow"):
         assert selector in office_css, selector
     # 탁자 위 커피·과자, 메모판 안내 문구, 스프린트 없음 안내는 없앴다
@@ -311,13 +313,19 @@ def test_lobby_and_admin_drop_extra_text_and_new_room_form(app):
 
 
 def test_character_page_is_tidy_three_steps():
-    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 1 모양 · 2 색과 소품 · 3 사진 얼굴. 비밀번호 칸은
-    없다.
+    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 탭 바탕·옷장·내 책상(2단계). 바탕 탭은
+    빠른 시작 · 1 사람 또는 동물 · 2 색 · 3 사진 얼굴. 비밀번호 칸은 없다.
     """
     me_html = (SRC / "templates" / "me.html").read_text(encoding="utf-8")
     me_js = (SRC / "static" / "js" / "me.js").read_text(encoding="utf-8")
-    for title in ("모양 고르기", "색과 소품", "사진 얼굴"):
-        assert title in me_html
+    for title in ("빠른 시작", "사람 또는 동물", ">색<", "사진 얼굴"):
+        assert title in me_html, title
+    tabs = re.findall(r'role="tab" id="tab-(\w+)"', me_html)
+    assert tabs == ["base", "wardrobe", "desk"]
+    for tab in tabs:
+        assert f'id="panel-{tab}" role="tabpanel"' in me_html
+    assert 'id="char-save"' in me_html and 'id="desk-save"' in me_html
+    assert "body: { look: state.look }" in me_js and "body: { desk: state.desk }" in me_js
     assert "password" not in me_html and "password" not in me_js
     assert '["front", "앞모습"], ["standing-side", "옆모습"], ["standing", "뒷모습"]' in me_js
 
@@ -733,7 +741,8 @@ def test_coins_in_topbar_and_shop_at_hallway_start(app):
     내려가 복도 아래 끝 밖으로 이어지고(복도 그림 밖으로 튀어나오지 않는다), 벽에 난간, 위에는
     글자 없이 아래쪽
     초록 화살표만. 매점은 상품 없이 셔터에 '준비중..' 쪽지만 붙어 있고, 왼쪽 계단으로 복도에
-    올라간다."""
+    올라간다.
+    (2026-12-10 2단계: 셔터가 말려 올라가고 아래에 진열대가 열린다 — '준비중..' 쪽지는 없다)"""
     client = login(app.test_client(), "member")
     for path in ("/", f"/p/{ids(app)['project']}", "/me", "/account", "/shop"):
         nav = client.get(path).get_data(as_text=True)
@@ -749,13 +758,11 @@ def test_coins_in_topbar_and_shop_at_hallway_start(app):
     shop = client.get("/shop").get_data(as_text=True)
     assert "js/shop.js" in shop and 'data-page="shop"' in shop
     scene = shop[shop.index('id="shop-hall"') : shop.index("</section>")]
-    assert '<p class="shop-note">준비중..</p>' in scene
+    assert "준비중" not in shop
     assert 'href="/?from=shop" aria-label="복도로 올라가기"' in scene
     texts = [part.split("<", 1)[0].strip() for part in scene.split(">")[1:]]
-    # 간판과 쪽지 말고 다른 글은 없다
-    assert [text for text in texts if text] == ["매점", "준비중.."]
-    for word in ("상품", "가격", "구매", "사기"):
-        assert word not in scene
+    # 매점 그림 안의 글자는 간판뿐 (할인 쪽지는 shop.js 가 채운다)
+    assert [text for text in texts if text] == ["매점"]
     js_dir = SRC / "static" / "js"
     lobby_js = (js_dir / "lobby.js").read_text(encoding="utf-8")
     assert 'from === "shop"' in lobby_js and "onclick: live ? goShop" in lobby_js
@@ -1034,3 +1041,183 @@ def test_done_dialog_credit_and_trash_hint():
     office_js = _read(JS_DIR / "office.js")
     assert "님 이름으로 완료돼요." in office_js
     assert '$("trash-empty").disabled = !canEmptyTrash();' in office_js
+
+
+# --- 2단계 (2026-12-10): 바탕·옷장·책상·매점·시즌 (F34~F39) ---------------------------------
+LOOK_ART = JS_DIR / "look-art.js"
+DESK_ART_MARK = "// --- 내 책상"
+
+
+def _table(text: str, start: str) -> str:
+    """JS 상수 표 하나(start 부터 맨 처음 닫는 '\\n};' 까지)."""
+    block = text[text.index(start) :]
+    return block[: block.index("\n};")]
+
+
+def _has_key(table: str, key: str) -> bool:
+    return re.search(rf"^\s+{re.escape(key)}: ", table, re.M) is not None
+
+
+def test_every_shop_item_has_art():
+    """상품 데이터의 모든 상품이 그림 표(look-art.js)나 CSS(자국·책상 색)에 있다."""
+    from src import shop
+
+    art = _read(LOOK_ART)
+    character_css = _read(CSS_DIR / "character.css")
+    office_css = _read(CSS_DIR / "office.css")
+    tables = {
+        "outfit": _table(art, "export const OUTFIT_RULES"),
+        "hat": _table(art, "export const HATS_EXTRA"),
+        "effect": _table(art, "export const EFFECTS"),
+        "monitor": _table(art, "export const MONITORS"),
+    }
+    desk_items = _table(art, "export const DESK_ITEMS")
+    for item in shop.catalog():
+        if item.slot == "trail":
+            assert f".trail-{item.id} {{" in character_css, item.id
+        elif item.slot == "desk_color":
+            assert f".desk-top.desk-color-{item.id} {{" in office_css, item.id
+        else:
+            assert _has_key(tables.get(item.slot, desk_items), item.id), item.id
+
+
+def test_every_base_value_has_art():
+    """바탕(F34)의 머리 모양·동물·눈·안경·무늬, 무료 모자가 모두 그림이 있다."""
+    from src import characters
+
+    art = _read(LOOK_ART)
+    character_js = _read(JS_DIR / "character.js")
+    hair = _table(character_js, "const HAIR = {") + _table(art, "export const HAIR_EXTRA")
+    for style in characters.HAIR_STYLES:
+        assert _has_key(hair, style), style
+    animals = _table(character_js, "const EARS = {") + _table(art, "export const SPECIES_EXTRA")
+    for animal in characters.ANIMALS:
+        assert _has_key(animals, animal), animal
+    for name in ("EYES_FRONT", "EYES_SIDE"):
+        for eyes in characters.EYES:
+            assert _has_key(_table(art, f"export const {name}"), eyes), (name, eyes)
+    for name in ("GLASSES_FRONT", "GLASSES_SIDE"):
+        for glasses in characters.GLASSES[1:]:
+            assert _has_key(_table(art, f"export const {name}"), glasses), (name, glasses)
+    masks = _table(art, "export const PATTERN_MASKS")
+    assert _has_key(masks, "spots") and _has_key(masks, "stripes")
+    assert 'look.pattern === "socks"' in character_js  # 양말은 손발 색만 바꾼다
+    accessory = _table(character_js, "const ACCESSORY = {")
+    for hat in characters.FREE_WEAR["hat"][1:]:
+        assert _has_key(accessory, hat), hat
+
+
+def test_pixel_maps_keep_their_width():
+    """캐릭터 지도는 16칸 너비, 책상 물건·모니터는 그림마다 줄 너비가 같다."""
+    art = _read(LOOK_ART)
+    character_part, desk_part = art.split(DESK_ART_MARK, 1)
+    rows = re.findall(r'"([.A-Za-z]{12,})"', character_part)
+    assert rows and all(len(row) == 16 for row in rows), [row for row in rows if len(row) != 16]
+    pictures = re.findall(r"rows: \[(.*?)\]", desk_part, re.S)
+    pictures += re.findall(
+        r"^\s+\w+: \[(.*?)\],$", _table(desk_part, "export const DESK_ITEMS"), re.M
+    )
+    assert len(pictures) == 3 + 9
+    for picture in pictures:
+        widths = {len(row) for row in re.findall(r'"([^"]+)"', picture)}
+        assert len(widths) == 1, picture
+
+
+def test_effects_trails_and_snow_respect_reduced_motion():
+    """이펙트는 멈춘 한 장, 걸음 자국은 안 그림, 눈은 멈춘 눈 (F37·F39)."""
+    character_css = _read(CSS_DIR / "character.css")
+    office_css = _read(CSS_DIR / "office.css")
+    reduced = character_css[character_css.rindex("@media (prefers-reduced-motion: reduce)") :]
+    assert ".char-effect.fx-frame-b" in reduced and ".trail-mark {" in reduced
+    assert ".char-effect.fx-frame-b {\n  opacity: 0;" in character_css  # 기본은 첫 프레임만
+    snow = office_css[office_css.index(".snowflake {") :]
+    assert "@media (prefers-reduced-motion: reduce) {\n  .snowflake {\n    animation: none;" in snow
+    walk_js = _read(JS_DIR / "walk.js")
+    assert "if (!kind || reducedMotion.matches) return () => {};" in walk_js
+    assert "const TRAIL_MAX = 8;" in walk_js and "const TRAIL_LIFE_MS = 600;" in walk_js
+    assert "svg.dataset.trail = look.trail" in _read(JS_DIR / "character.js")
+
+
+def test_desk_items_and_new_work_moods():
+    """책상 위 물건과, 가진 것이 있을 때만 뽑는 마시기·먹기·두 모니터·피규어 모션 (F38)."""
+    office_js = _read(JS_DIR / "office.js")
+    for mood, need in (
+        ("drink", 'desk.drink !== "none"'),
+        ("eat", 'desk.food !== "none"'),
+        ("look2", 'desk.monitor === "monitor_two"'),
+        ("figure", 'desk.figure !== "none"'),
+    ):
+        line = next(line for line in office_js.splitlines() if line.startswith(f"  {mood}: {{"))
+        assert need in line or need in office_js[office_js.index(line) :][:200], mood
+    assert "filter(([, mood]) => !mood.needs || mood.needs(desk))" in office_js
+    character_css = _read(CSS_DIR / "character.css")
+    assert ".desk.mood-drink .char-working .arms-drink," in character_css
+    assert ".desk.mood-look2 .char-working .char-head {" in character_css
+    office_css = _read(CSS_DIR / "office.css")
+    assert (
+        ".desk.mood-drink .desk-drink,\n.desk.mood-eat .desk-food {\n  visibility: hidden;"
+        in office_css
+    )
+    assert ".desk.mood-figure .desk-figure {" in office_css
+
+
+def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
+    """매점(F35·F36·F39): 셔터·진열대·사기 확인 창, 할인 쪽지, 시즌 리스와 눈."""
+    page = login(app.test_client(), "member").get("/shop").get_data(as_text=True)
+    for piece in (
+        'id="shop-shelf"',
+        'id="shelf-tabs" role="tablist"',
+        'id="buy-dialog"',
+        'id="buy-ok"',
+        ">입어 보기</a>",
+        'class="shop-shutter"',
+        'id="sale-note"',
+        "img/wreath.svg",
+    ):
+        assert piece in page, piece
+    shop_js = _read(JS_DIR / "shop.js")
+    tabs = shop_js[shop_js.index("const SHELF_TABS") : shop_js.index("const DESK_TAB")]
+    labels = re.findall(r'\["(\w+)", "([^"]+)"\]', tabs)
+    assert [label for _, label in labels] == [
+        "옷",
+        "모자·소품",
+        "주변 이펙트",
+        "걸음 자국",
+        "내 책상",
+    ]
+    for piece in (
+        'api("/api/shop/buy", { method: "POST", body: { item_id: item.id } })',
+        "setTopbarCoins(result.coins)",
+        "`${-left}코인 더 필요해요.`",
+        'showSeasonSnow($("shop-hall"), season)',
+        '$("shop-front").classList.add("open")',
+    ):
+        assert piece in shop_js, piece
+    assert 'seasonSnow($("hallway"))' in _read(JS_DIR / "lobby.js")
+    assert 'shape-rendering="crispEdges"' in _read(SRC / "static" / "img" / "wreath.svg")
+
+
+def test_new_scripts_set_styles_through_cssom_for_csp():
+    """CSP(style-src 'self')는 style 속성 글자를 막는다. 새 그림·화면 코드는 CSSOM 으로만 넣는다."""
+    for name in (
+        "character.js",
+        "look-art.js",
+        "desk-view.js",
+        "shop-art.js",
+        "season.js",
+        "me.js",
+        "shop.js",
+    ):
+        code = _read(JS_DIR / name)
+        assert "style: `" not in code and 'style: "' not in code, name
+        assert 'setAttribute("style"' not in code, name
+
+
+def test_client_desk_fallback_matches_server_default():
+    """화면의 책상 기본값(NO_DESK, 캐릭터가 없을 때)은 서버 default_desk() 와 같다."""
+    from src import characters
+
+    desk_view = _read(JS_DIR / "desk-view.js")
+    line = next(row for row in desk_view.splitlines() if row.startswith("export const NO_DESK"))
+    pairs = dict(re.findall(r'(\w+): "(\w+)"', line))
+    assert pairs == characters.default_desk()

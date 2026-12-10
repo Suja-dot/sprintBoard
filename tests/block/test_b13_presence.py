@@ -172,7 +172,7 @@ def test_photo_face_only_for_roommates_and_admin(conn, people, room):
     assert face("admin")["has_photo"] is True and "photo_url" in face("admin")
     stranger = face("outsider")
     assert "photo_url" not in stranger and stranger["has_photo"] is False
-    assert stranger["preset_key"]  # 프리셋 모습은 보인다
+    assert stranger["look"]["base"]  # 그려진 모습은 보인다
 
 
 def test_hall_api_login_csrf_and_leave(app):

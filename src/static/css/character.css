@@ -83,7 +83,9 @@
   display: none;
 }
 
-.desk:not(.mood-hold, .mood-fight, .mood-think, .mood-doze, .mood-cheer) .char-working .arms-type,
+.desk:not(.mood-hold, .mood-fight, .mood-think, .mood-doze, .mood-cheer, .mood-drink, .mood-eat) .char-working .arms-type,
+.desk.mood-drink .char-working .arms-drink,
+.desk.mood-eat .char-working .arms-eat,
 .desk.mood-hold .char-working .arms-hold,
 .desk.mood-hold .char-working .face-hold,
 .desk.mood-hold .char-working .face-tears,
@@ -139,6 +141,20 @@
 
 .char-working .arms-fight.char-frame-b {
   animation: frame-b 0.36s steps(1) infinite;
+}
+
+/* 마시기·먹기 (F38): 컵·먹을 것을 입가로 들었다 내렸다 */
+.char-working :is(.arms-drink, .arms-eat).char-frame-a {
+  animation: frame-a 0.9s steps(1) infinite;
+}
+
+.char-working :is(.arms-drink, .arms-eat).char-frame-b {
+  animation: frame-b 0.9s steps(1) infinite;
+}
+
+/* 모니터 두 대 (F38): 고개를 왼쪽·오른쪽 화면으로 번갈아 */
+.desk.mood-look2 .char-working .char-head {
+  animation: look-around 2.4s steps(1) infinite;
 }
 
 /* 생각: 머리를 긁적이며 갸웃 */
@@ -412,6 +428,69 @@
   height: auto;
 }
 
+/* 꾸미기 탭 (F34·F37·F38) 안의 고르기 칸: 작은 제목 아래 그림 단추들 */
+.kind-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.kind-row .btn[aria-pressed="true"],
+.choice-grid button[aria-pressed="true"] {
+  background: var(--lemon);
+}
+
+.choice-block + .choice-block {
+  margin-top: var(--space-4);
+}
+
+.choice-block h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-2);
+}
+
+.choice-grid svg.char-front {
+  width: 2.6em;
+}
+
+.choice-grid .monitor,
+.choice-grid .desk-item {
+  width: calc(var(--cells) * 0.22em);
+  height: auto;
+  margin-block: auto;
+}
+
+.art-none {
+  display: grid;
+  place-items: center;
+  min-height: 2.5em;
+  color: var(--ink-soft);
+}
+
+/* 책상 색 견본: 상판 한 조각 (office.css 의 .desk-top 너비·여백보다 앞서게 두 클래스로) */
+.desk-swatch.desk-top {
+  display: block;
+  width: 3em;
+  height: 1em;
+  margin-block: 0.75em;
+}
+
+/* 내 책상 미리보기: 교실 책상 한 벌을 무대 위에 */
+.desk-stage {
+  display: grid;
+  place-items: center;
+  margin: var(--px);
+  padding: var(--space-5) var(--space-2) var(--space-2);
+  background: linear-gradient(var(--wall-office) 64%, var(--floor-office) 64%);
+  box-shadow: var(--pixel-outline);
+}
+
+.desk-stage .desk {
+  --cell: 0.375rem;
+
+  width: 15rem;
+}
+
 /* 색 셋과 소품을 같은 너비 칸에 나란히 (이름은 칸 아래) */
 .color-row {
   display: grid;
@@ -493,5 +572,91 @@
 
   .char-stage {
     position: static;
+  }
+}
+
+/* 주변 이펙트 (F37): 캐릭터 둘레 두 프레임. 움직임 줄이기면 첫 프레임만 멈춰 보인다 */
+.char-effect.fx-frame-b {
+  opacity: 0;
+}
+
+.char-effect.fx-frame-a {
+  animation: frame-a 0.8s steps(1) infinite;
+}
+
+.char-effect.fx-frame-b {
+  animation: frame-b 0.8s steps(1) infinite;
+}
+
+/* 걸음 자국 (F37): walk.js 가 걷는 사람 발밑에 찍고 0.6초 뒤 지운다. 사람 층과 같은 좌표 */
+.trail-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0.5rem;
+  height: 0.25rem;
+  pointer-events: none;
+  animation: trail-fade 0.6s steps(3) forwards;
+}
+
+@keyframes trail-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 발자국: 작은 신발 두 짝 */
+.trail-footprints {
+  background: linear-gradient(90deg, var(--ink-soft) 0 35%, transparent 35% 65%, var(--ink-soft) 65%);
+  opacity: 0.6;
+}
+
+/* 먼지 폴폴: 회색 뭉치 둘 (자리는 walk.js 가 transform 으로 정해서, 사라질 때는 투명도만 바꾼다) */
+.trail-dust {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--line);
+  box-shadow: calc(var(--px) * 2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--line);
+}
+
+/* 무지개 꼬리: 일곱 빛 줄 */
+.trail-rainbow {
+  width: 0.75rem;
+  height: 0.5rem;
+  background: linear-gradient(var(--danger) 0 25%, var(--lemon) 25% 50%, var(--mint) 50% 75%, var(--sky) 75%);
+}
+
+/* 눈 위 발자국: 하늘색 테두리의 흰 발자국 */
+.trail-snow_steps {
+  background: linear-gradient(90deg, var(--white) 0 35%, transparent 35% 65%, var(--white) 65%);
+  box-shadow: 0 var(--px) 0 0 var(--sky);
+}
+
+/* 옷장·매점 카드의 걸음 자국 견본: 자국 셋을 나란히 멈춘 채로 */
+.trail-sample {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-height: 2.5em;
+}
+
+.trail-sample .trail-mark {
+  position: static;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .char-effect.fx-frame-b,
+  .desk-item .steam-b {
+    display: none;
+  }
+
+  .trail-mark {
+    display: none;
+  }
+
+  .trail-sample .trail-mark {
+    display: block;
   }
 }

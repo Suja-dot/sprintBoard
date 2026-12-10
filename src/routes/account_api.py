@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from flask import Blueprint, Response, jsonify, request, session
 
-from src import accounts, ai_keys, characters, coins, mailer
+from src import accounts, ai_keys, characters, coins, mailer, shop
 from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
 from src.projects import bump_rooms_of, can_see_photo
@@ -69,7 +69,8 @@ def get_me():
             "user": user.public(),
             "email": accounts.email_of(conn(), user.id),
             "character": character_json(user.id),
-            "catalog": characters.preset_catalog(),
+            "look_catalog": characters.look_catalog(),
+            "owned": sorted(shop.owned_items(conn(), user.id)),
             "coins": coins.coins_of(conn(), user.id),
         }
     )
@@ -85,15 +86,21 @@ def get_coins():
 @bp.put("/api/me/character")
 @login_api
 def put_character():
-    body = json_body()
-    characters.save_preset(
-        conn(),
-        me().id,
-        get_str(body, "preset_key"),
-        body.get("colors"),
-        get_str(body, "accessory", required=False),
-    )
-    return jsonify({"character": character_json(me().id)})
+    """바탕·옷장 모습 {"look": {...}} (F34·F37). 가진 상품만 입을 수 있다."""
+    user_id = me().id
+    characters.save_look(conn(), user_id, json_body().get("look"))
+    bump_rooms_of(conn(), user_id)  # 함께하는 교실 보드에 새 모습이 바로 보이게
+    return jsonify({"character": character_json(user_id)})
+
+
+@bp.put("/api/me/desk")
+@login_api
+def put_desk():
+    """내 책상 {"desk": {...}} (F38). 내가 참여한 모든 교실의 내 책상에 보인다."""
+    user_id = me().id
+    desk = characters.save_desk(conn(), user_id, json_body().get("desk"))
+    bump_rooms_of(conn(), user_id)
+    return jsonify({"desk": desk})
 
 
 @bp.post("/api/me/character/image")

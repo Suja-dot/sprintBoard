@@ -3,11 +3,14 @@
 import { api, showError } from "./api.js";
 import { drawCharacter } from "./character.js";
 
+// 첫 화면의 앉아서 일하는 세 캐릭터 (F34 모습 형식). 2단계 바탕·상점 것을 조금씩 보여 준다
+const HERO_LOOK = { eyes: "round", glasses: "none", pattern: "none", outfit: "tshirt", hat: "none", effect: "none",
+  trail: "none" };
 const HERO = [
-  { species: "cat", hair_style: "none", accessory: "ribbon", colors: { skin: "#fff1d6", hair: "#f4a259", outfit: "#ffd6a5" } },
-  { species: "human", hair_style: "bun", accessory: "glasses", colors: { skin: "#ffe8d6", hair: "#8a5a44", outfit: "#d7c3f4" } },
-  { species: "bear", hair_style: "none", accessory: "headset", colors: { skin: "#e9c9a8", hair: "#a47551", outfit: "#9bd5c0" } },
-];
+  { base: "cat", hair: "none", hat: "ribbon", colors: { skin: "#fff1d6", hair: "#f4a259", outfit: "#ffd6a5" } },
+  { base: "human", hair: "bun", glasses: "round", colors: { skin: "#ffe8d6", hair: "#8a5a44", outfit: "#d7c3f4" } },
+  { base: "panda", hair: "none", hat: "headset", colors: { skin: "#e9c9a8", hair: "#4a3f4a", outfit: "#9bd5c0" } },
+].map((look) => ({ look: { ...HERO_LOOK, ...look }, has_photo: false }));
 
 function drawHero() {
   const hero = document.getElementById("auth-hero");

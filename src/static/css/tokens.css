@@ -49,6 +49,18 @@
   --lavender: #c7b0f5;
   --wood: #c98b55;
   --wood-dark: #8e5a33;
+  /* 내 책상 색 (F38 상점) */
+  --desk-white: #f4efe6;
+  --desk-white-dark: #c4b8a6;
+  --desk-mint: #9fe0c9;
+  --desk-mint-dark: #4fa48b;
+  --desk-pink: #ffc2d1;
+  --desk-pink-dark: #d8809a;
+  --desk-black: #4a3f4a;
+  --desk-black-dark: #2a2229;
+  /* 매점 셔터 (shop-front.svg 의 셔터 줄과 같은 색) */
+  --shutter-light: #dfe6ee;
+  --shutter-dark: #6b7686;
   --steel: #9aa8b8;
   --chalk: #3e7a57;
   --danger: #d8577a;

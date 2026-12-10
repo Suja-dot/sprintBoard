@@ -7,7 +7,8 @@ import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarC
   wireDialogCloses } from "./api.js";
 import { findTask, renderColumns } from "./board.js";
 import { eraseBoard, writeBoard } from "./board-wipe.js";
-import { drawCharacter, drawEmptySeat, drawMonitor, drawProgressFace, nameBubble } from "./character.js";
+import { drawCharacter, drawEmptySeat, drawProgressFace, nameBubble } from "./character.js";
+import { deskTopNode, NO_DESK } from "./desk-view.js";
 import { enableDrag } from "./drag.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
@@ -298,7 +299,9 @@ function paperStack(member) {
 
 // --- 책상에서 일하는 모습 -----------------------------------------------------------------------
 // 일하는 사람은 몇 초마다 하는 일을 바꾼다: 타자·머리 싸매기·화이팅·생각·졸기.
-// 맡은 일이 많을수록(1개 ~ 4개 이상) 머리를 싸매는 일이 잦아지고, 조는 일은 드물어진다
+// 맡은 일이 많을수록(1개 ~ 4개 이상) 머리를 싸매는 일이 잦아지고, 조는 일은 드물어진다.
+// 책상에 놓은 것이 있으면(F38) 가끔 마시고(drink)·한입 먹고(eat)·두 모니터를 번갈아 보고(look2)·피규어가 까딱(figure).
+// needs: 그 모션을 고를 수 있는 책상인지
 const DESK_MOODS = {
   type: { weights: [5, 4, 3, 2], stay: [6000, 10000], bubble: "" },
   hold: { weights: [0.5, 1.5, 3, 5], stay: [3500, 6000], bubble: "ㅠㅠ" },
@@ -306,12 +309,19 @@ const DESK_MOODS = {
   think: { weights: [2, 2, 1.5, 1], stay: [4000, 7000], bubble: "?" },
   doze: { weights: [1.5, 1, 0.5, 0.2], stay: [5000, 8000], bubble: "Zzz" },
   cheer: { weights: [0, 0, 0, 0], stay: [3500, 3500], bubble: "만세!" },  // 일을 끝낸 순간에만 (celebrate)
+  drink: { weights: [1.5, 1.2, 1, 0.8], stay: [2500, 4000], bubble: "", needs: (desk) => desk.drink !== "none" },
+  eat: { weights: [1, 1, 0.8, 0.5], stay: [2500, 4000], bubble: "", needs: (desk) => desk.food !== "none" },
+  look2: { weights: [1.5, 1.5, 1.5, 1.5], stay: [3000, 5000], bubble: "",
+    needs: (desk) => desk.monitor === "monitor_two" },
+  figure: { weights: [1, 1, 1, 1], stay: [2500, 3500], bubble: "", needs: (desk) => desk.figure !== "none" },
 };
+
 const MOOD_TICK_MS = 1000;
 const deskMoods = new Map();  // 사람 → { mood, until } (3초마다 다시 그려도 하던 일을 이어 간다)
+const memberDesks = new Map();  // 사람 → 책상 치장 (모션 고르기에 쓴다)
 
-function pickMood(level) {
-  const entries = Object.entries(DESK_MOODS);
+function pickMood(level, desk) {
+  const entries = Object.entries(DESK_MOODS).filter(([, mood]) => !mood.needs || mood.needs(desk));
   let roll = Math.random() * entries.reduce((sum, [, mood]) => sum + mood.weights[level - 1], 0);
   for (const [name, mood] of entries) {
     roll -= mood.weights[level - 1];
@@ -325,7 +335,7 @@ function moodOf(memberId, level, now = performance.now()) {
   if (reducedMotion.matches) return "type";
   let entry = deskMoods.get(memberId);
   if (!entry || now >= entry.until) {
-    const mood = entry ? pickMood(level) : "type";
+    const mood = entry ? pickMood(level, memberDesks.get(memberId) || NO_DESK) : "type";
     const [min, max] = DESK_MOODS[mood].stay;
     entry = { mood, until: now + min + Math.random() * (max - min) };
     deskMoods.set(memberId, entry);
@@ -350,9 +360,16 @@ function tickMoods() {
 // 참여자마다 컴퓨터 책상이 하나씩 있다(사람이 늘면 책상도 는다). 일하는 사람은 책상 너머 의자에 앉아
 // 이쪽을 보고, 모니터는 그 사람 쪽을 봐서 우리에게는 모니터 뒷면과 그 뒤로 가려진 얼굴이 보인다.
 // 일이 많을수록 서류가 쌓이고 타자가 빨라지며 땀을 흘린다(3개~). 아니면 빈 의자와 꺼진 모니터만
+// 책상 상판: 색(F38, 나무는 기본)과 모니터·물건, 일이 많으면 서류 더미
+function deskTop(member, working) {
+  const desk = member.character?.desk || NO_DESK;
+  memberDesks.set(member.id, desk);
+  return deskTopNode(desk, working, working ? paperStack(member) : null);
+}
+
 function computerDesk(member) {
   const working = member.working && !member.writing;  // 쓰러 보드 앞에 나가 있으면 의자는 빈다
-  const top = el("div", { class: "desk-top" }, drawMonitor(working), working ? paperStack(member) : null);
+  const top = deskTop(member, working);
   if (!working) {
     if (!member.working) stackSizes.delete(member.id);
     deskMoods.delete(member.id);

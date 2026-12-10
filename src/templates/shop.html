@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_dialog.html" import dialog_head %}
 {% block title %}매점{% endblock %}
 {% block content %}
 <main class="page shop">
   <div class="row lobby-head">
     <h1>매점</h1>
   </div>
-  {# 복도에서 계단으로 내려오면 매점 앞. 상품은 아직 없어 내려진 셔터에 '준비중..' 쪽지만 붙어 있다 #}
+  {# 복도에서 계단으로 내려오면 매점 앞. 셔터가 말려 올라가면 아래에 진열대가 열린다 (F35, shop.js) #}
   <section class="shop-hall" id="shop-hall" aria-label="매점 앞">
     <a class="shop-stairs" id="to-hall" href="{{ url_for('pages.lobby') }}?from=shop" aria-label="복도로 올라가기" title="복도로 올라가기">
       <img class="stairs-img" src="{{ url_for('static', filename='img/stairs-up.svg') }}" alt="" width="96" height="96">
@@ -14,9 +15,42 @@
     <div class="shop-front" id="shop-front">
       <img class="shop-front-img" src="{{ url_for('static', filename='img/shop-front.svg') }}" alt="" width="352" height="264">
       <span class="shop-sign" aria-hidden="true">매점</span>
-      <p class="shop-note">준비중..</p>
+      {# 시즌이면 간판에 리스 (F39) #}
+      <img class="shop-wreath" id="shop-wreath" src="{{ url_for('static', filename='img/wreath.svg') }}" alt="" width="40" height="40" hidden>
+      {# 셔터 칸: 안쪽 진열 선반 위로 셔터가 말려 올라간다 #}
+      <div class="shop-window" aria-hidden="true">
+        <div class="shop-inside"></div>
+        <div class="shop-shutter"></div>
+      </div>
+      <p class="shop-note sale-note" id="sale-note" hidden></p>
     </div>
   </section>
+
+  <section class="card shop-shelf" id="shop-shelf" aria-labelledby="shelf-title" hidden>
+    <div class="shelf-head">
+      <h2 id="shelf-title">진열대</h2>
+      <p class="hint">할 일을 끝내면 코인을 받아요. 산 것은 <a href="{{ url_for('pages.my_page') }}?tab=wardrobe">내 캐릭터</a>에서 입고 놓아요.</p>
+    </div>
+    <div class="mode-tabs" id="shelf-tabs" role="tablist" aria-label="진열대 칸"></div>
+    <div class="shelf-grid" id="shelf-grid" role="tabpanel"></div>
+  </section>
+
+  <dialog id="buy-dialog" class="buy-dialog" aria-labelledby="buy-title">
+    {{ dialog_head("buy-title") }}
+    <div class="buy-body">
+      <div class="buy-preview" id="buy-preview"></div>
+      <div class="buy-text">
+        <p class="buy-price" id="buy-price"></p>
+        <p class="hint" id="buy-left"></p>
+        <p class="error-text" id="buy-error" role="alert"></p>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>닫기</button>
+      <button class="btn btn-primary" id="buy-ok" type="button">사기</button>
+      <a class="btn btn-sky" id="buy-try" href="{{ url_for('pages.my_page') }}" hidden>입어 보기</a>
+    </div>
+  </dialog>
 </main>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/shop.js') }}"></script>{% endblock %}

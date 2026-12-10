@@ -166,6 +166,14 @@ export function showError(target, error) {
 
 export const byId = (id) => document.getElementById(id);
 
+// 탭 목록에서 왼쪽·오른쪽 화살표를 누르면 옮겨 갈 탭 (끝에서는 반대 끝으로). 다른 키면 null
+const TAB_STEPS = { ArrowRight: 1, ArrowLeft: -1 };
+export function nextTabKey(keys, current, eventKey) {
+  const step = TAB_STEPS[eventKey];
+  if (!step) return null;
+  return keys[(keys.indexOf(current) + step + keys.length) % keys.length];
+}
+
 // 대화상자 안의 [data-close] 단추는 그 대화상자를 닫는다.
 export function wireDialogCloses() {
   document.querySelectorAll("dialog [data-close]").forEach((button) =>

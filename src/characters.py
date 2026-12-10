@@ -1,4 +1,8 @@
-"""B8 characters: 프리셋, 사용자 캐릭터 저장, 업로드 얼굴 이미지 처리."""
+"""B8 characters: 바탕·옷장 모습(look), 내 책상(desk), 업로드 얼굴 이미지 처리.
+
+2026-12-10 2단계(F34·F37·F38): 모습은 look 하나로 저장한다. 예전 프리셋 8개는 빠른 시작과,
+판 12 로 올릴 때 예전 캐릭터(프리셋·색·소품)를 look 으로 바꾸는 데 쓴다.
+"""
 
 import io
 import json
@@ -7,8 +11,9 @@ import sqlite3
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from src import shop
 from src.db import transaction, utc_now_iso
-from src.errors import ValidationError
+from src.errors import NotFound, ValidationError
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_PIXELS = 16_000_000
@@ -18,7 +23,64 @@ AVATAR_SIZE = 256
 ALLOWED_FORMATS = ("PNG", "JPEG", "WEBP")
 COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 COLOR_KEYS = ("skin", "hair", "outfit")
-ACCESSORIES = ("none", "glasses", "ribbon", "hat", "headset")
+HUMAN = "human"
+ANIMALS = ("cat", "dog", "bear", "rabbit", "hamster", "penguin", "fox", "panda")
+HAIR_STYLES = (
+    "short",
+    "bob",
+    "long",
+    "ponytail",
+    "pigtails",
+    "bun",
+    "curly",
+    "spiky",
+    "buzz",
+    "bowl",
+)
+EYES = ("round", "smile", "sleepy", "sparkle")
+GLASSES = ("none", "round", "square", "horn", "half")
+PATTERNS = ("none", "spots", "stripes", "socks")
+NO_HAIR = "none"
+NO_PATTERN = "none"
+# 바탕 값 목록 (칸마다 첫 값이 기본)
+LOOK_OPTIONS: dict[str, tuple[str, ...]] = {
+    "base": (HUMAN, *ANIMALS),
+    "hair": HAIR_STYLES,
+    "eyes": EYES,
+    "glasses": GLASSES,
+    "pattern": PATTERNS,
+}
+# 상점 없이 처음부터 가진 값 (칸마다 첫 값이 기본)
+FREE_WEAR = {
+    "outfit": ("tshirt",),
+    "hat": ("none", "ribbon", "hat", "headset"),
+    "effect": ("none",),
+    "trail": ("none",),
+}
+FREE_DESK = {
+    "desk_color": ("wood",),
+    "monitor": ("laptop",),
+    "figure": ("none",),
+    "drink": ("none",),
+    "food": ("none",),
+    "deco": ("none",),
+}
+DESK_KEYS = {
+    "color": "desk_color",
+    "monitor": "monitor",
+    "figure": "figure",
+    "drink": "drink",
+    "food": "food",
+    "deco": "deco",
+}
+if (tuple(FREE_WEAR), tuple(FREE_DESK), tuple(DESK_KEYS.values())) != (
+    shop.WEAR_SLOTS,
+    shop.DESK_SLOTS,
+    shop.DESK_SLOTS,
+):
+    # 상품 칸 목록은 shop 이 정한다. 칸을 더하면 무료 값도 함께 적어야 해서 시작할 때 알린다.
+    raise SystemExit("characters 의 무료 값 칸이 shop 의 상품 칸과 달라요.")
+LEGACY_GLASSES = "round"  # 예전 소품 '안경'은 동그란 안경으로
 
 # species 는 화면(character.js)이 머리·귀 모양을 고르는 데 쓴다.
 PRESETS: dict[str, dict] = {
@@ -79,12 +141,6 @@ def default_preset_key(user_id: int) -> str:
     return PRESET_KEYS[user_id % len(PRESET_KEYS)]
 
 
-def check_preset(preset_key: str) -> str:
-    if preset_key not in PRESETS:
-        raise ValidationError("없는 프리셋이에요.")
-    return preset_key
-
-
 def check_colors(colors: dict | None) -> dict:
     if not isinstance(colors, dict) or set(colors) != set(COLOR_KEYS):
         raise ValidationError("색은 skin·hair·outfit 세 가지를 모두 정해 주세요.")
@@ -94,11 +150,84 @@ def check_colors(colors: dict | None) -> dict:
     return {key: colors[key].lower() for key in COLOR_KEYS}
 
 
-def check_accessory(accessory: str | None) -> str:
-    value = accessory or "none"
-    if value not in ACCESSORIES:
-        raise ValidationError("없는 소품이에요.")
+def _choice(raw: dict, key: str) -> str:
+    options = LOOK_OPTIONS[key]
+    value = raw.get(key, options[0])
+    if value not in options:
+        raise ValidationError("없는 모양이에요.")
     return value
+
+
+def _owned_value(slot: str, value: object, free: tuple[str, ...], owned: set[str]) -> str:
+    """무료 값이거나, 그 칸의 상품이면서 가진 것만 받는다."""
+    if value is None:
+        return free[0]
+    if value in free:
+        return value
+    unknown = ValidationError("없는 모양이에요.")
+    if not isinstance(value, str):
+        raise unknown
+    try:
+        found = shop.item(value)
+    except NotFound as err:
+        raise unknown from err
+    if found.slot != slot:
+        raise unknown
+    if value not in owned:
+        raise ValidationError("아직 가지고 있지 않아요. 매점에서 먼저 사 주세요.")
+    return value
+
+
+def check_look(raw: object, owned: set[str]) -> dict:
+    """바탕·옷장 모습을 검사한다. 사람에게는 무늬를, 동물에게는 머리 모양을 기본값으로 둔다."""
+    if not isinstance(raw, dict):
+        raise ValidationError("모습 값이 필요해요.")
+    base = _choice(raw, "base")
+    human = base == HUMAN
+    look = {
+        "base": base,
+        "hair": _choice(raw, "hair") if human else NO_HAIR,
+        "eyes": _choice(raw, "eyes"),
+        "glasses": _choice(raw, "glasses"),
+        "pattern": NO_PATTERN if human else _choice(raw, "pattern"),
+        "colors": check_colors(raw.get("colors")),
+    }
+    for slot, free in FREE_WEAR.items():
+        look[slot] = _owned_value(slot, raw.get(slot), free, owned)
+    return look
+
+
+def check_desk(raw: object, owned: set[str]) -> dict:
+    """내 책상 검사: 칸마다 무료 값이거나 가진 상품."""
+    if not isinstance(raw, dict):
+        raise ValidationError("책상 값이 필요해요.")
+    return {
+        key: _owned_value(slot, raw.get(key), FREE_DESK[slot], owned)
+        for key, slot in DESK_KEYS.items()
+    }
+
+
+def default_desk() -> dict:
+    return {key: FREE_DESK[slot][0] for key, slot in DESK_KEYS.items()}
+
+
+def look_from_preset(preset_key: str, colors: dict, accessory: str | None) -> dict:
+    """예전 프리셋 캐릭터(종·머리 모양·색·소품)를 같은 모습의 look 으로 바꾼다."""
+    preset = PRESETS.get(preset_key, PRESETS[PRESET_KEYS[0]])
+    human = preset["species"] == HUMAN
+    legacy = accessory or "none"
+    return {
+        "base": preset["species"],
+        "hair": preset["hair_style"] if human else NO_HAIR,
+        "eyes": EYES[0],
+        "glasses": LEGACY_GLASSES if legacy == "glasses" else GLASSES[0],
+        "pattern": NO_PATTERN,
+        "colors": dict(colors),
+        "outfit": FREE_WEAR["outfit"][0],
+        "hat": legacy if legacy in FREE_WEAR["hat"] else FREE_WEAR["hat"][0],
+        "effect": FREE_WEAR["effect"][0],
+        "trail": FREE_WEAR["trail"][0],
+    }
 
 
 def process_image(data: bytes) -> bytes:
@@ -137,22 +266,20 @@ def get_character(conn: sqlite3.Connection, user_id: int) -> dict:
         key = default_preset_key(user_id)
         return {
             "kind": "preset",
-            "preset_key": key,
-            "species": PRESETS[key]["species"],
-            "hair_style": PRESETS[key]["hair_style"],
-            "colors": PRESETS[key]["colors"],
-            "accessory": "none",
+            "look": look_from_preset(key, PRESETS[key]["colors"], None),
+            "desk": default_desk(),
             "has_photo": False,
             "updated_at": None,
         }
-    preset = PRESETS.get(row["preset_key"], PRESETS[default_preset_key(user_id)])
+    look = (
+        json.loads(row["look_json"])
+        if row["look_json"]
+        else look_from_preset(row["preset_key"], json.loads(row["colors_json"]), row["accessory"])
+    )
     return {
         "kind": row["kind"],
-        "preset_key": row["preset_key"],
-        "species": preset["species"],
-        "hair_style": preset["hair_style"],
-        "colors": json.loads(row["colors_json"]),
-        "accessory": row["accessory"],
+        "look": look,
+        "desk": json.loads(row["desk_json"]) if row["desk_json"] else default_desk(),
         "has_photo": row["kind"] == "upload",
         "updated_at": row["updated_at"],
     }
@@ -170,50 +297,61 @@ def with_photo_url(character: dict, user_id: int, *, visible: bool = True) -> di
     return {**character, "photo_url": f"/avatars/{user_id}.png?v={character['updated_at']}"}
 
 
-def _upsert(conn: sqlite3.Connection, user_id: int, fields: dict) -> None:
+def _merged_row(conn: sqlite3.Connection, user_id: int, fields: dict) -> dict:
     current = get_character(conn, user_id)
-    merged = {
+    row = _row(conn, user_id)
+    return {
         "kind": current["kind"],
-        "preset_key": current["preset_key"],
-        "colors_json": json.dumps(current["colors"]),
-        "accessory": current["accessory"],
+        # 예전 칸은 NOT NULL 이라 남겨 두되 모습은 look_json 이 정한다
+        "preset_key": row["preset_key"] if row else default_preset_key(user_id),
+        "colors_json": json.dumps(current["look"]["colors"]),
         "image_png": avatar_png(conn, user_id),
+        "look_json": json.dumps(current["look"]),
+        "desk_json": json.dumps(current["desk"]),
         **fields,
     }
+
+
+def _upsert(conn: sqlite3.Connection, user_id: int, fields: dict) -> None:
+    # 읽기도 같은 트랜잭션 안에서 해야 모습·책상을 거의 동시에 저장할 때 한쪽이 지워지지 않는다
     with transaction(conn):
+        merged = _merged_row(conn, user_id, fields)
         conn.execute(
-            "INSERT INTO characters (user_id, kind, preset_key, colors_json, accessory,"
-            " image_png, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO characters (user_id, kind, preset_key, colors_json, image_png,"
+            " look_json, desk_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(user_id) DO UPDATE SET kind = excluded.kind,"
             " preset_key = excluded.preset_key, colors_json = excluded.colors_json,"
-            " accessory = excluded.accessory, image_png = excluded.image_png,"
-            " updated_at = excluded.updated_at",
+            " image_png = excluded.image_png, look_json = excluded.look_json,"
+            " desk_json = excluded.desk_json, updated_at = excluded.updated_at",
             (
                 user_id,
                 merged["kind"],
                 merged["preset_key"],
                 merged["colors_json"],
-                merged["accessory"],
                 merged["image_png"],
+                merged["look_json"],
+                merged["desk_json"],
                 utc_now_iso(),
             ),
         )
 
 
-def save_preset(
-    conn: sqlite3.Connection, user_id: int, preset_key: str, colors: dict, accessory: str | None
-) -> dict:
-    """몸·색·소품을 바꾼다. 올린 얼굴 사진이 있으면 그대로 둔다(clear_upload 로 뺀다)."""
+def save_look(conn: sqlite3.Connection, user_id: int, look: object) -> dict:
+    """바탕·옷장 모습을 바꾼다. 가진 상품만 입을 수 있고, 올린 얼굴 사진은 그대로 둔다."""
+    checked = check_look(look, shop.owned_items(conn, user_id))
     _upsert(
         conn,
         user_id,
-        {
-            "preset_key": check_preset(preset_key),
-            "colors_json": json.dumps(check_colors(colors)),
-            "accessory": check_accessory(accessory),
-        },
+        {"look_json": json.dumps(checked), "colors_json": json.dumps(checked["colors"])},
     )
     return get_character(conn, user_id)
+
+
+def save_desk(conn: sqlite3.Connection, user_id: int, desk: object) -> dict:
+    """내 책상을 바꾼다. 가진 상품만 놓을 수 있다."""
+    checked = check_desk(desk, shop.owned_items(conn, user_id))
+    _upsert(conn, user_id, {"desk_json": json.dumps(checked)})
+    return get_character(conn, user_id)["desk"]
 
 
 def save_upload(conn: sqlite3.Connection, user_id: int, data: bytes) -> dict:
@@ -233,16 +371,39 @@ def avatar_png(conn: sqlite3.Connection, user_id: int) -> bytes | None:
     return row["image_png"]
 
 
-def preset_catalog() -> dict:
+def look_catalog() -> dict:
+    """꾸미기 화면의 바탕 값 목록, 빠른 시작(예전 프리셋 8개를 look 으로 푼 것), 상품 이름표.
+
+    상품 이름표(items)는 시즌이 지나 진열에서 빠진 것도 담는다 —
+    이미 산 것은 옷장에 계속 보여야 해서.
+    """
     return {
-        "presets": {
-            key: {
-                "label": value["label"],
-                "species": value["species"],
-                "hair_style": value["hair_style"],
-                "colors": value["colors"],
-            }
+        "bases": list(LOOK_OPTIONS["base"]),
+        "hair": list(LOOK_OPTIONS["hair"]),
+        "eyes": list(LOOK_OPTIONS["eyes"]),
+        "glasses": list(LOOK_OPTIONS["glasses"]),
+        "patterns": list(LOOK_OPTIONS["pattern"]),
+        "free_wear": {slot: list(values) for slot, values in FREE_WEAR.items()},
+        "free_desk": {slot: list(values) for slot, values in FREE_DESK.items()},
+        "desk_keys": DESK_KEYS,
+        "quick": {
+            key: {"label": value["label"], "look": look_from_preset(key, value["colors"], None)}
             for key, value in PRESETS.items()
         },
-        "accessories": list(ACCESSORIES),
+        "items": [
+            {"id": entry.id, "slot": entry.slot, "label": entry.label} for entry in shop.catalog()
+        ],
     }
+
+
+def fill_legacy_looks(conn: sqlite3.Connection) -> None:
+    """판 12: look 이 없는 예전 캐릭터 줄에 같은 모습의 look 을 채운다."""
+    rows = conn.execute(
+        "SELECT user_id, preset_key, colors_json, accessory FROM characters WHERE look_json IS NULL"
+    ).fetchall()
+    for row in rows:
+        look = look_from_preset(row["preset_key"], json.loads(row["colors_json"]), row["accessory"])
+        conn.execute(
+            "UPDATE characters SET look_json = ? WHERE user_id = ?",
+            (json.dumps(look), row["user_id"]),
+        )

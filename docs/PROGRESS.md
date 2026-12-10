@@ -3,9 +3,9 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 — 오픈 리뷰 2단계 설계(F34~F39: 캐릭터 바탕·상점·할인·치장·책상·시즌, B20 shop, 판 12). 1단계는 완료(3677c66a, 비밀번호 찾기 닫기·이메일 선택 54b7e0e5). 2·3단계는 각자 설계 승인 뒤 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 완료 — 오픈 리뷰 2단계(F34~F39: 캐릭터 바탕·상점·할인·치장·책상·시즌, B20 shop, 판 12) 구현·시험 끝(설계 승인 51406c3d322c9a7e). 1단계는 완료(3677c66a, 비밀번호 찾기 닫기·이메일 선택 54b7e0e5). 다음: 3단계(교실 치장·애완동물·가구) 설계 → 승인 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-10
-- 요약: 설계대로 B1~B19 구현(B16 은 보류), 2026-12-10 오픈 리뷰 1단계(DB 판 11: 이메일·비밀번호 찾기 메일·쪽지·공지·새 일 알림·초대 링크·메모판 블라인드·진행 표정·완료자=담당자·코인 3·2·1·메모 옮기기 버그), Unit 157·Block 302 통과(비밀번호 찾기 닫기·이메일 선택 뒤), 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
+- 요약: 설계대로 B1~B20 구현(B16 은 보류), 2026-12-10 오픈 리뷰 2단계(판 12: 캐릭터 look·책상 desk·inventory·매점 사기·오늘의 할인·시즌), Unit 192·Block 329 통과(코드 리뷰 반영 뒤), 2026-12-10 오픈 리뷰 1단계(DB 판 11: 이메일·비밀번호 찾기 메일·쪽지·공지·새 일 알림·초대 링크·메모판 블라인드·진행 표정·완료자=담당자·코인 3·2·1·메모 옮기기 버그), Unit 157·Block 302 통과(비밀번호 찾기 닫기·이메일 선택 뒤), 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
 
 ## 기능 진행
 | ID | 기능 | 상태 | 비고 |
@@ -41,11 +41,20 @@
 | F30 | 진행 표정 | 완료 | `office.js` progressMood, `character.js` drawProgressFace(16×16 다섯 표정·두 프레임), `완료도` 글자 없앰 |
 | F31 | 공지사항 | 완료 | `src/notices.py`, 위 막대 확성기·빨간 점, 관리자 화면 `공지사항` 칸 |
 | F33 | 초대 링크 | 완료 | 담당자 관리 `링크 복사`, `/join/<code>`(로그인으로 돌려보낼 때 next, 확인 화면, 이미 참여면 바로 교실), 가입 뒤 `/me?welcome=1&next=` |
-| F24 | 코인·매점 | 완료 (상품 보류) | `src/coins.py`(판 9 `coin_ledger`), 복도 첫머리 계단 → `/shop`, 상품은 사용자가 정할 때까지 `준비중..` |
+| F24 | 코인·매점 | 완료 | `src/coins.py`(판 9 `coin_ledger`), 복도 첫머리 계단 → `/shop`. 12-10 2단계: `준비중..` 쪽지를 없애고 진열대(F35) |
+| F34 | 캐릭터 바탕 | 완료 | `characters.check_look`·`look_from_preset`·`fill_legacy_looks`(판 12 로 올릴 때 예전 프리셋·소품을 같은 모습으로), 그림은 `static/js/look-art.js`(머리 6·동물 4·눈·안경·무늬)+`character.js`(예전 그림). 꾸미기 `바탕` 탭: 빠른 시작 8·사람/동물·색 셋·사진 |
+| F35 | 상점 | 완료 | `src/shop.py`(B20, `data/shop_items.json` 36개), `GET /api/shop`·`POST /api/shop/buy`(`routes/shop_api.py`), 사기는 한 트랜잭션(진열·이미 가짐 409·코인 모자람 400 → inventory + 장부 `purchase`). 화면 `shop.html`·`shop.js`: 셔터가 말려 올라가고 진열대 탭 5·카드·확인 창(미리보기·남을 코인)·`입어 보기` |
+| F36 | 오늘의 할인 | 완료 | `shop.daily_sales`(sha256(날짜·id) 순위, 2~3개, 20·30·40%), `sale_price` 내림·최소 1, 간판 아래 `오늘의 할인 n개!`, 카드에 `-30%`·줄 그은 원래 가격 |
+| F37 | 캐릭터 치장 | 완료 | 옷은 몸의 옷 칸을 다시 칠하는 규칙(`OUTFIT_RULES`), 모자 `HATS_EXTRA`, 이펙트 `EFFECTS`(두 프레임, 음표는 일할 때만, `overflow` 보임), 걸음 자국은 `walk.js` `leaveTrail`(캐릭터 SVG 의 `data-trail`, 0.3초마다·0.6초 뒤 지움·최대 8). 꾸미기 `옷장` 탭(가진 것만) |
+| F38 | 내 책상 치장 | 완료 | `characters.check_desk`·`save_desk`·`PUT /api/me/desk`, 그리기 `desk-view.js`(색은 `.desk-color-*` 가 `--wood` 를 바꿈, 노트북·모니터 1·2대, 왼쪽 장식·먹을 것·오른쪽 마실 것·피규어, 김), `office.js` 모션 drink·eat·look2·figure(가진 것이 있을 때만 `needs`). 꾸미기 `내 책상` 탭·미리보기 |
+| F39 | 시즌 | 완료 | `data/seasons.json`(크리스마스 12-01~12-31, 해를 넘는 기간 지원), 시즌 상품 🎄·시즌 밖에는 진열 안 됨(산 것은 계속 입음), 간판 리스(`img/wreath.svg`), 매점·복도 눈(`season.js`, 움직임 줄이기면 멈춘 눈) |
 
 ## 테스트 결과 (최근)
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
+| 게이트 (12-10, 2단계 리뷰 반영 뒤) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit 192·block 329 모두 PASS | 2026-12-10 |
+| 화면 (2단계 리뷰 반영 뒤) | 스크래치 ui_phase2.py·ui_shelf.py (Playwright, 1440·390px) | 상품 13개 사기·입기·놓기 다시 200, 매점 책상 탭 15개·화살표로 끝에서 처음 탭으로·코인 모자라면 사기 꺼짐, JS 오류 없음 | 2026-12-10 |
+| 화면 (2단계) | 스크래치 ui_phase2.py·ui_sheet.py·ui_desk.py (Playwright headless Chromium, 임시 DB·포트 18765, 1440·390px) | 상품 13개 사서 입고·놓기, 꾸미기 탭 셋(바탕·옷장·책상 미리보기), 매점 셔터·진열대·할인 꼬리표·확인 창·사기, 리스·눈(매점·복도), 교실 책상 색·두 모니터·물건, 모션 type·drink·eat·figure·hold·cheer 를 3배 확대로 확인, 머리 10·동물 8·무늬·눈·안경·모자 9·옷 8·이펙트 4 그림 한 장 확인, JS 오류 없음. 확인 중 고친 것: CSP 가 style 속성 글자를 막아 CSSOM 으로, 반짝 눈이 옆머리에 가려 안쪽으로, 리스가 간판 글자를 가려 왼쪽으로, 좁은 화면 진열대 탭 줄바꿈, 매점 카드의 책상 색 견본이 안 보이던 것, 두 모니터에 가려지던 책상 물건 | 2026-12-10 |
 | 게이트 (12-10, 1단계 전체) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수(SMTP·PUBLIC_URL 포함)·ruff·pylint 중복·unit·block 모두 PASS (코드 리뷰 반영 뒤 다시) | 2026-12-10 |
 | 게이트 (12-10, 찾기 닫기·이메일 선택) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit 157·block 302 모두 PASS (code-reviewer 🔴 없음, 🟡 반영: 설계에 없는 공개 함수를 `accounts._optional_email` 로). 화면(Playwright, 1440·390px): 로그인에 찾기 링크 없음, `/forgot` 404 안내, 이메일 없이 가입 → 환영 화면, 내 정보 '등록한 이메일이 없어요', JS 오류 없음 | 2026-12-10 |
 | Unit / Block (12-10) | `.venv/bin/python -m pytest -q tests/unit` / `tests/block` | 156 passed / 300 passed (코드 리뷰 반영 뒤. 메일 보내기 시험을 unit → `tests/block/test_b19_mailer.py` 로 옮김) | 2026-12-10 |
@@ -73,6 +82,8 @@
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
 
 ## 결정 사항·변경 이력
+- 2026-12-10 2단계 코드 리뷰 반영(버그·보안 문제 없음, 설계 불일치·중복 🔴 3): (1) B8 공개 인터페이스를 설계대로 `LOOK_OPTIONS`(바탕 값 목록) 하나로 — `check_look`·`look_catalog` 가 이것을 씀. B20 은 설계에 없던 공개 함수를 없애거나 숨김(`is_item` → `_owned_value` 가 `shop.item()`+칸 비교, `_price_on`·`_season_view`·`_parse_seasons`·`_parse_items`). (2) 상품 칸 목록은 shop 이 정함 — characters 의 무료 값 칸이 `shop.WEAR_SLOTS`·`DESK_SLOTS` 와 다르면 시작할 때 SystemExit, shop.js 의 책상 칸 대응은 `/api/me` 의 `look_catalog.desk_keys` 를 뒤집어 만듦, `HUMAN`·`NONE` 은 character.js 에서 export, 화면 `NO_DESK` 가 서버 `default_desk()` 와 같은지 Block 시험. (3) 탭 화살표 이동은 api.js `nextTabKey` 하나로(꾸미기·매점). 🟡: 판 12 이주가 예전 장부를 비켜 둔 뒤 끊기면 다음 시작이 영영 실패하던 것 → 비켜 둔 표가 있으면 그것을 원본으로 이어서(`_table_exists`, Block 시험 추가), 사기 실패 뒤 확인 창을 새 값으로 다시 채움(다시 불러오기도 실패하면 안내만), 시즌 지난 산 상품 입기 Block 시험, `_upsert` 가 읽기까지 한 트랜잭션에서(모습·책상 동시 저장 때 한쪽이 지워지던 것), 캐릭터를 저장해도 저장 안 한 책상 고름이 남게, 죽은 `labels`, `MAX_SALES` 이름, schema 장부 주석. 남긴 것(🔵): 나중에 shop_items.json 에서 상품을 빼면 그것을 입은 사람의 모습 저장이 400 — 상품을 빼지 않는다는 전제
+- 2026-12-10: 2단계 구현. 구현에서 정한 것 — 새 그림 표는 `character.js`(760줄)에 넣지 않고 `look-art.js` 로 나눔(바탕·모자·옷 규칙·이펙트·책상 물건), 책상 상판은 교실·꾸미기·매점이 함께 쓰게 `desk-view.js`, 상품 그림은 `shop-art.js`, 눈은 `season.js`. `look_catalog` 에 상품 이름표(`items`, 시즌이 지난 것 포함 — 옷장에 이름을 보이려고)를 더함. 무료 모니터가 노트북이라 교실의 모든 책상이 노트북으로 바뀌고(입까지 보임), 모니터 1대가 예전 그림. 시험에서 코인 넣는 도우미는 `tests/conftest.give_coins` 하나로
 - 2026-12-10: 사용자 결정 — 1단계 리뷰에서 남긴 네 가지(이메일 중복 안내·틀린 초대 링크도 잠금 횟수·메모 위 터치 스크롤 없음·완료 직전 급함 올려 코인 더 받기)는 모두 지금대로(FEATURES 미정 32). 이어서 2단계 설계: FEATURES F34~F39·미정 26~31(상품 첫 묶음 36개는 ASSETS '그리는 순서' 2단계), DESIGN B20 shop(`src/shop.py`, `src/data/shop_items.json`·`seasons.json`)·B8 look/desk·B9 `/api/shop*`·`/api/me/desk`·B10 그리기·판 12(characters.look_json·desk_json, inventory, coin_ledger purchase). 승인 대기
 - 2026-12-10: 사용자 요청 '이메일로 비밀번호 찾기는 우선 임시로 닫아줘' — FEATURES F26·DESIGN B19 에 `RESET_BY_MAIL_OPEN = False`(코드 상수) 로 닫기를 적고 재승인(60a79d38f7400493) 뒤 구현. 다시 열려면 상수를 True 로 바꾸고 FEATURES F26 의 '임시로 닫는다' 문구를 고쳐 재승인 — 찾기 시험은 지금 상수를 True 로 바꿔 끼워(monkeypatch) 돌고 있어 열어도 그대로 쓸 수 있다. 닫으면: 로그인 화면 링크 숨김, `/forgot`·`/reset`·찾기·다시 정하기 API 404, 가입·내 정보 안내 글 바꿈. 사용자 결정(같은 날): 이메일은 필수에서 **선택**으로(가입에 없어도 됨, 내 정보에서 빈칸이면 지움)
 - 2026-12-10 코드 리뷰 반영(🔴 없음): (1) `/reset` 은 로그인된 채 메일 링크를 열어도 보이게(바꾸면 세션 끊김). (2) 쪽지 `before` 는 아스키 숫자·`notes.NEWEST`(2**62) 이하만 — '²'·아주 큰 수가 500 내던 것 400 으로. (3) 답장 단추는 보낸 사람이 지금 쪽지를 쓸 수 있는 사람(받는 사람 목록)일 때만 — 관리자·반을 떠난 사람에게 답장하면 403. (4) notes.js: 응답을 기다리는 사이 탭을 옮기면 늦은 응답을 버림, 쪽지 한 쪽 크기 상수 PAGE_SIZE. (5) 시각 글자 `db.iso()` 하나로(accounts·notices·notes). (6) mailer 를 설계(B19)에 맞춤: `send -> None`, `send_reset_mail(settings, to, token, display_name)` 을 라우트가 백그라운드에서 부름, STARTTLS 실패 때 연결 닫기, 블록 시험 `test_b19_mailer.py`(가짜 SMTP). (7) 재설정 토큰 길이 상한 `MAX_TOKEN_LEN`(128)을 비밀번호 상한과 따로. 사용자 판단으로 남긴 것: 가입·이메일 바꾸기의 '이미 다른 계정이 쓰는 이메일' 안내가 주소 등록 여부를 알려 줌, 틀린 초대 링크 GET 도 잠금 횟수에 들어감(남이 링크로 잠금을 걸 수 있음), 메모 위에서는 터치 스크롤이 안 됨(touch-action none), 완료 전에 급함을 올려 코인을 더 받을 수 있음, 이메일을 바꿔도 이미 보낸 재설정 링크는 30분 동안 유효
@@ -139,7 +150,8 @@
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인 (12-10 메모 옮기기 고침도 함께)
 - [ ] (비밀번호 찾기를 다시 열 때만) `mailer.RESET_BY_MAIL_OPEN` 을 True 로 하는 설계 재승인 뒤, 사용자가 환경변수 파일에 SPRINTBOARD_PUBLIC_URL·SMTP_HOST·SMTP_USER·SMTP_PASSWORD·MAIL_FROM 을 넣고 실제 메일 받기 확인 — 2026-12-10 부터 임시로 닫혀 있어 지금은 할 일 아님
-- [ ] 오픈 리뷰 2단계(캐릭터 꾸미기 확장·상점·캐릭터/책상 치장) 설계 → 승인, 3단계(교실 치장·애완동물·가구 모션) 설계 → 승인
+- [x] 오픈 리뷰 2단계(캐릭터 꾸미기 확장·상점·캐릭터/책상 치장) 설계 → 승인 → 구현 (2026-12-10)
+- [ ] 3단계(교실 치장·애완동물·가구 모션) 설계 → 승인 → 구현
 - [x] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token` 등) 적음 → 2026-12-04 재승인(22a94cba931fe323), 코드 변경 없음
 - [x] 사용자 결정(2026-12-04): 회의록 LLM 호출 횟수 제한 없음, 아이디별 로그인 잠금 악용 위험은 그대로 받아들임
 - [ ] (선택) 서비스로 상시 실행하려면 systemd 유닛 — 범위 밖이라 필요하면 요청

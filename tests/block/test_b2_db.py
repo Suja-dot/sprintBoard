@@ -1,5 +1,6 @@
 """B2 db 블록 시험: 스키마·외래키·트랜잭션."""
 
+import json
 import sqlite3
 
 import pytest
@@ -136,7 +137,7 @@ def test_version_6_desk_layout_column_is_dropped(tmp_path):
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "desk_layout" not in columns
     assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 12
     conn.close()
 
 
@@ -197,7 +198,7 @@ def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
         (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
         (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
     ]
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 12
     conn.execute("PRAGMA user_version = 8")
     init_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
@@ -264,5 +265,69 @@ def test_version_10_gains_email_notes_notices_and_seen_marks(tmp_path):
     assert {"password_resets", "notes", "notices", "idx_users_email"} <= tables
     seen = conn.execute("SELECT board_seen_at FROM memberships").fetchone()[0]
     assert seen is not None
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.close()
+
+
+def test_version_11_gains_shop_and_looks(tmp_path):
+    # 판 12: 장부 CHECK 에 'purchase' 를 더하려고 표를 새로 만들어 옮기고(줄·색인 그대로),
+    # 산 상품 표를 만들고, 예전 캐릭터(프리셋·색·소품)를 같은 모습의 look 으로 채운다.
+    conn = connect(tmp_path / "v11.db")
+    init_schema(conn)
+    conn.executescript(
+        "DROP TABLE inventory; DROP TABLE coin_ledger;"
+        "ALTER TABLE characters DROP COLUMN look_json;"
+        "ALTER TABLE characters DROP COLUMN desk_json;"
+        "CREATE TABLE coin_ledger (id INTEGER PRIMARY KEY,"
+        " user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL,"
+        " reason TEXT NOT NULL CHECK (reason IN ('task_done')),"
+        " task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL, created_at TEXT NOT NULL);"
+        "CREATE INDEX idx_coin_ledger_user ON coin_ledger (user_id);"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now');"
+        "INSERT INTO coin_ledger (user_id, amount, reason, created_at)"
+        " VALUES (1, 3, 'task_done', 'now');"
+        "INSERT INTO characters (user_id, kind, preset_key, colors_json, accessory, updated_at)"
+        " VALUES (1, 'preset', 'kitty',"
+        ' \'{"skin": "#ffffff", "hair": "#000000", "outfit": "#123456"}\', \'glasses\', \'now\');'
+        "PRAGMA user_version = 11;"
+    )
+    init_schema(conn)
+    look = json.loads(conn.execute("SELECT look_json FROM characters").fetchone()[0])
+    assert (look["base"], look["glasses"], look["colors"]["outfit"]) == ("cat", "round", "#123456")
+    assert conn.execute("SELECT SUM(amount) FROM coin_ledger").fetchone()[0] == 3
+    conn.execute(
+        "INSERT INTO coin_ledger (user_id, amount, reason, item_id, created_at)"
+        " VALUES (1, -2, 'purchase', 'cap', 'now')"
+    )
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert {"inventory", "idx_coin_ledger_user", "idx_coin_ledger_task_done"} <= tables
+    assert "coin_ledger_v11" not in tables
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 12
+    conn.close()
+
+
+def test_version_11_upgrade_resumes_after_being_cut_off(tmp_path):
+    # 판 12 올리기가 예전 장부를 비켜 둔 뒤 끊기면 비켜 둔 표가 원본으로 남는다. 다음 시작에서
+    # 이름 바꾸기 오류 없이 이어서 하고, 반쯤 옮긴 새 장부 줄을 두 번 세지 않는다.
+    conn = connect(tmp_path / "cut.db")
+    init_schema(conn)
+    conn.executescript(
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now');"
+        "CREATE TABLE coin_ledger_v11 (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,"
+        " amount INTEGER NOT NULL, reason TEXT NOT NULL, task_id INTEGER,"
+        " created_at TEXT NOT NULL);"
+        "INSERT INTO coin_ledger_v11 (user_id, amount, reason, created_at)"
+        " VALUES (1, 3, 'task_done', 'now'), (1, 2, 'task_done', 'now');"
+        "INSERT INTO coin_ledger (id, user_id, amount, reason, created_at)"
+        " VALUES (1, 1, 3, 'task_done', 'now');"
+        "PRAGMA user_version = 11;"
+    )
+    init_schema(conn)
+    assert conn.execute("SELECT SUM(amount) FROM coin_ledger").fetchone()[0] == 5
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert "coin_ledger_v11" not in tables
+    assert {"idx_coin_ledger_user", "idx_coin_ledger_task_done"} <= tables
     assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     conn.close()

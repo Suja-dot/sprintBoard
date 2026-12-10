@@ -3,6 +3,12 @@
 
 const STEP_MS = 150;
 const SPEED_REM_PER_S = 3.2;
+// 걸음 자국(F37): 걷는 동안 이만큼마다 발밑에 하나 찍고, 0.6초 뒤 지운다. 한 사람 최대 8개
+const TRAIL_EVERY_MS = 300;
+const TRAIL_LIFE_MS = 600;
+const TRAIL_MAX = 8;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const trailMarks = new WeakMap();  // 걷는 노드 → 지금 남아 있는 자국들
 
 // 걷는 방향에 맞는 모습: 옆으로 더 많이 가면 옆모습(왼쪽으로 가면 .face-left 로 뒤집는다),
 // 위로 가면 뒷모습, 아래로 가면 앞모습. 게걸음처럼 앞모습으로 옆으로 가지 않는다
@@ -27,6 +33,35 @@ export function placeAt(node, x, y) {
   node.style.setProperty("--z", String(Math.round(y)));
 }
 
+function dropMark(node, kind, x, y) {
+  const marks = trailMarks.get(node) || [];
+  const mark = document.createElement("span");
+  mark.className = `trail-mark trail-${kind}`;
+  mark.setAttribute("aria-hidden", "true");
+  mark.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  node.before(mark);
+  marks.push(mark);
+  if (marks.length > TRAIL_MAX) marks.shift().remove();
+  trailMarks.set(node, marks);
+  setTimeout(() => {
+    mark.remove();
+    const index = marks.indexOf(mark);
+    if (index >= 0) marks.splice(index, 1);
+  }, TRAIL_LIFE_MS);
+}
+
+// 입은 걸음 자국(캐릭터 SVG 의 data-trail)이 있으면 걷는 동안 지나간 자리에 찍는다. 멈추는 함수를 돌려준다
+function leaveTrail(node, from, to, duration) {
+  const kind = node.querySelector(":scope > svg.char")?.dataset.trail;
+  if (!kind || reducedMotion.matches) return () => {};
+  const started = performance.now();
+  const timer = setInterval(() => {
+    const progress = Math.min(1, (performance.now() - started) / duration);
+    dropMark(node, kind, from.x + (to.x - from.x) * progress, from.y + (to.y - from.y) * progress);
+  }, TRAIL_EVERY_MS);
+  return () => clearInterval(timer);
+}
+
 // from → to 로 걷는다. 끝나면 true, 중간에 취소되면 false
 export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
@@ -39,10 +74,13 @@ export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
   node.style.setProperty("--z", String(Math.round(Math.max(from.y, to.y))));
   const animation = node.animate([{ transform: anchor(from.x, from.y) }, { transform: anchor(to.x, to.y) }],
     { duration, easing: `steps(${Math.max(1, Math.round(duration / STEP_MS))})` });
+  const stopTrail = leaveTrail(node, from, to, duration);
   try {
     await animation.finished;
   } catch {
     return false;
+  } finally {
+    stopTrail();
   }
   node.style.setProperty("--z", String(Math.round(to.y)));
   return true;

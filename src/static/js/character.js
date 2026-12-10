@@ -16,6 +16,13 @@
 // drawEmptySeat(): 사람 없는 컴퓨터 자리(의자 등받이). "working" 과 같은 자리·크기로 그린다.
 // 지도 글자: . 빈칸  O 테두리  F 얼굴 바탕(사람=피부, 동물=털)  S 피부  H 머리·털  C 옷  E 눈  B 볼
 //           M 주둥이(피부색)  P 다리  K 키보드  R 리본·하트  A 모자  D 헤드셋  W 흰색  Y 포스트잇  T 눈물
+// 모습(F34·F37, 2026-12-10)은 character.look 에서 읽는다: 바탕(사람·동물)·머리 모양·눈·안경·무늬·색·옷·모자·이펙트.
+// 새 머리 모양·동물·모자·옷·이펙트·책상 물건 그림은 look-art.js 에 있다.
+
+import {
+  ART_COLORS, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE, HAIR_EXTRA, HATS_EXTRA,
+  HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM, layer,
+} from "./look-art.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const GRID_W = 16;
@@ -28,8 +35,6 @@ const FIXED_COLORS = {
   R: "#ff6f91", A: "#e5627f", D: "#6b7280", W: "#ffffff", Y: "#fff0a0",
   G: "#7f93bd", N: "#53648c", T: "#7cc4ff",
 };
-
-const layer = (y, rows) => ({ y, rows });
 
 const HEAD_FRONT = layer(3, [
   "....OOOOOOOO....",
@@ -58,6 +63,7 @@ const HEAD_BACK = layer(3, [
   "...OHHHHHHHHO...",
   "....OOOOOOOO....",
 ]);
+const HEAD_BACK_FUR = layer(3, HEAD_BACK.rows.map((row) => row.replace(/H/g, "F")));  // 판다처럼 뒤통수가 흰 털
 const HEAD_OUTLINE = layer(3, HEAD_FRONT.rows.map((row) => row.replace(/[^O]/g, ".")));
 
 const HAIR_SHORT = layer(3, [
@@ -120,8 +126,8 @@ const EARS = {
   ]) },
 };
 
+// 무료 모자·소품 (예전 소품). 상점 모자는 look-art.js 의 HATS_EXTRA
 const ACCESSORY = {
-  glasses: { front: layer(6, ["....OOO..OOO....", "...OWEWOOWEWO...", "....OOO..OOO...."]) },
   ribbon: {
     front: layer(3, ["..........RR.RR.", "...........RRR..", "..........RR.RR."]),
     back: layer(4, [".....RR..RR.....", "......RRRR......", ".....RR..RR....."]),
@@ -197,6 +203,13 @@ const HAIR_SIDE = {
   bun: [HAIR_SIDE_SHORT, layer(1, ["....OOOO........", "...OHHHHO......."])],
   none: [],
 };
+Object.entries(HAIR_SIDE).forEach(([name, pieces]) => {
+  HAIR[name].side = pieces;
+});
+const HAIRS = { ...HAIR, ...HAIR_EXTRA };
+const HATS = { ...ACCESSORY, ...HATS_EXTRA };
+const hairPieces = (name, part) => HAIRS[name]?.[part] || [];
+
 const EARS_SIDE = {
   cat: { behind: layer(0, ["......OO........", "......OHO.......", "......OHBO......", "......OHHO......"]) },
   bear: { behind: layer(0, [".....OOO........", "....OHHHO.......", "....OHBHO.......", "....OHHHO......."]) },
@@ -205,7 +218,6 @@ const EARS_SIDE = {
     ".OHHO...........", "..OO............"]) },
 };
 const ACCESSORY_SIDE = {
-  glasses: layer(6, ["..........OOO...", "........OOWEO...", "..........OOO..."]),
   ribbon: layer(2, [".....RR.RR......", "......RRR.......", ".....RR.RR......"]),
   hat: layer(1, [".....OO.........", "....OOOOOOOO....", "...OAAAAAAAAO...", "..OAAAAAAAAAAAAO",
     "..OOOOOOOOOOOOO."]),
@@ -272,6 +284,11 @@ const BODY_SEATED = layer(12, [
   "..OCCCCCCCCCCO..",
 ]);
 const ELBOW_LEFT = layer(14, ["OCO.............", "OCO.............", "OOO............."]);
+const ARM_RIGHT = Array(4).fill(".............OCO");
+const SIP_ROWS = ["..........OOOO..", "..........OccO..", "..........OWWOSO", "..........OWWOSO",
+  "..........OOOOCO", ...ARM_RIGHT];
+const BITE_ROWS = ["..........OOOO..", ".........OddddO.", ".........OdOOdSO", ".........OuuuuSO",
+  "..........OOOOCO", ...ARM_RIGHT];
 const WORK_ARMS = {
   type: [
     layer(14, ["OCO..........OCO", "OCO..........OCO", "OOO..........OOO"]),
@@ -294,6 +311,9 @@ const WORK_ARMS = {
   think: [layer(5, ["............OSO.", "............OSO.", ".............OCO", ".............OCO",
     ".............OCO", ".............OCO", ".............OCO"])],
   doze: [layer(14, ["OCO..........OCO", "OCO..........OCO", "OOO..........OOO"])],
+  // 마시기·먹기 (F38): 오른손으로 컵·먹을 것을 입가로 들었다가 조금 내린다 (책상에 그것이 있을 때만)
+  drink: [layer(6, SIP_ROWS), layer(7, SIP_ROWS.slice(0, -1))],
+  eat: [layer(6, BITE_ROWS), layer(7, BITE_ROWS.slice(0, -1))],
   cheer: [
     layer(0, [".OSO........OSO.", ".OSO........OSO.", ...Array(12).fill("OCO..........OCO")]),
     layer(1, [".OSO........OSO.", ".OSO........OSO.", ...Array(11).fill("OCO..........OCO")]),
@@ -419,10 +439,159 @@ function paint(grid, piece) {
   });
 }
 
-function palette(character) {
-  const { skin, hair, outfit } = character.colors;
-  const animal = character.species !== "human";
-  return { ...FIXED_COLORS, S: skin, H: hair, C: outfit, M: skin, F: animal ? hair : skin };
+export const HUMAN = "human";
+export const NONE = "none";  // 고르지 않음 (안경·무늬·모자·이펙트·걸음 자국·책상 물건)
+const NO_LOOK = { base: HUMAN, hair: "short", eyes: "round", glasses: NONE, pattern: NONE,
+  colors: { skin: "#ffe0c7", hair: "#5b3a29", outfit: "#ffb3c6" }, outfit: "tshirt", hat: NONE, effect: NONE,
+  trail: NONE };
+const PATTERN_SHADE = -0.25;
+const OUTFIT_LIGHT = 0.35;
+const OUTFIT_DARK = -0.25;
+const HEX_RADIX = 16;
+const CHANNEL_MAX = 255;
+
+export function lookOf(character) {
+  return character?.look || NO_LOOK;
+}
+
+// #rrggbb 를 amount 만큼 흰색(+)·검은색(-) 쪽으로 섞는다 (무늬·옷의 밝은/어두운 칸)
+function shade(hex, amount) {
+  const target = amount > 0 ? CHANNEL_MAX : 0;
+  const channels = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), HEX_RADIX));
+  return `#${channels.map((value) => Math.round(value + (target - value) * Math.abs(amount))
+    .toString(HEX_RADIX).padStart(2, "0")).join("")}`;
+}
+
+function palette(look) {
+  const { skin, hair, outfit } = look.colors;
+  const animal = look.base !== HUMAN;
+  const species = SPECIES_EXTRA[look.base] || {};
+  return {
+    ...FIXED_COLORS, ...ART_COLORS, S: look.pattern === "socks" ? ART_COLORS.w : skin, H: hair, C: outfit, M: skin,
+    F: species.whiteFace ? ART_COLORS.w : (animal ? hair : skin),
+    Q: shade(hair, PATTERN_SHADE), U: shade(outfit, OUTFIT_LIGHT), V: shade(outfit, OUTFIT_DARK),
+  };
+}
+
+// 무늬: 털(F·H) 칸만 Q 로 다시 칠한다
+function paintMask(grid, piece) {
+  if (!piece) return;
+  piece.rows.forEach((row, offset) => {
+    for (let x = 0; x < GRID_W; x += 1) {
+      const cell = grid[piece.y + offset][x];
+      if (row[x] !== "." && (cell === "F" || cell === "H")) grid[piece.y + offset][x] = row[x];
+    }
+  });
+}
+
+// 옷: 몸의 옷 칸(C)을 옷마다의 규칙으로 다시 칠한다
+function dressGrid(grid, look, view) {
+  const rule = OUTFIT_RULES[look.outfit];
+  if (!rule) return;
+  grid.forEach((row, y) => row.forEach((cell, x) => {
+    if (cell !== "C") return;
+    const next = rule(x, y, view);
+    if (next) row[x] = next;
+  }));
+}
+
+const paintAll = (grid, pieces) => pieces.forEach((piece) => paint(grid, piece));
+
+function earsOf(look, view) {
+  if (view === "side") return EARS_SIDE[look.base] || SPECIES_EXTRA[look.base]?.earsSide || {};
+  return EARS[look.base] || SPECIES_EXTRA[look.base]?.ears || {};
+}
+
+// 얼굴 위: 동물 얼굴 덧그림 → 무늬 → 눈 → 주둥이 → 안경
+function paintFace(grid, look, view) {
+  const side = view === "side";
+  const species = SPECIES_EXTRA[look.base] || {};
+  const animal = look.base !== HUMAN;
+  paint(grid, side ? species.faceSide : species.face);
+  paintMask(grid, PATTERN_MASKS[look.pattern]?.[view]);
+  paintAll(grid, (side ? EYES_SIDE : EYES_FRONT)[look.eyes] || []);
+  if (animal) paint(grid, side ? (species.muzzleSide || MUZZLE_SIDE) : (species.muzzle || MUZZLE));
+  paint(grid, (side ? GLASSES_SIDE : GLASSES_FRONT)[look.glasses]);
+}
+
+function sideHeadGrid(look) {
+  const grid = blankGrid();
+  const ears = earsOf(look, "side");
+  paint(grid, ears.behind);
+  paint(grid, HEAD_SIDE);
+  paintFace(grid, look, "side");
+  paintAll(grid, hairPieces(look.hair, "side"));
+  paint(grid, ears.front);
+  paint(grid, ACCESSORY_SIDE[look.hat] || HATS_EXTRA[look.hat]?.side);
+  return grid;
+}
+
+function backHeadGrid(look) {
+  const grid = blankGrid();
+  paintAll(grid, hairPieces(look.hair, "back"));
+  paint(grid, earsOf(look, "back").behind);
+  paint(grid, SPECIES_EXTRA[look.base]?.whiteBack ? HEAD_BACK_FUR : HEAD_BACK);
+  paintMask(grid, PATTERN_MASKS[look.pattern]?.back);
+  paintAll(grid, hairPieces(look.hair, "backTop"));
+  paint(grid, earsOf(look, "back").front);
+  const hat = HATS[look.hat];
+  paint(grid, hat?.back || hat?.front);
+  return grid;
+}
+
+// view: "front"(앞모습) · "back"(뒷모습) · "side"(옆모습)
+function headGrid(look, view) {
+  if (view === "side") return sideHeadGrid(look);
+  if (view === "back") return backHeadGrid(look);
+  const grid = blankGrid();
+  const ears = earsOf(look, view);
+  paintAll(grid, hairPieces(look.hair, "behind"));
+  paint(grid, ears.behind);
+  paint(grid, HEAD_FRONT);
+  paintFace(grid, look, view);
+  paintAll(grid, hairPieces(look.hair, "front"));
+  paint(grid, ears.front);
+  paint(grid, HATS[look.hat]?.front);
+  return grid;
+}
+
+// 올린 사진을 PHOTO_CELLS 칸으로 줄여 도트처럼 만든다 (같은 주소면 한 번만)
+function pixelatedPhoto(url) {
+  if (!photoCache.has(url)) {
+    photoCache.set(url, new Promise((resolve) => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = PHOTO_CELLS;
+        canvas.height = PHOTO_CELLS;
+        canvas.getContext("2d").drawImage(image, 0, 0, PHOTO_CELLS, PHOTO_CELLS);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      image.onerror = () => resolve(url);
+      image.src = url;
+    }));
+  }
+  return photoCache.get(url);
+}
+
+function photoFace(character, colors) {
+  const look = lookOf(character);
+  const image = svgNode("image", { x: 3, y: 4, width: 10, height: 7, preserveAspectRatio: "xMidYMid slice",
+    class: "char-photo" });
+  pixelatedPhoto(character.photo_url).then((src) => image.setAttribute("href", src));
+  const outline = blankGrid();
+  paint(outline, HEAD_OUTLINE);
+  paint(outline, earsOf(look, "front").front);  // 강아지 처진 귀는 사진 위에 다시
+  paint(outline, HATS[look.hat]?.front);
+  return [image, ...gridRects(outline, colors)];
+}
+
+// 올린 사진 얼굴은 앞모습에만 쓴다
+function headParts(art) {
+  const grid = headGrid(art.look, art.view);
+  const { character } = art;
+  if (art.view !== "front" || !character.has_photo || !character.photo_url) return gridRects(grid, art.colors);
+  return [...gridRects(grid, art.colors), ...photoFace(character, art.colors)];
 }
 
 // 같은 줄에서 같은 색이 이어진 칸을 rect 하나로 합친다(요소 수를 줄여 가볍게)
@@ -455,143 +624,89 @@ function group(className, children) {
   return node;
 }
 
-function sideHeadGrid(character) {
+// 여러 층을 한 격자에 겹쳐 칠하고 옷 칸을 입은 옷으로 바꾼 뒤 이름 붙은 그룹 하나로.
+// art: { character, look, colors, view } — 한 번 그릴 때 한 번만 만든다
+function layerGroup(art, pieces, className) {
   const grid = blankGrid();
-  const human = character.species === "human";
-  const ears = EARS_SIDE[character.species] || {};
-  paint(grid, ears.behind);
-  paint(grid, HEAD_SIDE);
-  if (!human) paint(grid, MUZZLE_SIDE);
-  (HAIR_SIDE[human ? character.hair_style : "none"] || []).forEach((piece) => paint(grid, piece));
-  paint(grid, ears.front);
-  paint(grid, ACCESSORY_SIDE[character.accessory]);
-  return grid;
+  paintAll(grid, pieces);
+  dressGrid(grid, art.look, art.view);
+  return group(className, gridRects(grid, art.colors));
 }
 
-// view: "front"(앞모습) · "back"(뒷모습) · "side"(옆모습)
-function headGrid(character, view) {
-  if (view === "side") return sideHeadGrid(character);
-  const back = view === "back";
-  const grid = blankGrid();
-  const ears = EARS[character.species] || {};
-  const hair = HAIR[character.species === "human" ? character.hair_style : "none"] || HAIR.none;
-  const extra = ACCESSORY[character.accessory] || {};
-  if (back) hair.back.forEach((piece) => paint(grid, piece));
-  paint(grid, ears.behind);
-  paint(grid, back ? HEAD_BACK : HEAD_FRONT);
-  if (!back && character.species !== "human") paint(grid, MUZZLE);
-  if (!back) hair.front.forEach((piece) => paint(grid, piece));
-  paint(grid, ears.front);
-  paint(grid, back ? extra.back : extra.front);
-  return grid;
+// 번갈아 보일 두 프레임 (CSS 가 frame-a·frame-b 를 엇갈려 보인다)
+function frameLayers(art, frameA, frameB) {
+  return [layerGroup(art, frameA, "char-frame-a"), layerGroup(art, frameB, "char-frame-b")];
 }
 
-// 올린 사진을 PHOTO_CELLS 칸으로 줄여 도트처럼 만든다 (같은 주소면 한 번만)
-function pixelatedPhoto(url) {
-  if (!photoCache.has(url)) {
-    photoCache.set(url, new Promise((resolve) => {
-      const image = new Image();
-      image.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = PHOTO_CELLS;
-        canvas.height = PHOTO_CELLS;
-        canvas.getContext("2d").drawImage(image, 0, 0, PHOTO_CELLS, PHOTO_CELLS);
-        resolve(canvas.toDataURL("image/png"));
-      };
-      image.onerror = () => resolve(url);
-      image.src = url;
-    }));
-  }
-  return photoCache.get(url);
-}
+const BODY_POSES = {
+  "walking-side": [[BODY_SIDE], [SIDE_ARM_A, LEGS_SIDE_A], [SIDE_ARM_B, LEGS_SIDE_B]],
+  "carrying-side": [[BODY_SIDE, NOTE_HELD], [LEGS_SIDE_A], [LEGS_SIDE_B]],
+  "standing-side": [[BODY_SIDE, SIDE_ARM_DOWN, LEGS_SIDE_B]],
+  working: [[BODY_SEATED]],
+  walking: [[BODY_WALK], [LEGS_A], [LEGS_B]],
+  "walking-back": [[BODY_WALK], [LEGS_A], [LEGS_B]],
+  carrying: [[ARMS_UP, BODY_CARRY], [LEGS_A], [LEGS_B]],
+  writing: [[BODY_WRITING]],
+  cheer: [[BODY_CARRY, LEGS_STAND]],
+  sitting: [[BODY_DESK, KEYBOARD], [HANDS_A], [HANDS_B]],
+};
 
-function photoFace(character) {
-  const image = svgNode("image", { x: 3, y: 4, width: 10, height: 7, preserveAspectRatio: "xMidYMid slice",
-    class: "char-photo" });
-  pixelatedPhoto(character.photo_url).then((src) => image.setAttribute("href", src));
-  const outline = blankGrid();
-  paint(outline, HEAD_OUTLINE);
-  paint(outline, (EARS[character.species] || {}).front);  // 강아지 처진 귀는 사진 위에 다시
-  paint(outline, (ACCESSORY[character.accessory] || {}).front);
-  return [image, ...gridRects(outline, palette(character))];
-}
-
-// 올린 사진 얼굴은 앞모습에만 쓴다
-function headParts(character, view) {
-  const grid = headGrid(character, view);
-  if (view !== "front" || !character.has_photo || !character.photo_url) return gridRects(grid, palette(character));
-  return [...gridRects(grid, palette(character)), ...photoFace(character)];
-}
-
-// 여러 층을 한 격자에 겹쳐 칠한 뒤 이름 붙은 그룹 하나로
-function layerGroup(character, pieces, className) {
-  const grid = blankGrid();
-  pieces.forEach((piece) => paint(grid, piece));
-  return group(className, gridRects(grid, palette(character)));
-}
-
-function bodyParts(character, pose) {
-  if (pose === "walking-side") {
-    return [layerGroup(character, [BODY_SIDE], "char-body"),
-      layerGroup(character, [SIDE_ARM_A, LEGS_SIDE_A], "char-frame-a"),
-      layerGroup(character, [SIDE_ARM_B, LEGS_SIDE_B], "char-frame-b")];
-  }
-  if (pose === "carrying-side") {
-    return [layerGroup(character, [BODY_SIDE, NOTE_HELD], "char-body"),
-      layerGroup(character, [LEGS_SIDE_A], "char-frame-a"), layerGroup(character, [LEGS_SIDE_B], "char-frame-b")];
-  }
-  if (pose === "standing-side") return [layerGroup(character, [BODY_SIDE, SIDE_ARM_DOWN, LEGS_SIDE_B], "char-body")];
-  if (pose === "working") return [layerGroup(character, [BODY_SEATED], "char-body")];
-  if (pose === "walking" || pose === "walking-back") {
-    return [layerGroup(character, [BODY_WALK], "char-body"),
-      layerGroup(character, [LEGS_A], "char-frame-a"), layerGroup(character, [LEGS_B], "char-frame-b")];
-  }
-  if (pose === "carrying") {
-    return [layerGroup(character, [ARMS_UP, BODY_CARRY], "char-body"),
-      layerGroup(character, [LEGS_A], "char-frame-a"), layerGroup(character, [LEGS_B], "char-frame-b")];
-  }
-  if (pose === "writing") return [layerGroup(character, [BODY_WRITING], "char-body")];
-  if (pose === "cheer") return [layerGroup(character, [BODY_CARRY, LEGS_STAND], "char-body")];
-  if (pose === "sitting") {
-    return [layerGroup(character, [BODY_DESK, KEYBOARD], "char-body"),
-      layerGroup(character, [HANDS_A], "char-frame-a"), layerGroup(character, [HANDS_B], "char-frame-b")];
-  }
-  return [layerGroup(character, [BODY_STANDING], "char-body")];
+// 자세마다 [몸, 프레임 a, 프레임 b]. 프레임이 없으면 몸 한 장
+function bodyParts(art, pose) {
+  const [body, frameA, frameB] = BODY_POSES[pose] || [[BODY_STANDING]];
+  const parts = [layerGroup(art, body, "char-body")];
+  return frameA ? [...parts, ...frameLayers(art, frameA, frameB)] : parts;
 }
 
 // 책상에서 하는 일마다의 팔 층. CSS 가 책상의 기분(.mood-*)에 맞는 층만 보인다. 두 장이면 번갈아 움직인다
-function workArms(character) {
+const ONE_ARM_MOODS = new Set(["fight", "think", "drink", "eat"]);  // 왼팔은 책상에 걸친 채로
+
+function workArms(art) {
   return Object.entries(WORK_ARMS).flatMap(([mood, frames]) => frames.map((piece, index) => {
-    const pieces = ["fight", "think"].includes(mood) ? [piece, ELBOW_LEFT] : [piece];
+    const pieces = ONE_ARM_MOODS.has(mood) ? [piece, ELBOW_LEFT] : [piece];
     const frame = frames.length > 1 ? ` char-frame-${index ? "b" : "a"}` : "";
-    return layerGroup(character, pieces, `arms arms-${mood}${frame}`);
+    return layerGroup(art, pieces, `arms arms-${mood}${frame}`);
   }));
 }
 
 // 머리 앞에 그릴 것: 메모 쓰는 팔은 뒷머리를 가리며 올라가고, 책상에서는 팔이 머리를 싸매거나 주먹을 든다.
 // 만세하는 두 팔도 귀 앞으로 올라간다
-function frontParts(character, pose) {
-  if (pose === "working") return workArms(character);
-  if (pose === "cheer") {
-    return [layerGroup(character, [CHEER_HANDS_A], "char-frame-a"), layerGroup(character, [CHEER_HANDS_B], "char-frame-b")];
-  }
+function frontParts(art, pose) {
+  if (pose === "working") return workArms(art);
+  if (pose === "cheer") return frameLayers(art, [CHEER_HANDS_A], [CHEER_HANDS_B]);
   if (pose !== "writing") return [];
-  return [layerGroup(character, [WRITE_ARM_A], "char-frame-a"), layerGroup(character, [WRITE_ARM_B], "char-frame-b")];
+  return frameLayers(art, [WRITE_ARM_A], [WRITE_ARM_B]);
 }
 
 // 책상에서 바뀌는 눈(질끈·졸음·웃음)과 눈물, 만세할 때 웃는 얼굴. 올린 사진 얼굴에는 눈을 덧그리지 않는다(눈물만)
-function faceParts(character, pose) {
+function faceParts(art, pose) {
+  const { character } = art;
   const photo = Boolean(character.has_photo && character.photo_url);
   if (pose === "cheer") {
     if (photo) return [];
-    return [layerGroup(character, character.species === "human" ? [FACE_HAPPY, MOUTH_OPEN] : [FACE_HAPPY], "face-cheer")];
+    return [layerGroup(art, art.look.base === HUMAN ? [FACE_HAPPY, MOUTH_OPEN] : [FACE_HAPPY], "face-cheer")];
   }
   if (pose !== "working") return [];
-  const tears = [layerGroup(character, [TEARS_A], "face face-tears char-frame-a"),
-    layerGroup(character, [TEARS_B], "face face-tears char-frame-b")];
+  const tears = [layerGroup(art, [TEARS_A], "face face-tears char-frame-a"),
+    layerGroup(art, [TEARS_B], "face face-tears char-frame-b")];
   if (photo) return tears;
-  return [layerGroup(character, [FACE_SQUEEZE], "face face-hold"), layerGroup(character, [FACE_SLEEP], "face face-doze"),
-    layerGroup(character, [FACE_HAPPY], "face face-cheer"), ...tears];
+  return [layerGroup(art, [FACE_SQUEEZE], "face face-hold"), layerGroup(art, [FACE_SLEEP], "face face-doze"),
+    layerGroup(art, [FACE_HAPPY], "face face-cheer"), ...tears];
+}
+
+// 주변 이펙트(F37): 서 있거나 앉아 있을 때 몸 둘레에서 두 프레임으로. 음표는 일할 때만. 걷는 동안은 걸음 자국이 대신한다
+const MOVING_POSES = new Set(["walking", "walking-side", "walking-back", "carrying", "carrying-side"]);
+const WORKING_POSES = new Set(["working", "sitting"]);
+
+function effectParts(art, pose) {
+  const effect = EFFECTS[art.look.effect];
+  if (!effect || pose === "face" || MOVING_POSES.has(pose)) return [];
+  if (effect.workingOnly && !WORKING_POSES.has(pose)) return [];
+  return ["a", "b"].map((key) => group(`char-effect fx-frame-${key}`, effect[key].map(([x, y]) => {
+    const sprite = group("fx-sprite", mapRects(effect.sprite, art.colors));
+    sprite.setAttribute("transform", `translate(${x} ${y})`);
+    return sprite;
+  })));
 }
 
 const BACK_POSES = new Set(["standing", "writing", "walking-back"]);
@@ -603,14 +718,22 @@ function viewOf(pose) {
 }
 
 export function drawCharacter(character, pose = "sitting", label = "") {
+  const look = lookOf(character);
+  const art = { character, look, colors: palette(look), view: viewOf(pose) };
   const height = { face: FACE_ROWS, sitting: TABLE_ROWS }[pose] || GRID_H;
   const svg = svgNode("svg", { viewBox: `0 0 ${GRID_W} ${height}`, class: `char char-${pose}`, role: "img" });
   if (label) svg.setAttribute("aria-label", label);
   else svg.setAttribute("aria-hidden", "true");
-  const head = group("char-head", [...headParts(character, viewOf(pose)), ...faceParts(character, pose)]);
+  if (look.trail !== "none") svg.dataset.trail = look.trail;  // walk.js 가 걸을 때 읽는다
+  const head = group("char-head", [...headParts(art), ...faceParts(art, pose)]);
   if (pose === "face") svg.append(head);
-  else svg.append(group("char-all", [...bodyParts(character, pose), head, ...frontParts(character, pose)]));
-  if (pose === "carrying") svg.append(layerGroup(character, [NOTE_ABOVE], "char-note"));
+  else svg.append(group("char-all", [...bodyParts(art, pose), head, ...frontParts(art, pose)]));
+  if (pose === "carrying") svg.append(layerGroup(art, [NOTE_ABOVE], "char-note"));
+  const effects = effectParts(art, pose);
+  if (effects.length) {
+    svg.setAttribute("overflow", "visible");  // 머리 위·몸 옆으로 나가는 이펙트가 잘리지 않게
+    svg.append(...effects);
+  }
   return svg;
 }
 
@@ -622,25 +745,6 @@ export function drawEmptySeat() {
   svg.append(...gridRects(grid, FIXED_COLORS));
   return svg;
 }
-
-// 책상 위 컴퓨터 모니터의 뒷면(12×11 칸). 화면은 앉은 사람 쪽을 보므로 이쪽에서는 회색 뒷판과 받침대만 보인다.
-// 켜져 있으면 뒷판 귀퉁이의 전원 불(초록)이 깜박인다
-const MONITOR_W = 12;
-const MONITOR_H = 11;
-const MONITOR_COLORS = { O: "#3b2f3a", L: "#d9dee4", M: "#aab3bd", D: "#7d8792", g: "#4fbf7a" };
-const MONITOR_BACK = [
-  "OOOOOOOOOOOO",
-  "OLLLLLLLLLLO",
-  "OMMMMMMMMMMO",
-  "OMMMMDDMMMMO",
-  "OMMMDDDDMMMO",
-  "OMMMMDDMMMMO",
-  "OMMMMMMMMMMO",
-  "OOOOOOOOOOOO",
-  "....ODDO....",
-  "....ODDO....",
-  "..OOOOOOOO..",
-];
 
 function mapRects(rows, colors, swap = {}) {
   const rects = [];
@@ -659,11 +763,44 @@ function mapRects(rows, colors, swap = {}) {
   return rects;
 }
 
-export function drawMonitor(on) {
-  const svg = svgNode("svg", { viewBox: `0 0 ${MONITOR_W} ${MONITOR_H}`, class: `char monitor ${on ? "monitor-on" : "monitor-off"}`,
+// 픽셀 지도 한 장을 SVG 로. --cells 는 CSS 가 칸 크기(--cell)를 곱해 너비를 정하는 데 쓴다
+// (CSP 가 style 속성 글자를 막으므로 CSSOM 으로 넣는다)
+function pixelSvg(rows, className, top = 0) {
+  const width = rows[0].length;
+  const svg = svgNode("svg", { viewBox: `0 ${-top} ${width} ${rows.length + top}`, class: `char ${className}`,
     "aria-hidden": "true" });
-  svg.append(...mapRects(MONITOR_BACK, MONITOR_COLORS));
-  if (on) svg.append(group("power-led", [svgNode("rect", { x: 9, y: 6, width: 1, height: 1, fill: MONITOR_COLORS.g })]));
+  svg.style.setProperty("--cells", String(width));
+  return svg;
+}
+
+// 책상 위 컴퓨터(F38: 노트북 무료·모니터 1대·2대)의 뒷면. 화면은 앉은 사람 쪽을 보므로 이쪽에서는 뒷판과 받침대만 보인다.
+// 켜져 있으면 뒷판 귀퉁이의 전원 불(초록)이 깜박인다
+export function drawMonitor(on, kind = "laptop") {
+  const monitor = MONITORS[kind] || MONITORS.laptop;
+  const svg = pixelSvg(monitor.rows, `monitor monitor-${kind} ${on ? "monitor-on" : "monitor-off"}`);
+  svg.append(...mapRects(monitor.rows, MONITOR_COLORS));
+  const [x, y] = monitor.led;
+  if (on) svg.append(group("power-led", [svgNode("rect", { x, y, width: 1, height: 1, fill: MONITOR_COLORS.g })]));
+  return svg;
+}
+
+// 책상 위 물건(F38: 피규어·마실 것·먹을 것·장식). 따뜻한 마실 것은 위로 김이 두 프레임 모락모락
+const ITEM_COLORS = { ...FIXED_COLORS, ...ART_COLORS };
+const STEAM_ROWS = STEAM[0].length;
+
+export function drawDeskItem(itemId) {
+  const rows = DESK_ITEMS[itemId];
+  if (!rows) return null;
+  const hot = HOT_DRINKS.has(itemId);
+  const svg = pixelSvg(rows, `desk-item desk-item-${itemId}`, hot ? STEAM_ROWS : 0);
+  svg.append(...mapRects(rows, ITEM_COLORS));
+  if (hot) {
+    STEAM.forEach((steam, index) => {
+      const puff = group(`steam steam-${index ? "b" : "a"}`, mapRects(steam, ITEM_COLORS));
+      puff.setAttribute("transform", `translate(1 ${-STEAM_ROWS})`);
+      svg.append(puff);
+    });
+  }
   return svg;
 }
 

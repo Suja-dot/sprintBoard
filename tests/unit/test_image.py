@@ -8,7 +8,6 @@ from PIL import Image
 from src.characters import (
     AVATAR_SIZE,
     MAX_UPLOAD_BYTES,
-    check_accessory,
     check_colors,
     process_image,
 )
@@ -57,13 +56,10 @@ def test_metadata_removed():
     assert b"SecretCamera" not in output
 
 
-def test_color_and_accessory_validation():
+def test_color_validation():
     colors = {"skin": "#FFFFFF", "hair": "#000000", "outfit": "#123abc"}
     assert check_colors(colors)["skin"] == "#ffffff"
     with pytest.raises(ValidationError):
         check_colors({"skin": "red", "hair": "#000000", "outfit": "#000000"})
     with pytest.raises(ValidationError):
         check_colors({"skin": "#ffffff"})
-    assert check_accessory(None) == "none"
-    with pytest.raises(ValidationError):
-        check_accessory("cape")

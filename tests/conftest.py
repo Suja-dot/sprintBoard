@@ -55,6 +55,15 @@ def add_member(conn, owner_id: int, project_id: int, user_id: int) -> None:
     clear_invite(conn, owner_id, project_id)
 
 
+def give_coins(conn, user_id: int, amount: int) -> None:
+    """할 일 완료로 받은 것처럼 코인을 넣는다 (매점 시험용, 2단계)."""
+    conn.execute(
+        "INSERT INTO coin_ledger (user_id, amount, reason, created_at)"
+        " VALUES (?, ?, 'task_done', '2026-06-01T00:00:00+00:00')",
+        (user_id, amount),
+    )
+
+
 def make_user(conn, login_id: str, name: str, *, admin: bool = False) -> User:
     if admin:
         return create_admin(conn, login_id, PASSWORD, name)

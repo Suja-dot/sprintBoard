@@ -4,7 +4,7 @@
 - 한 일에는 한 번만 준다. 다음 스프린트로 넘어간 일은 처음 일까지 거슬러 올라가 같은 일로 본다
   (완료 칸 안에서 순서만 바꾸거나, 되돌렸다가 다시 완료해도 더 주지 않는다).
 - 준 코인은 일을 버리거나 되돌려도 다시 걷지 않는다.
-- 쓰는 곳은 매점이다. 매점 상품은 아직 없다 (사용자가 정해 주면 넣는다).
+- 쓰는 곳은 매점이다 (2026-12-10 2단계, B20 shop). 사면 장부에 음수 줄('purchase')이 남는다.
 """
 
 import sqlite3
@@ -13,6 +13,7 @@ from src.db import utc_now_iso
 from src.models import PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_NORMAL
 
 REASON_TASK_DONE = "task_done"
+REASON_PURCHASE = "purchase"
 COINS_BY_PRIORITY = {PRIORITY_HIGH: 3, PRIORITY_NORMAL: 2, PRIORITY_LOW: 1}
 LEGACY_TASK_DONE_COINS = 1  # 판 9 로 올릴 때 이미 완료한 일에 준 수 (그때 규칙)
 
@@ -51,6 +52,17 @@ def award_task_done(
         ),
     )
     return cursor.rowcount == 1
+
+
+def spend_for_item(
+    conn: sqlite3.Connection, user_id: int, item_id: str, price: int, at: str
+) -> None:
+    """매점에서 산 값만큼 뺀다. 잔액 확인은 부르는 쪽(shop.buy)이 같은 트랜잭션에서 한다."""
+    conn.execute(
+        "INSERT INTO coin_ledger (user_id, amount, reason, item_id, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (user_id, -price, REASON_PURCHASE, item_id, at),
+    )
 
 
 def coins_of(conn: sqlite3.Connection, user_id: int) -> int:

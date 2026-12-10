@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS characters (
     colors_json TEXT NOT NULL,
     accessory   TEXT NOT NULL DEFAULT 'none',
     image_png   BLOB,
-    updated_at  TEXT NOT NULL
+    updated_at  TEXT NOT NULL,
+    look_json   TEXT,  -- 판 12: 바탕·옷장 모습 (F34·F37). NULL 이면 preset_key·colors·accessory 로 만든다
+    desk_json   TEXT   -- 판 12: 내 책상 (F38). NULL 이면 무료 기본
 );
 
 CREATE TABLE IF NOT EXISTS projects (
@@ -160,15 +162,16 @@ CREATE TABLE IF NOT EXISTS task_comments (
 );
 CREATE INDEX IF NOT EXISTS idx_task_comments_task ON task_comments (task_id);
 
--- 판 9: 코인 장부. 할 일을 완료한 사람에게 1개 (src/coins.py). 매점에서 쓴다 (상품은 아직 없다)
+-- 판 9: 코인 장부 (src/coins.py). 할 일을 완료하면 늘고(task_done), 매점에서 사면 준다(purchase, 판 12)
 -- task_id 는 이월 사슬의 처음 일. 한 일에 한 번만 주려고 완료 코인은 task_id 가 겹치지 않는다.
 -- 방을 없애 일이 지워져도 받은 코인은 남는다 (task_id 만 비운다)
 CREATE TABLE IF NOT EXISTS coin_ledger (
     id         INTEGER PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id),
     amount     INTEGER NOT NULL,
-    reason     TEXT NOT NULL CHECK (reason IN ('task_done')),
+    reason     TEXT NOT NULL CHECK (reason IN ('task_done', 'purchase')),
     task_id    INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+    item_id    TEXT,  -- 판 12: 매점에서 산 상품 (reason = 'purchase', amount 는 음수)
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_coin_ledger_user ON coin_ledger (user_id);
@@ -224,4 +227,13 @@ CREATE TABLE IF NOT EXISTS notices (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     removed_at TEXT
+);
+
+-- 판 12 (2026-12-10 2단계): 매점에서 산 상품 (F35). 한 사람이 한 상품을 한 번만 산다
+CREATE TABLE IF NOT EXISTS inventory (
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    item_id    TEXT NOT NULL,
+    price_paid INTEGER NOT NULL,
+    bought_at  TEXT NOT NULL,
+    PRIMARY KEY (user_id, item_id)
 );

@@ -11,7 +11,7 @@ from src import report
 from src.minutes import service as minutes_service
 from src.sprints import dday_label
 from tests.block.conftest import HEADERS, ids, login
-from tests.conftest import PASSWORD, TODAY, image_bytes
+from tests.conftest import PASSWORD, TODAY, give_coins, image_bytes
 
 
 def test_pages_require_login(app):
@@ -104,7 +104,7 @@ def test_board_flow_through_api(app):
     assert board["sprint"]["dday"] == dday_label(TODAY.replace(day=20), today)
     member = next(m for m in board["members"] if m["name"] == "참여")
     assert member["working"] is True
-    assert member["character"]["species"]
+    assert member["character"]["look"]["base"]
     assert board["llm_available"] is False
 
 
@@ -630,7 +630,7 @@ def test_lobby_includes_my_character_for_the_hallway(app):
     client = login(app.test_client(), "member")
     body = client.get("/api/lobby").get_json()
     assert body["me"]["name"]
-    assert "colors" in body["me"]["character"]
+    assert "colors" in body["me"]["character"]["look"]
 
 
 def test_lobby_api_shows_only_my_rooms_but_admin_sees_all(app):
@@ -964,3 +964,72 @@ def test_join_link_for_member_goes_straight_in(app):
     response = login(app.test_client(), "member").get(f"/join/{code}")
     assert response.status_code == 302
     assert response.headers["Location"].endswith(f"/p/{ids(app)['project']}")
+
+
+# --- 2단계 (2026-12-10): 매점·바탕·옷장·책상 -----------------------------------------------
+def _give_coins(app, user_id, amount):
+    from src.db import connect
+
+    conn = connect(app.extensions["sprintboard_settings"].db_path)
+    give_coins(conn, user_id, amount)
+    conn.close()
+
+
+def _full_price_hat(app):
+    from src import shop
+
+    today = app.extensions["sprintboard_settings"].today()
+    sales = shop.daily_sales(today)
+    return next(
+        entry for entry in shop.on_shelf(today) if entry.slot == "hat" and entry.id not in sales
+    )
+
+
+def test_shop_shelf_and_buy_then_wear(app):
+    client = login(app.test_client(), "member")
+    assert app.test_client().get("/api/shop").status_code == 401
+    hat = _full_price_hat(app)
+    _give_coins(app, ids(app)["member"], hat.price)
+    shelf = client.get("/api/shop").get_json()
+    assert shelf["coins"] == hat.price and any(view["id"] == hat.id for view in shelf["items"])
+    assert client.post("/api/shop/buy", json={"item_id": hat.id}).status_code == 403  # CSRF
+    bought = client.post("/api/shop/buy", headers=HEADERS, json={"item_id": hat.id})
+    assert bought.get_json() == {"coins": 0, "item_id": hat.id, "paid": hat.price}
+    again = client.post("/api/shop/buy", headers=HEADERS, json={"item_id": hat.id})
+    assert again.status_code == 409
+    missing = client.post("/api/shop/buy", headers=HEADERS, json={"item_id": "cape"})
+    assert missing.status_code == 404
+    me_now = client.get("/api/me").get_json()
+    assert me_now["owned"] == [hat.id] and me_now["look_catalog"]["quick"]
+    look = {**me_now["character"]["look"], "hat": hat.id}
+    worn = client.put("/api/me/character", headers=HEADERS, json={"look": look})
+    assert worn.get_json()["character"]["look"]["hat"] == hat.id
+    board = client.get(f"/api/projects/{ids(app)['project']}/board").get_json()
+    mine = next(member for member in board["members"] if member["id"] == ids(app)["member"])
+    assert mine["character"]["look"]["hat"] == hat.id and mine["character"]["desk"]
+
+
+def test_wear_or_place_unowned_is_400(app):
+    client = login(app.test_client(), "member")
+    look = client.get("/api/me").get_json()["character"]["look"]
+    assert (
+        client.put(
+            "/api/me/character", headers=HEADERS, json={"look": {**look, "outfit": "hoodie"}}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.put(
+            "/api/me/desk", headers=HEADERS, json={"desk": {"monitor": "monitor_two"}}
+        ).status_code
+        == 400
+    )
+    placed = client.put("/api/me/desk", headers=HEADERS, json={"desk": {"color": "wood"}})
+    assert placed.get_json()["desk"]["color"] == "wood"
+
+
+def test_not_enough_coins_is_400(app):
+    client = login(app.test_client(), "member")
+    hat = _full_price_hat(app)
+    poor = client.post("/api/shop/buy", headers=HEADERS, json={"item_id": hat.id})
+    assert poor.status_code == 400 and "더 필요해요" in poor.get_json()["error"]

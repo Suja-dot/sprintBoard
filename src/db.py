@@ -7,10 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
+# 매점이 생긴 판: 장부 CHECK 를 바꾸려고 표를 새로 만들고, 캐릭터를 모습(look)으로 옮긴다
+SHOP_VERSION = 12
+LEDGER_BACKUP = "coin_ledger_v11"  # 판 12 로 올리는 동안 예전 장부를 잠깐 두는 이름
 BUSY_TIMEOUT_MS = 5000
 # 예전 판에서 이미 있는 표에 더한 칸 (새 표는 schema.sql 의 IF NOT EXISTS 가 만든다)
 ADDED_COLUMNS = (
@@ -26,6 +29,8 @@ ADDED_COLUMNS = (
     ("users", "email", "TEXT"),  # 판 11: 비밀번호 찾기 (부분 UNIQUE 색인은 schema.sql)
     ("users", "notices_seen_at", "TEXT"),  # 판 11: 공지 목록을 마지막으로 연 때
     ("memberships", "board_seen_at", "TEXT"),  # 판 11: 교실 보드를 마지막으로 받은 때
+    ("characters", "look_json", "TEXT"),  # 판 12: 바탕·옷장 모습
+    ("characters", "desk_json", "TEXT"),  # 판 12: 내 책상
 )
 
 
@@ -61,14 +66,54 @@ def init_schema(conn: sqlite3.Connection) -> None:
     if current >= 1:
         for table, column, declaration in ADDED_COLUMNS:
             _add_column(conn, table, column, declaration)
+        _set_aside_ledger(conn, current)
     conn.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
     if current >= 1:
         _upgrade_rows(conn, current)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
+def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
+    found = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+    ).fetchone()
+    return found is not None
+
+
+def _set_aside_ledger(conn: sqlite3.Connection, current: int) -> None:
+    """판 12: SQLite 는 CHECK 를 고칠 수 없어 예전 장부를 다른 이름으로 비켜 두고 색인을 지운다.
+
+    그러면 schema.sql 이 새 장부와 색인을 만들고, _upgrade_rows 가 줄을 옮긴 뒤 예전 표를 지운다.
+    지난번 올리기가 중간에 끊겨 비켜 둔 표가 남아 있으면 그것이 원본이므로, 반쯤 채운 새 장부를
+    지우고 이어서 한다.
+    """
+    if current >= SHOP_VERSION:
+        return
+    if _table_exists(conn, LEDGER_BACKUP):
+        conn.execute("DROP TABLE IF EXISTS coin_ledger")
+    elif _table_exists(conn, "coin_ledger"):
+        conn.execute(f"ALTER TABLE coin_ledger RENAME TO {LEDGER_BACKUP}")
+    else:
+        return
+    conn.execute("DROP INDEX IF EXISTS idx_coin_ledger_user")
+    conn.execute("DROP INDEX IF EXISTS idx_coin_ledger_task_done")
+
+
+def _restore_ledger(conn: sqlite3.Connection) -> None:
+    if not _table_exists(conn, LEDGER_BACKUP):
+        return
+    # 표 이름은 위 상수뿐이라(사용자 입력 아님) 글자로 붙인다
+    conn.execute(
+        "INSERT INTO coin_ledger (id, user_id, amount, reason, task_id, created_at)"  # noqa: S608
+        f" SELECT id, user_id, amount, reason, task_id, created_at FROM {LEDGER_BACKUP}"
+    )
+    conn.execute(f"DROP TABLE {LEDGER_BACKUP}")
+
+
 def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
     """예전 판 DB 의 줄을 지금 판의 규칙에 맞게 고친다 (칸·표는 이미 더한 뒤)."""
+    # 판 12: 비켜 둔 예전 장부 줄을 새 장부로 먼저 옮긴다 (판 9 채우기가 같은 일을 두 번 주지 않게)
+    _restore_ledger(conn)
     # 판 3: 방 테마를 교실 하나로 합쳤다
     conn.execute("UPDATE projects SET room_theme = 'classroom'")
     # 판 4: '쓰는 중' 표를 메모·할 일이 함께 쓰는 writers 로 바꿨다. 45초면 사라지는 줄이라
@@ -90,6 +135,11 @@ def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
     if current < SEEN_VERSION:
         # 판 11: 올리기 전에 맡은 일까지 '새 일'로 깜박이지 않게 지금 본 것으로 둔다
         conn.execute("UPDATE memberships SET board_seen_at = ?", (utc_now_iso(),))
+    if current < SHOP_VERSION:
+        # 판 12: 예전 캐릭터(프리셋·색·소품)를 같은 모습의 look 으로
+        from src.characters import fill_legacy_looks
+
+        fill_legacy_looks(conn)
 
 
 @contextmanager

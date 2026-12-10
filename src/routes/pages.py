@@ -138,7 +138,7 @@ def my_page():
 @bp.get("/shop")
 @login_page
 def shop():
-    """매점: 복도에서 아래로 내려가면 있다. 상품은 아직 없어 '준비중..' 만 붙어 있다."""
+    """매점: 복도에서 아래로 내려가면 있다. 셔터가 올라가면 진열대에서 상품을 산다 (F35)."""
     return render_template("shop.html", page="shop", user=me())
 
 

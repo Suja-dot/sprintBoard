@@ -21,6 +21,7 @@
 import { api, byId, el, initTopbar, sendOnLeave, showError, toast, wireDialogCloses } from "./api.js";
 import { drawCharacter } from "./character.js";
 import { createHallPeople } from "./hall-people.js";
+import { seasonSnow } from "./season.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
 const $ = byId;
@@ -584,5 +585,6 @@ load()
     if (new URLSearchParams(window.location.search).has("from")) window.history.replaceState(null, "", "/");
     hallBeat();
     setInterval(hallBeat, HALL_BEAT_MS);
+    return seasonSnow($("hallway"));  // 시즌이면 복도에 작은 눈 (F39)
   })
   .catch((error) => toast(error.message));

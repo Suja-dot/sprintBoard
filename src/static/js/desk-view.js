@@ -1,0 +1,32 @@
+// 컴퓨터 책상 상판 (F38): 책상 색, 가운데 모니터(뒷면), 왼쪽 끝(장식·먹을 것)과 오른쪽 끝(마실 것·피규어).
+// 교실(office.js)·꾸미기 미리보기(me.js)·매점 확인 창(shop.js)이 같은 모습으로 그린다.
+
+import { el } from "./api.js";
+import { drawCharacter, drawDeskItem, drawMonitor } from "./character.js";
+
+export const NO_DESK = { color: "wood", monitor: "laptop", figure: "none", drink: "none", food: "none", deco: "none" };
+const DESK_SIDES = { left: ["deco", "food"], right: ["drink", "figure"] };
+
+function deskItems(desk, side) {
+  const items = DESK_SIDES[side].map((key) => {
+    const art = drawDeskItem(desk[key]);
+    art?.classList.add(`desk-${key}`);
+    return art;
+  }).filter(Boolean);
+  return items.length ? el("div", { class: `desk-items desk-items-${side}`, "aria-hidden": "true" }, ...items) : null;
+}
+
+// extra: 상판 위에 더 놓을 것(교실의 서류 더미)
+export function deskTopNode(desk, working, extra = null) {
+  const top = el("div", { class: "desk-top" }, deskItems(desk, "left"), drawMonitor(working, desk.monitor),
+    deskItems(desk, "right"), extra);
+  if (desk.color !== NO_DESK.color) top.classList.add(`desk-color-${desk.color}`);
+  return top;
+}
+
+// 미리보기용 책상 한 벌: 책상 너머에 앉아 일하는 캐릭터와 상판·다리 (교실 책상과 같은 CSS)
+export function deskPreview(character, desk) {
+  return el("div", { class: "desk desk-preview", "aria-hidden": "true" },
+    el("div", { class: "person" }, drawCharacter(character, "working")), deskTopNode(desk, true),
+    el("div", { class: "desk-legs" }));
+}

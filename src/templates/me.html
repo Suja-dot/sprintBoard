@@ -6,7 +6,7 @@
   {# 가입 바로 뒤 (F2): 복도로 가기 전에 캐릭터부터 꾸며 보게 #}
   <section class="welcome-note" id="welcome-note" aria-labelledby="welcome-title">
     <h2 id="welcome-title">반가워요! 캐릭터를 꾸며 볼까요?</h2>
-    <p class="hint">모양·색·소품을 고르고 <strong>캐릭터 저장</strong>을 눌러요. 나중에 위 막대의 내 얼굴을 눌러 언제든 바꿀 수 있어요.</p>
+    <p class="hint">바탕·색을 고르고 <strong>캐릭터 저장</strong>을 눌러요. 나중에 위 막대의 내 얼굴을 눌러 언제든 바꿀 수 있어요.</p>
     {% if next_path %}
     <a class="btn btn-primary" id="welcome-go" href="{{ next_path }}">교실로 가기</a>
     {% else %}
@@ -16,49 +16,68 @@
   {% endif %}
   <div class="me-head">
     <h1>내 캐릭터</h1>
-    <p class="hint">교실과 복도에서 보일 내 모습을 꾸며요. 비밀번호는 위 막대의 내 이름을 눌러 바꿔요.</p>
+    <p class="hint">교실과 복도에서 보일 내 모습과 내 책상을 꾸며요. 비밀번호는 위 막대의 내 이름을 눌러 바꿔요.</p>
   </div>
   <div class="char-editor">
     <aside class="card char-stage" aria-label="미리보기와 저장">
       <div class="char-preview" id="char-preview"></div>
+      <div class="desk-stage" id="desk-preview" hidden></div>
       <p class="error-text" id="char-error" role="alert"></p>
       <button class="btn btn-primary char-save" id="char-save" type="button">캐릭터 저장</button>
+      <button class="btn btn-primary char-save" id="desk-save" type="button" hidden>책상 저장</button>
     </aside>
 
     <div class="card char-options">
-      <section class="option-block" aria-labelledby="preset-title">
-        <h2 id="preset-title"><span class="step" aria-hidden="true">1</span>모양 고르기</h2>
-        <div class="preset-grid" id="preset-grid"></div>
-      </section>
+      {# 꾸미기 탭 (F34·F37·F38): 바탕 · 옷장 · 내 책상. 주소의 ?tab= 으로 바로 열 수 있다(매점의 '입어 보기') #}
+      <div class="mode-tabs" role="tablist" aria-label="꾸미기">
+        <button class="mode-tab" type="button" role="tab" id="tab-base" data-tab="base" aria-controls="panel-base" aria-selected="true">바탕</button>
+        <button class="mode-tab" type="button" role="tab" id="tab-wardrobe" data-tab="wardrobe" aria-controls="panel-wardrobe" aria-selected="false" tabindex="-1">옷장</button>
+        <button class="mode-tab" type="button" role="tab" id="tab-desk" data-tab="desk" aria-controls="panel-desk" aria-selected="false" tabindex="-1">내 책상</button>
+      </div>
 
-      <section class="option-block" aria-labelledby="color-title">
-        <h2 id="color-title"><span class="step" aria-hidden="true">2</span>색과 소품</h2>
-        <div class="color-row">
-          <label class="swatch-field" for="color-skin"><input id="color-skin" type="color"><span>얼굴</span></label>
-          <label class="swatch-field" for="color-hair"><input id="color-hair" type="color"><span>머리·털</span></label>
-          <label class="swatch-field" for="color-outfit"><input id="color-outfit" type="color"><span>옷</span></label>
-          <div class="accessory-field">
-            <label for="accessory">소품</label>
-            <select id="accessory">
-              <option value="none">없음</option><option value="glasses">안경</option>
-              <option value="ribbon">리본</option><option value="hat">베레모</option>
-              <option value="headset">헤드셋</option>
-            </select>
+      <div class="tab-panel" id="panel-base" role="tabpanel" aria-labelledby="tab-base">
+        <section class="option-block" aria-labelledby="quick-title">
+          <h2 id="quick-title">빠른 시작 <small class="hint">(누르면 바탕과 색을 채워요)</small></h2>
+          <div class="preset-grid" id="quick-grid"></div>
+        </section>
+
+        <section class="option-block" aria-labelledby="kind-title">
+          <h2 id="kind-title"><span class="step" aria-hidden="true">1</span>사람 또는 동물</h2>
+          <div class="kind-row" id="kind-row"></div>
+          <div class="choice-group" id="base-choices"></div>
+        </section>
+
+        <section class="option-block" aria-labelledby="color-title">
+          <h2 id="color-title"><span class="step" aria-hidden="true">2</span>색</h2>
+          <div class="color-row">
+            <label class="swatch-field" for="color-skin"><input id="color-skin" type="color"><span>얼굴</span></label>
+            <label class="swatch-field" for="color-hair"><input id="color-hair" type="color"><span>머리·털</span></label>
+            <label class="swatch-field" for="color-outfit"><input id="color-outfit" type="color"><span>옷</span></label>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="option-block" aria-labelledby="photo-title">
-        <h2 id="photo-title"><span class="step" aria-hidden="true">3</span>사진 얼굴 <small class="hint">(골라도 되고 안 해도 돼요)</small></h2>
-        <p class="hint">PNG·JPG·WebP, 2MB 이하. 가운데를 잘라 얼굴로 써요. 같은 방 사람만 볼 수 있어요.</p>
-        <div class="photo-row">
-          <input class="sr-only" id="photo" type="file" accept="image/png,image/jpeg,image/webp">
-          <label class="btn btn-small" for="photo">사진 고르기</label>
-          <span class="photo-name" id="photo-name">고른 사진 없음</span>
-          <button class="btn btn-small btn-sky" id="photo-upload" type="button" disabled>올리기</button>
-          <button class="btn btn-small" id="photo-remove" type="button" hidden>사진 빼기</button>
-        </div>
-      </section>
+        <section class="option-block" aria-labelledby="photo-title">
+          <h2 id="photo-title"><span class="step" aria-hidden="true">3</span>사진 얼굴 <small class="hint">(골라도 되고 안 해도 돼요)</small></h2>
+          <p class="hint">PNG·JPG·WebP, 2MB 이하. 가운데를 잘라 얼굴로 써요. 같은 방 사람만 볼 수 있어요.</p>
+          <div class="photo-row">
+            <input class="sr-only" id="photo" type="file" accept="image/png,image/jpeg,image/webp">
+            <label class="btn btn-small" for="photo">사진 고르기</label>
+            <span class="photo-name" id="photo-name">고른 사진 없음</span>
+            <button class="btn btn-small btn-sky" id="photo-upload" type="button" disabled>올리기</button>
+            <button class="btn btn-small" id="photo-remove" type="button" hidden>사진 빼기</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="tab-panel" id="panel-wardrobe" role="tabpanel" aria-labelledby="tab-wardrobe" hidden>
+        <p class="hint">가진 것만 보여요. <a href="{{ url_for('pages.shop') }}">매점에서 더 보기</a></p>
+        <div class="choice-group" id="wear-choices"></div>
+      </div>
+
+      <div class="tab-panel" id="panel-desk" role="tabpanel" aria-labelledby="tab-desk" hidden>
+        <p class="hint">내가 참여한 모든 교실의 내 책상에 보여요. <a href="{{ url_for('pages.shop') }}">매점에서 더 보기</a></p>
+        <div class="choice-group" id="desk-choices"></div>
+      </div>
     </div>
   </div>
 </main>
