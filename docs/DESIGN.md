@@ -42,7 +42,7 @@ B9 web (Flask app factory, 라우트, 인증·권한 데코레이터, CSRF 헤�
    ├─ B5 sprints ──┼─▶ B2 db (sqlite3 연결·스키마) ─▶ instance/sprintboard.db
    ├─ B6 board ────┤
    ├─ B11 memos ───┘ (메모판)
-   ├─ B7 minutes (규칙 파서 / LLM 파서 / 사진) ─▶ (선택) Anthropic API
+   ├─ B7 minutes (규칙 파서 / LLM 파서) ─▶ (선택) Anthropic API
    ├─ B8 characters (프리셋 목록·이미지 처리)
    ├─ B17 notes (쪽지) · B18 notices (공지사항)
    └─ B3 accounts ─▶ B19 mailer (비밀번호 찾기 메일, SMTP)
@@ -198,14 +198,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   llm_parser.response_json(response) -> dict   # 구조화 출력 응답의 JSON, 거절·잘림·형식 오류는 ParseError (B12 도 씀)
   llm_parser.items_schema(fields) -> dict      # {"items": [{칸...}]} 구조화 출력 스키마, 칸은 모두 필수 (막 적은 글 정리 task_ai 도 씀)
       # MinutesUpload(filename, text, candidates, parser)
-  # (2026-12-10 F32)
-  prepare_image(data: bytes) -> ImagePart      # 10MB·픽셀 상한·PNG/JPEG/WebP 만, 방향(EXIF) 바로잡고 긴 변 1568px 로 줄여 JPEG 85 로 다시 저장(메타데이터 없음)
-      # ImagePart(media_type="image/jpeg", data_b64). 그림 열기·검사는 B8 과 같은 도우미 `characters.open_image`
-  parse_image(image: ImagePart, client, model) -> list[Candidate]   # 사진 속 회의록·화이트보드·메모에서 할 일, 같은 OUTPUT_SCHEMA
-  extract_from_image(data, settings, api_key) -> ParseResult        # AI 가 없거나 실패하면 ValidationError(이유) — 규칙으로 대신할 글이 없다
   ```
-- 사진 요청의 메시지는 Anthropic 이미지 블록(`{"type": "image", "source": {"type": "base64", "media_type", "data"}}`) + 글 블록, 호출·실패 처리는 지금 `run_llm`(내 AI 키 → 서버 키)을 그대로 쓴다. 로컬 모델은 2026-12-10 결정으로 이번에 뺐다(feasibility 뒤에 정함).
-- 사진으로 뽑은 할 일을 등록하면 `minutes` 에 filename = 사진 파일 이름, content = '[사진에서 뽑은 할 일]' + 고른 제목 목록, parser 'llm'. 사진 자체는 저장하지 않는다.
 - 규칙 파서 인식: `- [ ] …`, `* [ ] …`, `TODO:`·`할 일:`·`할일:`·`AI:` 로 시작하는 줄, `## 액션 아이템`·`## Action Items`·`## 할 일` 제목 아래 글머리표. 우선순위 표시 `[높음]·[보통]·[낮음]`, `(P1)·(P2)·(P3)`, 끝의 `!!`(높음)·`!`(보통 위) → 없으면 보통. 표시는 제목에서 뺀다. 같은 제목은 하나로.
 - 입력 제한: 200KB, UTF-8 (아니면 CP949 시도 후 실패 시 ValidationError)
 - 의존: B2, B6(create_task), (선택) anthropic
@@ -221,7 +214,6 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   get_character(conn, user_id) -> Character ; avatar_png(conn, user_id) -> bytes | None
   clear_upload(conn, user_id) -> Character   # 사진 얼굴을 빼고 프리셋 얼굴로. save_preset 은 사진을 그대로 둔다
   preset_catalog() -> dict                    # 꾸미기 화면의 프리셋·소품 목록
-  open_image(data: bytes, max_bytes: int) -> PIL.Image   # (2026-12-10) 크기·픽셀 상한·형식 검사 후 연 그림. save_upload 와 B7 prepare_image 가 함께 쓴다
   ```
 - 색은 `#rrggbb` 만, 소품은 정해진 목록(안경·리본·모자·헤드셋·없음)만.
 - 의존: B2, Pillow
@@ -346,7 +338,6 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | POST `/api/signup` 에 `email` (필수) · PUT `/api/me/email {password, email}` | 이메일 (F26) |
   | GET `/api/notes?box=inbox\|sent&before=` · POST `/api/notes {to, body}` · POST `/api/notes/<id>/read` · DELETE `/api/notes/<id>` · GET `/api/notes/unread` → `{unread, notices}` · GET `/api/notes/recipients` | 쪽지 (F27). `unread` 폴링 응답에 공지 새 점(`notices: bool`)도 함께 |
   | GET `/api/notices` · POST `/api/admin/notices` · PATCH/DELETE `/api/admin/notices/<id>` | 공지사항 (F31) |
-  | POST `/api/sprints/<sid>/minutes/parse-image` (multipart `image`) → `{candidates, parser: "llm", reason}` | 사진에서 할 일 (F32). AI 가 없으면 400 |
   | GET `/join/<code>` | 초대 링크 확인 화면 (F33). 로그인 안 했으면 `/login?next=/join/<code>` |
   | `/login`·`/signup` 의 `next` | 같은 사이트 경로(`/` 로 시작, `//`·`\\` 아님)만 따른다. 가입 뒤에는 `/me?welcome=1&next=…` (F2) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
@@ -397,7 +388,6 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 새 일 알림(F28): `lobby.js` 문 위 반 표지판 옆에 도트 쪽지 `새 일 n`(깜박 2프레임, 움직임 줄이기면 멈춤), 문 aria-label 에 '새로 맡은 일 n개'.
   - 메모판 블라인드(F29): 메모판(`#memo-board`) 위 가장자리에 말린 블라인드(픽셀 SVG), 오른쪽에 줄+손잡이 단추(`#memo-blind-cord`, aria-pressed, aria-controls). 누르면 블라인드가 `steps(6)` 으로 내려와(약 0.5초) 메모 목록을 덮고 `[+메모]` 패드는 보인다. 다시 누르면 말려 올라감. `localStorage["memo-blind:<project_id>"]`. 가린 동안 메모 목록은 `inert`·aria-hidden.
   - 진행 표정(F30): `완료도` 글자 자리에 `#progress-face`(16×16 픽셀 SVG, `character.js` 와 같은 픽셀 지도 그리기 도우미). `progressMood(progress)` → `"calm"|"party"|"anxious"|"tired"|"happy"`, 바뀔 때 한 번 통통 튀고, 각 표정은 2프레임(깜박임·땀방울) `steps()`. title·sr 문장은 지금 진행 수 문장.
-  - 사진에서 할 일(F32): 회의록 창의 `파일 고르기` 옆에 `사진 고르기`(`<input type=file accept="image/*">` — 휴대폰은 사진함·카메라). 고르면 미리보기 썸네일 + 'AI 가 사진을 읽는 중…' 도트 모래시계, 후보는 지금 회의록 후보 목록을 그대로 쓴다. AI 키가 없으면 단추를 흐리게 하고 안내, 외부 전송 안내는 회의록과 같게.
   - 초대 링크(F33): 담당자 관리 초대 코드 칸의 `복사` 옆 `링크 복사`(`location.origin + /join/코드`). `join.html`: 도트 교실 문 그림 + '○○ 교실에 참여할까요?' + `참여하기`(→ `POST /api/join` → `/p/<id>`) / `복도로`. 틀린 링크·잠금은 안내만.
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
@@ -471,7 +461,6 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | 업로드 크기 초과·이미지 아님 | B9(MAX_CONTENT_LENGTH)·B8 | 413/400 |
 | LLM 호출 실패·형식 틀림·키 없음 | B7 | 규칙 파서로 대체, 응답 `fallback_reason` 으로 화면에 표시 (예외 삼키지 않고 로그에 종류만) |
 | 로그인 실패·잠금 | B3 | 같은 메시지(아이디 존재 여부 노출 안 함), 잠금은 남은 분 표시 |
-| 사진에서 할 일 — AI 키 없음·실패 | B7 extract_from_image | 400 + 이유(규칙으로 대신할 글이 없음) |
 | 메일 서버 설정 없음·보내기 실패 | B19 | 화면은 늘 같은 안내(주소 등록 여부 노출 안 함), 설정이 없으면 찾기 화면에 '관리자에게 초기화를 부탁하세요', 실패는 로그에 종류만 |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
@@ -508,7 +497,6 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | F29 메모판 블라인드 | B10 |
 | F30 진행 표정 | B10 |
 | F31 공지사항 | B18, B9, B10 |
-| F32 사진에서 할 일 | B7, B8(open_image), B9, B10 |
 | F33 초대 링크 | B4, B9, B10 |
 
 ## 7. 테스트 계획
@@ -546,16 +534,14 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | 페이지 HTML 에 보드 뼈대·스크립트·토큰 CSS 가 실리고 `|safe` 없음(템플릿 검사). 드래그·애니메이션은 아래 수동 확인 |
 | Unit | 이메일·토큰 | `tests/unit/test_accounts_rules.py` | (더함) 이메일 형식·정규화, 토큰 만료 계산 |
 | Unit | 메일 | `tests/unit/test_mailer.py` | 재설정 메일 제목·받는 사람·링크·HTML 아님, 설정 빠지면 mail_ready False |
-| Unit | 사진 준비 | `tests/unit/test_image.py` | (더함) 큰 사진 → 긴 변 1568 JPEG·EXIF 없음·방향 바로잡음, 10MB 초과·그림 아님 거부 |
 | Block | B3 accounts | `tests/block/test_b3_accounts.py` | (더함) 가입 이메일 필수·겹침, set_email 비밀번호 확인, 재설정 요청·1시간 3번·없는 주소, 토큰으로 바꾸기·예전 세션 끊김·잠금 풀림·두 번 못 씀·만료, DB 에 토큰 원문 없음 |
 | Block | B6 board | `tests/block/test_b6_board.py` | (더함) 남이 대신 완료하면 completed_by = 담당자·이력 actor = 옮긴 사람, 담당자 없이 완료면 옮긴 사람 |
 | Block | B15 coins | `tests/block/test_b15_coins.py` | (바꿈) 우선순위 1·2·3 → 3·2·1개, 대신 완료하면 담당자에게, 판 11 전 기록 그대로 |
 | Block | B4 projects | `tests/block/test_b4_projects.py` | (더함) new_for_me: 남이 나를 담당 → 1, 보드 받으면 0, 내가 스스로 맡음·버림·완료는 0. invite_preview: 맞으면 이름·참여 안 됨, 틀리면 틀림 횟수 |
-| Block | B7 minutes | `tests/block/test_b7_minutes.py` | (더함) 가짜 client 로 사진 → 후보(요청에 이미지 블록), 사진은 AI 키 없으면 ValidationError, 사진 후보 등록 시 minutes 기록 |
 | Block | B17 notes | `tests/block/test_b17_notes.py` | 같은 교실만(관리자 예외)·비활성 X·나 자신 X, 200자, 30통 제한, 읽음은 받은 사람만, 지우기는 내 목록만, 안 읽은 수, 받는 사람 목록 |
 | Block | B18 notices | `tests/block/test_b18_notices.py` | 관리자만 쓰기·고치기·내리기, 길이, has_unread → 목록 열면 False, 내린 공지 빠짐 |
-| Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/password/*` 같은 답·CSRF, `/join/<code>` 로그인 이동·확인 화면·next 안전 검사(`//evil` 무시), 가입 뒤 `/me?welcome=1`, 쪽지·공지 API 권한, parse-image multipart·크기 |
-| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `완료도` 글자 없음·`#progress-face`·`progressMood`, 블라인드 단추 aria-pressed·reduced-motion, 회의록 창 `accept="image/*"`, 위 막대 쪽지·공지 단추, lobby.js 에 `new_for_me`, manage 에 `링크 복사`, me.html 환영 쪽지 |
+| Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/password/*` 같은 답·CSRF, `/join/<code>` 로그인 이동·확인 화면·next 안전 검사(`//evil` 무시), 가입 뒤 `/me?welcome=1`, 쪽지·공지 API 권한 |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `완료도` 글자 없음·`#progress-face`·`progressMood`, 블라인드 단추 aria-pressed·reduced-motion, 위 막대 쪽지·공지 단추, lobby.js 에 `new_for_me`, manage 에 `링크 복사`, me.html 환영 쪽지 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
@@ -576,8 +562,7 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 - **서버가 '누가 가져갔다' 사건을 따로 보내기(SSE 등)**: 지금 폴링 구조로도 이전·새 보드를 비교하면 같은 정보를 얻는다. 화면만 바꾼다.
 - **초대 링크(주소에 코드)**: 2026-12-07 에는 뺐지만 2026-12-10 오픈 리뷰 요청으로 F33 에서 더한다. 링크를 열기만 해서는 참여되지 않게(메신저 미리보기 로봇) 확인 화면을 둔다.
 - **쪽지 대신 실시간 채팅** (F27): 요청자도 '이 감성에 안 맞는다'고 했고 폴링 구조에서 채팅은 끊겨 보인다. 쪽지는 15초 폴링이면 충분.
-- **로컬 모델(Ollama 등)로 AI 돌리기** (F32): 2026-12-10 사용자 결정으로 이번에 빼고 먼저 feasibility 를 본다(속도·한국어 정확도·터널 100초 제한).
-- **사진 원본 저장** (F32): 회의록 원문처럼 남기면 추적은 쉽지만 사진에 개인 정보(얼굴·위치)가 들 수 있고 DB 가 커진다. 뽑은 목록만 남긴다.
+- **로컬 모델(Ollama 등)로 AI 돌리기·사진에서 할 일** (F32): 2026-12-10 사용자 결정으로 이번에 빼고 먼저 feasibility(`TeamOffice/localLlmFeasibility`)를 본다(속도·한국어 정확도·터널 100초 제한).
 - **메일 인증 링크로 가입 확인** (F26): 주소가 진짜인지 확인되지만 가입이 한 단계 늘고 메일 설정이 없으면 가입을 못 한다. 이번에는 주소만 받는다.
 - **초대 코드를 해시로만 저장**: 담당자가 코드를 다시 볼 수 없어 새로 만들어야 한다. 코드는 교실 참여 권한일 뿐 비밀번호가 아니라 원문으로 두고 틀림 잠금으로 막는다.
 - **복도 사람들의 자리를 서버로 맞추기(위치 주고받기)**: 걷는 동안 0.5초 단위로 위치를 주고받아야 하고 폴링 3초로는 끊겨 보인다. 서버는 누가 있는지만 알고 움직임은 화면마다 그린다 (FEATURES 미정 18).

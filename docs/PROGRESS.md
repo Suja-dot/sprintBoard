@@ -3,7 +3,7 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 — 2026-12-10 오픈 리뷰 1단계(버그 3 + F26~F33, F2·F9·F12·F19·F24 변경) 설계 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 승인 대기 (재승인) — 오픈 리뷰 1단계에서 사진에서 할 일(F32)을 뺀 설계. 승인(6e852265d610b61f) 뒤 구현 일부 진행: DB 판 11·설정(SMTP·공개 주소)·B3 이메일·비밀번호 찾기 도메인·B19 mailer <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-10
 - 요약: 설계대로 B1~B14 구현, 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
 
@@ -62,6 +62,8 @@
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
 
 ## 결정 사항·변경 이력
+- 2026-12-10: 1단계 설계 승인(6e852265d610b61f) 뒤 구현 시작 — 한 것: DB 판 11(`schema.sql`: users.email(부분 UNIQUE)·notices_seen_at, memberships.board_seen_at(판 올릴 때 지금 시각), password_resets·notes·notices 표, `db.py` SEEN_VERSION), `config.py` SmtpSettings·public_url(SPRINTBOARD_PUBLIC_URL·SMTP_* 읽기, `.env.example` 추가), `accounts.py` clean_email·signup 이메일 필수·set_email·email_of·request_password_reset(토큰 sha256 만 저장, 30분, 1시간 3번)·reset_password(다른 링크 끝냄·로그인 잠금 지움), `mailer.py`(B19 reset_mail·send·mail_ready), `/api/signup` 에 email, 시험의 signup 에 이메일·B9 가입 시험에 이메일 없으면 400, 판 고정 시험 10→11. 게이트 PASS(Unit·Block 382). 아직 안 한 것: 비밀번호 찾기 라우트·화면, 완료자=담당자·코인 차등, 쪽지·공지·새 일·블라인드·표정·초대 링크·가입 뒤 꾸미기·메모 버그·글자, 그에 맞는 시험, code-reviewer 리뷰(1단계 끝에 한 번)
+- 2026-12-10: 사용자 결정 — 사진에서 할 일(F32)도 로컬 모델 feasibility 뒤로 미룬다. 설계에서 F32 를 빼 재승인 대기. 로컬 모델 시험은 새 요청 `TeamOffice/localLlmFeasibility` 에서
 - 2026-12-10: 사용자 결정 — 로컬 모델 기능은 이번 1단계에서 빼고 feasibility 부터 본다. 설계에서 B16 local_llm·Ollama 추가 서버·공급자 환경변수를 지우고, F32 는 '사진에서 할 일'(지금 AI 키, Anthropic)으로 줄임
 - 2026-12-10: 오픈 리뷰 요청(버그 3·기능 19). 사용자 결정 — 3단계로 나눠 단계마다 승인(1단계: 버그 + 작은 기능, 2단계: 캐릭터 꾸미기 확장·상점·캐릭터/책상 치장, 3단계: 교실 치장·애완동물·가구 모션), 이메일은 메일 발송까지(재설정 링크), 메모판 블라인드는 내 화면만, 완료 코인 급해요 3·곧 해요 2·여유 1(이미 받은 코인 그대로). 1단계 설계: FEATURES F26~F33 추가·F1·F2·F9·F12·F19·F24 변경·미정 21~25, DESIGN B16 local_llm·B17 notes·B18 notices·B19 mailer 추가, B1·B3·B4·B6·B7·B8·B9·B10·데이터 판 11 변경, ⚠️ 추가 서버 Ollama(선택, 11434). 2·3단계 에셋 제안은 `docs/ASSETS.md`. 메모 옮기기 버그의 원인은 아직 못 찾음(서버 PATCH·화면 끌기 코드는 있음) — 구현 때 화면에서 재현해 고친다. '휴지통 비움'은 이미 담당자용으로 있어 미정 21 로 확인 요청
 - 2026-12-07: F3·F4·F25 구현 (재승인 d33e9c2f97e72bdc 설계대로). DB 판 10(`db.py` `INVITE_VERSION`, `_upgrade_rows` 로 예전 판 고치기 묶음): `projects.invite_code·invite_created_at·invite_created_by`(부분 UNIQUE), `join_failures`, `hall_presence`, 올릴 때 'pending' 줄 삭제. 초대 코드는 원문(정규화 8자) 저장, 화면에는 `ABCD-EFGH`. 형식이 틀린 입력(8자 아님·없는 글자)은 '8자예요' 안내만 하고 틀린 횟수로 세지 않는다(어떤 코드와도 맞을 수 없어서). 5번째로 틀리면 그 자리에서 잠금 안내(PermissionDenied). 맞는 코드를 넣어도 틀린 횟수는 지우지 않는다(맞는 코드로 횟수를 되돌려 가며 남의 코드를 맞혀 보지 못하게). 관리자도 참여자가 되려면 코드로 참여(관리자는 코드를 볼 수 있다). 예전 `/api/projects/<id>/join` 은 404, `POST /api/projects/<id>/members`(승인·거절)는 405. 사진 얼굴 주소는 `characters.with_photo_url` 로 모아 `character_json`·`hall_people` 이 같이 쓴다. 이름 말풍선 `nameBubble` 은 office.js 에서 character.js 로 옮겨 복도와 함께 쓴다. 복도의 불 꺼진 유리창·자물쇠·`승인 대기` 쪽지·knock 동작과 `padlock.svg`, 토큰 `--glass-dark` 는 지우고 불 켜진 유리 `--glass-lit` 을 기본으로. 복도 사람들: 쪽 배정은 '사람이 가장 적은 쪽'으로 한 번 정하면 쪽 수가 바뀔 때까지 그대로, 첫 쪽 왼쪽 끝은 매점 계단을 오르내려 드나든다, 옆 복도로 넘어갈 때는 사람 층도 함께 밀린 뒤 그 쪽 사람으로 바뀐다, 이야기는 아무도 안 걷거나 두 자리가 남을 때만 시작(1/3 유지). 문·계단으로 걷기 시작하면 복도 신호를 멈추고 떠날 때 `fetch keepalive` 로 나가기(걷는 동안 보낸 신호가 나가기보다 늦게 닿아 다시 남는 것을 막음), 탭을 닫으면(pagehide) 바로 나가기
