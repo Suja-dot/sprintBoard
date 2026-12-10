@@ -44,6 +44,7 @@ B9 web (Flask app factory, 라우트, 인증·권한 데코레이터, CSRF 헤�
    ├─ B11 memos ───┘ (메모판)
    ├─ B7 minutes (규칙 파서 / LLM 파서) ─▶ (선택) Anthropic API
    ├─ B8 characters (프리셋 목록·이미지 처리, 모습·책상) ─▶ B20 shop (상품·할인·시즌·사기, data/*.json)
+   ├─ B21 room (교실 공용 치장: 교실 상품 사기·넣어 두기·놓인 것) ─▶ B20 shop, B4 projects   (2026-12-10 3단계)
    ├─ B17 notes (쪽지) · B18 notices (공지사항)
    └─ B3 accounts ─▶ B19 mailer (비밀번호 찾기 메일, SMTP)
 B1 config ← 모든 블록이 설정을 여기서만 받음
@@ -342,6 +343,37 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 사기: `BEGIN IMMEDIATE` 한 트랜잭션에서 진열 확인(없으면 400 '지금은 살 수 없어요') → 이미 가짐 409 → 잔액(`coins_of`) < 그날 가격이면 400 → `inventory` 줄 + `coin_ledger` 에 `reason='purchase'`, `amount=-가격`, `item_id`. 두 번 눌러도 `inventory` PK 로 두 번째는 409(코인은 한 번만).
 - 날짜(day)는 라우트가 설정 시간대(`SPRINTBOARD_TZ`)의 오늘로 넘긴다.
 - 의존: B2, coins(`coins_of`)
+- (2026-12-10 3단계, F40) 교실 상품을 더한다.
+  - 칸 `ROOM_SLOTS = ("pet", "furniture", "floor", "wall", "rug")` 를 `SLOTS` 에 더한다(`WEAR_SLOTS`·`DESK_SLOTS` 는 그대로).
+  - 상품 한 줄에 선택 칸 `"variants": [{"id": "cheese", "label": "치즈"}, …]`(털색). `Item.variants: tuple[tuple[str, str], ...]`(없으면 빈 튜플). 시작할 때 검사: variants 는 pet 칸에만, id 겹침 없음.
+  - 공개 인터페이스 더함:
+    ```
+    charge(conn, user_id, entry: Item, day, now) -> int   # 바깥 트랜잭션 안에서: 진열 확인(400) → 잔액 확인(400) → 장부 purchase 줄. 낸 값
+    ```
+    `buy` 는 `charge` + `inventory` 줄로 바꾸고, 교실 칸 상품이면 400 '교실 상품은 교실을 골라 사요'.
+  - `shelf` 는 그대로(교실 상품도 진열·할인에 함께 들어간다). 교실 상품의 '가짐'은 B21 이 붙인다.
+
+### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
+- 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
+- 위치: `src/room.py`
+- 공개 인터페이스:
+  ```
+  ONLY_ONE = ("floor", "wall", "rug")            # 교실마다 하나만 놓인다
+  MAX_PLACED = {"furniture": 8, "pet": 4}
+  @dataclass(frozen=True) class RoomOrder: project_id: int; item_id: str; variant: str | None
+  @dataclass(frozen=True) class RoomChange: placed: bool | None; variant: str | None
+  check_variant(entry: Item, variant: object) -> str | None   # 순수: 털색이 있는 상품은 그중 하나(없거나 틀리면 400), 없는 상품에 값이 오면 400
+  to_put_away(placed: list[Item], entry: Item) -> list[str]   # 순수: entry 를 놓을 때 넣어 둘 것(같은 ONLY_ONE 칸), 수 넘으면 ValidationError
+  buy_for_room(conn, user_id, order: RoomOrder, day, now) -> dict   # {coins, item_id, paid, project_id}
+  room_items(conn, viewer_id, project_id) -> dict   # 꾸미기 창: {can_buy, items: [{item_id, slot, label, variant, placed, bought_by: {id, name}, bought_at, can_manage}]}
+  set_item(conn, actor_id, project_id, item_id, change: RoomChange) -> dict   # 바뀐 한 줄
+  decor_of(conn, project_id) -> list[dict]          # 놓인 것만 [{item_id, slot, variant}], 데이터 파일 순서
+  shelf_rooms(conn, user_id) -> dict                # 매점용 {rooms: [{id, name}], in_rooms: {item_id: [project_id]}} — 내가 참여한 교실만
+  ```
+- 사기: `BEGIN IMMEDIATE` 한 트랜잭션에서 그 교실 참여자인지(`require_participant`, 아니면 403) → 교실 칸 상품인지(아니면 400) → 털색 검사 → 그 교실에 이미 있으면 409 → `shop.charge`(진열·잔액·장부) → `room_items` 줄(`placed = 1`, 함께 넣어 둘 것은 `to_put_away` 로, 가구·동물 수가 넘으면 산 것은 넣어 둔 채로 두고 응답 `placed: false`) → `bump_version`. 두 번 눌러도 PK 로 두 번째는 409.
+- 넣어 두기·꺼내기·털색: 산 사람 또는 `can_manage`(담당자·관리자)만, 아니면 403. 보기는 `require_member`(관리자 포함). 꺼낼 때 `to_put_away` 로 같은 ONLY_ONE 칸을 넣어 두고, 수를 넘으면 400 '하나를 넣어 두고 놓아 주세요'. 바뀌면 `bump_version`.
+- 교실을 없애면 `room_items` 도 지운다(`projects._DELETE_STATEMENTS` 에 한 줄). 산 사람 계정이 꺼져도 줄은 남는다.
+- 의존: B2, B4(`require_participant`·`require_member`·`can_manage`·`bump_version`), B20(`item`·`charge`·`catalog`)
 
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
@@ -373,10 +405,14 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/join/<code>` | 초대 링크 확인 화면 (F33). 로그인 안 했으면 `/login?next=/join/<code>` |
   | (2026-12-10 2단계) GET `/api/shop` → `shelf` · POST `/api/shop/buy {item_id}` → `{coins, item_id, paid}` | 상점 (F35·F36·F39) |
   | PUT `/api/me/character {look}` (바뀜: 예전 `{preset_key, colors, accessory}` 대신) · PUT `/api/me/desk {desk}` · GET `/api/me` 에 `owned`·`look_catalog` | 바탕·옷장·책상 (F34·F37·F38) |
+  | (2026-12-10 3단계) POST `/api/shop/buy {item_id, project_id?, variant?}` — 교실 칸 상품이면 `project_id` 필수(B21), 아니면 지금처럼(B20). GET `/api/shop` 에 `rooms`·`in_rooms`(B21 `shelf_rooms`) | 교실 상품 사기 (F40) |
+  | GET `/api/projects/<id>/room` → `room_items` · PATCH `/api/projects/<id>/room/<item_id> {placed?, variant?}` | 교실 꾸미기 창 (F40) |
+  | 보드 응답에 `decor: [{item_id, slot, variant}]` | 교실에 놓인 것 (F41~F44) |
   | `/login`·`/signup` 의 `next` | 같은 사이트 경로(`/` 로 시작, `//`·`\\` 아님)만 따른다. 가입 뒤에는 `/me?welcome=1&next=…` (F2) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
-- 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19, B20
+- 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19, B20, B21
+- 위치 더함: `src/routes/room_api.py`(교실 꾸미기 창 API)
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -430,6 +466,14 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 꾸미기 화면(`me.html`·`me.js`): 탭 `바탕`(사람/동물, 머리 모양·눈·안경 또는 종·무늬, 색 3, 빠른 시작 8) · `옷장`(옷·모자·이펙트·자국, 가진 것만, `상점에서 더 보기` 링크) · `내 책상`(책상 미리보기 + 칸별 가진 것). 저장은 탭마다 한 단추(`캐릭터 저장`·`책상 저장`).
   - 매점(`shop.html`·`shop.js`): 셔터가 말려 올라가는 짧은 움직임 뒤 진열대(칸 탭 5개, 상품 카드: 도트 그림·이름·가격·할인 꼬리표·`가짐`). 카드를 누르면 확인 창(`_dialog.html` 형식: 내 캐릭터가 입은/책상에 놓은 미리보기, 가격, 남을 코인, `사기`). 사면 위 막대 코인이 줄고 `입어 보기` 단추(꾸미기 화면 해당 탭). 시즌이면 간판에 리스·눈. '준비중..' 쪽지는 지운다. 내 캐릭터가 계단을 내려오는 장면은 그대로.
   - 시즌 장식: `/api/shop`·로비 응답의 `season` 으로 매점·복도에 눈 내림 층(CSS `steps()`, 움직임 줄이기면 멈춤).
+- (2026-12-10 3단계)
+  - 쉼터(F42): `office.html` 의 `#room-lower` 안, 책상 바닥(`#floor`) 아래에 `#lounge`(바닥 띠, 가구가 바닥 선에 맞춰 서는 flex 줄, 좁은 화면이면 줄바꿈). `lounge.js` 가 보드 응답의 `decor` 로 가구·어항을 데이터 파일 순서로 세우고, `#room` 에 `floor-<id>`·`wall-<id>` 클래스, `#floor` 안 책상 무리 뒤에 러그 요소를 둔다. 쉼터의 가구 자리(가구 id·가운데 x·바닥 y·쓰는 자리)를 재서 돌아다니기·동물에게 넘긴다.
+  - 그림(`room-art.js`): 동물(고양이·강아지 털색 4, 햄스터, 금붕어, 순록)과 가구 11(+🎄4)의 픽셀 지도. 동물은 옆모습 기준(왼쪽은 좌우 뒤집기) 자세 — 걷기 2프레임·앉기·식빵·자기 2프레임(숨)·꾹꾹이 2프레임·하품·꼬리 흔들기 2프레임(강아지)·쳇바퀴 2프레임(햄스터)·헤엄 2프레임(금붕어)·코 반짝(순록). 가구 움직임(TV 화면 깜박·트리 불빛·벽난로 불꽃·커피 김)은 2프레임 `steps()`. 그리기는 `character.js` 의 `pixelSvg`(CSSOM) 를 쓴다.
+  - 동물(F41, `pets.js`): `createPets({layer, places, lounge, desks, reduced})` — `wander.js` 와 같은 바닥 길(가로 통로·세로 통로, 쉼터 앞 통로를 하나 더함)로 다니고, 동물마다 행동 목록 `[[행동, 무게, 조건]]` 에서 무작위로 고른다(조건: 소파·캣타워·강아지 집·햄스터 케이지가 놓였는지, 일하는 사람이 있는지, 돌아다니는 사람이 있는지, 고양이·강아지가 함께 있는지). 층은 `#pets`(`.people-layer`, `#wander` 바로 아래). 고양이가 책상에 오를 때는 그 책상 상판 위 자리, 소파·캣타워는 쉼터 가구 위 자리. 움직임 줄이기면 각자 집(케이지·강아지 집·소파·쉼터 바닥)에 자는 모습으로 가만히.
+  - 사람 모션(F42·F44, `wander.js`): 할 일 고르기에 `use`(가구 쓰기)와 `pet`(동물 쓰다듬기)을 더한다(쓸 가구·동물이 있을 때만, 한 가구는 한 사람, 소파는 둘). 가구마다 `{자리, 자세, 머무는 시간, 다음}` 표: 소파·빈백 `lounging`(앞모습 앉기, 빈백은 낮게), TV 가 있으면 소파에서 TV 쪽으로 고개(`look2` 처럼), 탕비실 뒷모습 서기 + 김 → `sipping`(앞모습, 컵 든 팔 — 책상 마시기 팔 지도를 서기에 씀), 정수기 옆모습 + 컵, 책장 뒷모습 → `reading`(앞모습, 책), 화분 옆모습 + 물뿌리개, 벽난로 뒷모습 + 손 쬐기(팔 2프레임), 동물 옆모습 + 하트 풍선. 새 자세 `lounging`·`sipping`·`reading` 은 `character.js` 의 몸 자세 표(`BODY_POSES`)에 더한다.
+  - 교실 꾸미기 창(F40, `decor.js`): 머리줄 `담당자 관리` 옆 `교실 꾸미기` 단추 → `_dialog.html` 형식 창. 칸별(애완동물·가구·바닥과 벽·장식) 목록: 그림·이름·`산 사람 · 날짜`·놓임/넣어 둠, 권한 있으면 `넣어 두기`/`꺼내 놓기`, 털색 견본 단추. 아래에 `매점에서 더 보기`(`/shop?tab=room`).
+  - 매점(F40): 진열대 탭 `교실` 을 더한다(여섯 째, 칸 안을 애완동물·가구·바닥과 벽·장식 소제목으로 나눔). 카드에 `n곳에 있음`(내 교실 중). 확인 창에 교실 고르기(내 교실, 이미 있는 교실은 꺼짐 '이미 있어요', 교실이 없으면 '교실에 먼저 참여해요' 로 사기 꺼짐), 털색 견본, 미리보기(동물·가구 그림). 사면 `교실에 가 보기`(`/p/<id>`).
+  - 움직임 줄이기: 동물 정지, 가구 움직임 멈춘 한 장, 사람 가구 쓰기 없음. CSP 때문에 자리·크기는 CSSOM 으로만 넣는다(2단계와 같음).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -480,6 +524,9 @@ characters.look_json TEXT     -- F34·F37 모습. 판 올릴 때 예전 preset_k
 characters.desk_json TEXT     -- F38 책상 (없으면 무료 기본)
 inventory(user_id→users, item_id TEXT, price_paid, bought_at, PK(user_id, item_id))   -- F35 가진 상품
 coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 amount 가 음수. CHECK 를 바꾸려고 표를 새로 만들어 옮긴다(SQLite)
+-- 판 13 (2026-12-10, 3단계)
+room_items(project_id→projects ON DELETE CASCADE, item_id TEXT, variant TEXT, bought_by→users, price_paid,
+           bought_at, placed 0|1, PK(project_id, item_id))   -- F40 교실 공용 치장. 교실 상품 사기도 장부에는 purchase 줄
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
 - 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
@@ -512,6 +559,8 @@ coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 
 | 상품 사기: 없는 상품·진열 안 됨·이미 가짐·코인 모자람 (2026-12-10) | B20 | 404·400·409·400, 화면은 확인 창 안에 안내('n코인 더 필요해요' 등), 코인은 안 빠짐 |
 | 안 가진 상품을 입기·놓기, 없는 바탕 값 | B8 | 400 '아직 가지고 있지 않아요' / '없는 모양이에요' |
 | 상품·시즌 데이터 파일 형식 틀림 | B20 시작 시 | SystemExit + 틀린 줄 |
+| 교실 상품 사기: 그 교실 참여자 아님·교실 안 고름·털색 틀림·그 교실에 이미 있음 (3단계) | B21 | 403·400·400·409, 확인 창 안에 안내, 코인은 안 빠짐 |
+| 넣어 두기·꺼내기 권한 없음, 가구 8·동물 4 넘게 꺼내기 | B21 | 403 '산 사람이나 담당자만 바꿀 수 있어요' / 400 '하나를 넣어 두고 놓아 주세요' |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
 ## 6. 기능 ↔ 블록 매핑
@@ -554,6 +603,11 @@ coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 
 | F37 캐릭터 치장 입기 | B8, B20, B9, B10 |
 | F38 내 책상 치장 | B8, B20, B9, B10 |
 | F39 시즌 | B20, B10 |
+| F40 교실 치장 사기·관리 | B21, B20, B4, B9, B10 |
+| F41 애완동물 | B21(decor), B10 |
+| F42 교실 가구와 모션 | B21(decor), B10 |
+| F43 바닥·벽지·러그 | B21, B10 |
+| F44 크리스마스 교실 장식 | B20(시즌), B21, B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -605,6 +659,12 @@ coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 
 | Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 11 → 12: 예전 캐릭터가 look 으로(종·머리·색·소품), 장부 줄 그대로, purchase 줄 넣기 |
 | Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop`·`/api/shop/buy` 로그인·CSRF·상태 코드, PUT `/api/me/character {look}`·`/api/me/desk`, 보드·로비 응답에 look·desk |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) 상품 데이터의 모든 id 가 그림 표(character.js·office.js)에 있음, 바탕 값 모두 그림 있음, me.html 탭 3개, shop.html 에 '준비중' 없음·진열대, 이펙트·자국·눈 내림 CSS 에 prefers-reduced-motion |
+| Unit | 교실 규칙 (3단계) | `tests/unit/test_room_rules.py` | check_variant(털색 있는 상품은 필수·목록 밖 거부·털색 없는 상품에 값 거부), to_put_away(같은 바닥재·벽지·러그 칸은 넣어 둠, 가구 8·동물 4 넘으면 ValidationError, 다른 칸은 그대로), 데이터 파일의 variants 검사 |
+| Block | B21 room | `tests/block/test_b21_room.py` | 참여자만 사기(바깥 사람·참여 안 한 관리자 403), 같은 교실 409·다른 교실 됨, 코인 한 번만·장부 purchase, 털색 400, 사면 놓임·바닥재는 먼저 것 넣어 둠, 가구 9개째는 넣어 둔 채, 산 사람·담당자·관리자만 바꾸기(다른 참여자 403), 바뀌면 보드 버전 오름·decor 에 놓인 것만, 시즌 밖 교실 상품 못 삼·산 것은 꺼내기 됨, 교실 없애면 줄도 지워짐, shelf_rooms 는 내 교실만 |
+| Block | B20 shop | `tests/block/test_b20_shop.py` | (더함) 교실 칸 상품을 캐릭터용 buy 로 사면 400, charge 는 바깥 트랜잭션에서 진열·잔액 검사 |
+| Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 12 → 13: room_items 표, 다른 표·줄 그대로 |
+| Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop/buy` 의 project_id·variant, `/api/projects/<id>/room` GET·PATCH 로그인·CSRF·권한·상태 코드, 보드 응답 decor |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) 교실 칸 모든 상품·털색이 room-art.js 그림 표에 있음, 픽셀 지도 너비, pets.js·wander.js·lounge.js 의 reduced-motion 처리, office.html 에 `#lounge`·`#pets`·`교실 꾸미기` 단추·창, room.css 에 바닥재·벽지·러그 클래스 모두, shop.js 의 `교실` 탭, CSSOM 으로만 style |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
@@ -633,6 +693,10 @@ coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 
 - **옷을 자세마다 픽셀 지도로 따로 그리기** (F37): 옷 7 × 자세 6 이 넘는 그림이 필요하다. 몸 칸 다시 칠하기 규칙 + 작은 덧그림으로 한 번에 입힌다.
 - **정해진 색 팔레트** (F34, ASSETS): 도트 느낌은 더 맞지만 지금 쓰는 자유 색 고르기를 빼앗는다 (미정 30).
 - **할인을 서버가 매일 표에 적기**: 자정 작업(스케줄러)이 필요하다. 날짜 씨앗 순수 함수면 저장 없이 모두 같은 결과.
+- **교실 상품을 산 사람 소유로(캐릭터처럼)** (F40): 산 사람이 교실을 떠나면 물건이 사라지고, 담당자가 치울 수 없다. 교실 것으로 두고 산 사람만 기록한다 (미정 33).
+- **가구 자리를 끌어서 정하기** (F42): 자리 저장·겹침 검사·좁은 화면 다시 맞추기가 필요하다. 쉼터 띠에 정해진 순서로 세운다 (미정 35).
+- **동물 자리를 서버로 맞추기**: 사람 돌아다니기와 같은 까닭(폴링 3초로는 끊겨 보임)으로 화면마다 따로 정한다 (미정 38).
+- **교실 벽에 창문 자리를 새로 내기** (ASSETS 창문 풍경): 화이트보드·메모판 배치를 바꿔야 해 이번에 뺀다 (미정 37).
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
