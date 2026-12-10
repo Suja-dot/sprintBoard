@@ -4,11 +4,11 @@ from datetime import timedelta
 
 import pytest
 
-from src import board, projects
+from src import accounts, board, projects
 from src.db import init_schema, utc_now
 from src.errors import PermissionDenied, ValidationError
-from src.models import ProjectChanges
-from tests.conftest import add_member
+from src.models import MoveRequest, ProjectChanges, TaskDraft
+from tests.conftest import TODAY, add_member
 
 
 def test_anyone_creates_and_becomes_owner(conn, people):
@@ -280,3 +280,58 @@ def test_admin_lobby_shows_all_rooms_joined_first(conn, people, room):
         ("가나다방", False),
         ("우리방", False),
     ]
+
+
+# --- 새 일 알림 (F28) · 초대 링크 미리보기 (F33) -------------------------------------------------
+def _new_for(conn, user, project_id):
+    rooms = {room["id"]: room for room in projects.list_lobby(conn, user.id)}
+    return rooms[project_id]["new_for_me"]
+
+
+def _give(conn, actor, task, assignee):
+    return board.move_task(
+        conn, actor.id, task["id"], MoveRequest("doing", assignee_id=assignee.id), task["version"]
+    )
+
+
+def test_new_for_me_counts_tasks_others_gave_me(conn, people, room, sprint):
+    owner, member = people["owner"], people["member"]
+    task = board.create_task(conn, owner.id, sprint["id"], TaskDraft(title="맡겨요"))
+    assert _new_for(conn, member, room["id"]) == 0
+    _give(conn, owner, task, member)
+    assert _new_for(conn, member, room["id"]) == 1
+    assert _new_for(conn, owner, room["id"]) == 0
+    # 보드를 받으면(교실에 들어가면) 지워진다
+    board.get_board(conn, member.id, sprint["id"], TODAY)
+    assert _new_for(conn, member, room["id"]) == 0
+
+
+def test_new_for_me_ignores_my_own_and_finished(conn, people, room, sprint):
+    owner, member = people["owner"], people["member"]
+    mine = board.create_task(conn, member.id, sprint["id"], TaskDraft(title="스스로"))
+    _give(conn, member, mine, member)
+    given = board.create_task(conn, owner.id, sprint["id"], TaskDraft(title="받았다 끝냄"))
+    given = _give(conn, owner, given, member)
+    board.move_task(
+        conn, member.id, given["id"], MoveRequest("done", result="끝"), given["version"]
+    )
+    assert _new_for(conn, member, room["id"]) == 0
+
+
+def test_invite_preview_shows_name_without_joining(conn, people, room):
+    code = projects.make_invite(conn, people["owner"].id, room["id"])
+    preview = projects.invite_preview(conn, people["outsider"].id, code, utc_now())
+    assert preview == {"project_id": room["id"], "name": "우리방", "already_member": False}
+    with pytest.raises(PermissionDenied):
+        projects.require_member(conn, people["outsider"].id, room["id"])
+    member_view = projects.invite_preview(conn, people["member"].id, code.lower(), utc_now())
+    assert member_view["already_member"] is True
+
+
+def test_invite_preview_wrong_code_counts_toward_lock(conn, people, room):
+    now = utc_now()
+    for _ in range(accounts.MAX_FAILURES - 1):
+        with pytest.raises(ValidationError):
+            projects.invite_preview(conn, people["outsider"].id, "ZZZZ-ZZZZ", now)
+    with pytest.raises(PermissionDenied):
+        projects.invite_preview(conn, people["outsider"].id, "ZZZZ-ZZZZ", now)

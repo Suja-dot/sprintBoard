@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}비밀번호 찾기{% endblock %}
+{% block content %}
+<main class="page narrow">
+  <div class="card">
+    <div class="auth-hero" id="auth-hero" aria-hidden="true"></div>
+    <h1>비밀번호 찾기</h1>
+    {% if mail_ready %}
+    <form id="forgot-form" novalidate>
+      <p class="hint">가입할 때 적은 이메일로 비밀번호를 다시 정하는 링크를 보내요.</p>
+      <div class="field">
+        <label for="forgot-email">이메일</label>
+        <input id="forgot-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      </div>
+      <p class="error-text" id="form-error" role="alert"></p>
+      <div class="row">
+        <button class="btn btn-primary" type="submit">링크 받기</button>
+      </div>
+    </form>
+    <p class="auth-done" id="form-done" role="status" hidden></p>
+    {% else %}
+    <p class="auth-done" id="mail-off">지금은 메일을 보낼 수 없어요. 관리자에게 비밀번호 초기화를 부탁하세요.</p>
+    {% endif %}
+    <p class="hint auth-forgot"><a href="{{ url_for('pages.login') }}">로그인으로 돌아가기</a></p>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/auth.js') }}"></script>{% endblock %}

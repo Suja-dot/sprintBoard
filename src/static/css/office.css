@@ -21,14 +21,42 @@
 
 /* 완료도: 도트 게임 체력 막대처럼 어두운 빈 칸에 흰 테두리, 10칸 눈금.
    왼쪽부터 완료(초록) · 진행중(노랑) · 아직 시작 안 한 해야할일(까망) 칸이 할 일 수만큼 찬다. 글자 범례는 없이 색으로만 */
-.hp-tag {
-  padding: 0 0.35em;
-  font-family: var(--font-title);
-  font-size: var(--fs-2);
-  line-height: 1.4;
-  color: var(--lemon);
-  background: var(--ink);
-  box-shadow: var(--pixel-outline);
+/* 진행 표정 (F30): 막대 앞의 16×16 도트 얼굴. 두 프레임(깜박임·땀·반짝)을 번갈아 보이고,
+   표정이 바뀌면 한 번 통통 튄다. 움직임을 줄이면 첫 프레임만 (전역 규칙이 animation 을 끈다) */
+.progress-face {
+  display: inline-block;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+}
+
+.progress-face-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.pface-frame-b {
+  opacity: 0;
+}
+
+.progress-face .pface-frame-a {
+  animation: frame-a 1.2s steps(1) infinite;
+}
+
+.progress-face .pface-frame-b {
+  animation: frame-b 1.2s steps(1) infinite;
+}
+
+.progress-face.face-bounce {
+  animation: face-bounce 0.5s steps(4);
+}
+
+@keyframes face-bounce {
+  50% {
+    transform: translateY(-0.375rem);
+  }
 }
 
 .progress-bar {
@@ -1361,6 +1389,30 @@ div.classroom-door {
   text-align: center;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* 새 일 쪽지 (F28): 반 표지판 오른쪽 위에 비스듬히 붙은 분홍 도트 쪽지, 두 프레임으로 깜박인다 */
+.new-task-note {
+  position: absolute;
+  z-index: 2;
+  top: -4.25rem;
+  right: -1.5rem;
+  padding: 0.1em 0.45em;
+  background: var(--note-high);
+  color: var(--ink);
+  font-family: var(--font-title);
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--pixel-outline), var(--px) var(--px) 0 var(--px) rgb(59 47 58 / 25%);
+  transform: rotate(6deg);
+  animation: new-task-blink 1.2s steps(1) infinite;
+}
+
+@keyframes new-task-blink {
+  50% {
+    background: var(--lemon);
+  }
 }
 
 /* 문틀과 교실 안: 문이 열리면 안이 보인다. 들어갈 수 있는 교실은 불이 켜져 있다 */

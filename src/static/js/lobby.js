@@ -87,10 +87,18 @@ function hallWindow(room) {
     el("span", { class: "win-glass" }, ...inside), el("span", { class: "win-sill" }));
 }
 
+// 문 위 반 표지판 옆의 도트 쪽지: 남이 나에게 맡긴, 아직 그 교실 보드에서 못 본 진행중 일 수 (F28)
+function newTaskNote(count) {
+  if (!count) return null;
+  return el("span", { class: "new-task-note", "aria-hidden": "true", text: `새 일 ${count}` });
+}
+
 function door(room) {
+  const fresh = room.new_for_me || 0;
+  const label = `${room.name} 교실에 들어가기${fresh ? `, 새로 맡은 일 ${fresh}개` : ""}`;
   return el("li", { class: "classroom", dataset: { room: room.id } },
-    el("a", { class: "classroom-door", href: `/p/${room.id}`, "aria-label": `${room.name} 교실에 들어가기`,
-      onclick: (event) => enter(event, room) }, ...doorParts(room.name)), hallWindow(room));
+    el("a", { class: "classroom-door", href: `/p/${room.id}`, "aria-label": label,
+      onclick: (event) => enter(event, room) }, ...doorParts(room.name), newTaskNote(fresh)), hallWindow(room));
 }
 
 // 첫 쪽 복도 맨 왼쪽의 매점 계단: 맨 위 계단참(0)부터 한 단씩 왼쪽 아래로 내려가는 단들(CSS 가 --i 로 내린다),

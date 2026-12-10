@@ -5,7 +5,7 @@
   <div class="card">
     <div class="auth-hero" id="auth-hero" aria-hidden="true"></div>
     <h1>새 직원 등록</h1>
-    <form id="signup-form" novalidate>
+    <form id="signup-form" novalidate{% if next_path %} data-next="{{ next_path }}"{% endif %}>
       <div class="field">
         <label for="signup-id">아이디 (영문·숫자·_ 4~20자)</label>
         <input id="signup-id" name="login_id" type="text" autocomplete="username" required>
@@ -13,6 +13,10 @@
       <div class="field">
         <label for="signup-name">보드에 보일 이름</label>
         <input id="signup-name" name="name" type="text" maxlength="20" required>
+      </div>
+      <div class="field">
+        <label for="signup-email">이메일 (비밀번호를 잊었을 때 링크를 받아요)</label>
+        <input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required>
       </div>
       <div class="field">
         <label for="signup-password">비밀번호 (8자 이상)</label>
@@ -26,7 +30,7 @@
       <div class="row">
         <button class="btn btn-primary" type="submit">가입하기</button>
         <span class="spacer"></span>
-        <a href="{{ url_for('pages.login') }}">이미 있어요 (로그인)</a>
+        <a href="{{ url_for('pages.login', next=next_path) if next_path else url_for('pages.login') }}">이미 있어요 (로그인)</a>
       </div>
     </form>
   </div>

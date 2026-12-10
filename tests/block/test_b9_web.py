@@ -28,6 +28,17 @@ def test_signup_logs_in(app):
         headers=HEADERS,
         json={"login_id": "newbie", "password": PASSWORD, "name": "새내기"},
     )
+    assert response.status_code == 400  # 이메일은 꼭 받는다 (F26)
+    response = client.post(
+        "/api/signup",
+        headers=HEADERS,
+        json={
+            "login_id": "newbie",
+            "password": PASSWORD,
+            "name": "새내기",
+            "email": " NewBie@Example.com ",
+        },
+    )
     assert response.status_code == 201
     assert client.get("/api/me").get_json()["user"]["name"] == "새내기"
 
@@ -750,3 +761,185 @@ def test_minutes_accepts_video_call_subtitles(app):
         and "회의에서 나온 할 일 등록하기" in page
         and ">AI로 할 일 뽑기</button>" in page
     )
+
+
+# --- 1단계 (2026-12-10): 비밀번호 찾기·가입 뒤 꾸미기·초대 링크·쪽지·공지 ----------
+def _mail_app(tmp_path, monkeypatch):
+    """메일 설정이 있는 앱. 메일은 실제로 보내지 않고 sent 에 모은다(백그라운드 대신 바로 실행)."""
+    from src import mailer
+    from src.app import create_app
+    from src.config import SmtpSettings
+    from src.routes import account_api
+    from tests.conftest import make_settings
+
+    smtp = SmtpSettings("smtp.example.com", 587, "bot", "pw", "bot@example.com")
+    settings = replace(make_settings(tmp_path), smtp=smtp, public_url="https://school.example")
+    sent = []
+    monkeypatch.setattr(account_api, "run_in_background", lambda task: task())
+    monkeypatch.setattr(mailer, "send", lambda _settings, message: sent.append(message))
+    application = create_app(settings)
+    client = application.test_client()
+    client.post(
+        "/api/signup",
+        headers=HEADERS,
+        json={"login_id": "kimkim", "password": PASSWORD, "name": "김", "email": "kim@example.com"},
+    )
+    client.post("/api/logout", headers=HEADERS)
+    return client, sent
+
+
+def test_forgot_gives_same_answer_and_mails_link(tmp_path, monkeypatch):
+    client, sent = _mail_app(tmp_path, monkeypatch)
+    known = client.post("/api/password/forgot", headers=HEADERS, json={"email": "KIM@example.com"})
+    unknown = client.post("/api/password/forgot", headers=HEADERS, json={"email": "no@example.com"})
+    assert known.status_code == unknown.status_code == 200
+    assert known.get_json() == unknown.get_json() == {"ok": True, "mail": True}
+    assert len(sent) == 1
+    body = sent[0].get_content()
+    assert "https://school.example/reset?token=" in body
+    token = body.split("token=")[1].split()[0]
+    assert client.post("/api/password/forgot", json={"email": "kim@example.com"}).status_code == 403
+    reset = client.post(
+        "/api/password/reset", headers=HEADERS, json={"token": token, "password": "brand-new-pw"}
+    )
+    assert reset.status_code == 200
+    login_again = client.post(
+        "/api/login", headers=HEADERS, json={"login_id": "kimkim", "password": "brand-new-pw"}
+    )
+    assert login_again.status_code == 200
+    again = client.post(
+        "/api/password/reset", headers=HEADERS, json={"token": token, "password": "other-pw-123"}
+    )
+    assert again.status_code == 400
+
+
+def test_forgot_without_mail_settings_says_ask_admin(app):
+    client = app.test_client()
+    response = client.post("/api/password/forgot", headers=HEADERS, json={"email": "a@b.co"})
+    assert response.get_json() == {"ok": True, "mail": False}
+    page = client.get("/forgot").get_data(as_text=True)
+    assert "관리자에게" in page and "forgot-form" not in page
+    assert client.get("/reset?token=x").status_code == 200
+    logged_in = login(app.test_client(), "member")  # 다른 기기에서 로그인된 채 메일 링크를 열어도
+    assert "reset-form" in logged_in.get("/reset?token=x").get_data(as_text=True)
+    assert "비밀번호를 잊었어요" in client.get("/login").get_data(as_text=True)
+
+
+def test_my_email_in_me_and_change(app):
+    client = login(app.test_client(), "member")
+    assert client.get("/api/me").get_json()["email"] == "member@example.com"
+    wrong = client.put(
+        "/api/me/email", headers=HEADERS, json={"password": "nope-nope", "email": "m2@example.com"}
+    )
+    assert wrong.status_code == 400
+    changed = client.put(
+        "/api/me/email", headers=HEADERS, json={"password": PASSWORD, "email": "M2@example.com"}
+    )
+    assert changed.get_json() == {"email": "m2@example.com"}
+
+
+def _invite_code(app):
+    owner = login(app.test_client(), "owner")
+    url = f"/api/projects/{ids(app)['project']}/invite"
+    return owner.post(url, headers=HEADERS, json={}).get_json()["code"]
+
+
+def test_join_link_asks_login_then_confirms(app):
+    code = _invite_code(app)
+    guest = app.test_client()
+    response = guest.get(f"/join/{code}")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith(f"/login?next=/join/{code}")
+    login_page = guest.get(f"/login?next=/join/{code}").get_data(as_text=True)
+    assert f'data-next="/join/{code}"' in login_page
+    outsider = login(guest, "outsider")
+    page = outsider.get(f"/join/{code}").get_data(as_text=True)
+    assert "우리방" in page and 'id="join-accept"' in page
+    lobby = outsider.get("/api/lobby").get_json()
+    assert all(room["id"] != ids(app)["project"] for room in lobby["rooms"])
+
+
+def test_join_link_wrong_code_shows_problem(app):
+    page = login(app.test_client(), "outsider").get("/join/ZZZZZZZZ").get_data(as_text=True)
+    assert 'id="join-problem"' in page and "우리방" not in page
+
+
+@pytest.mark.parametrize("bad", ["//evil.example", "/\\evil.example", "https://evil.example"])
+def test_next_ignores_outside_addresses(app, bad):
+    page = app.test_client().get("/login", query_string={"next": bad}).get_data(as_text=True)
+    assert "data-next" not in page
+    client = login(app.test_client(), "member")
+    response = client.get("/login", query_string={"next": bad})
+    assert response.headers["Location"] == "/"
+
+
+def test_logged_in_login_goes_to_safe_next(app):
+    client = login(app.test_client(), "member")
+    assert client.get("/login?next=/shop").headers["Location"] == "/shop"
+
+
+def test_welcome_note_after_signup(app):
+    client = login(app.test_client(), "member")
+    page = client.get("/me?welcome=1&next=/join/ABCD").get_data(as_text=True)
+    assert 'id="welcome-note"' in page and 'href="/join/ABCD"' in page
+    assert 'id="welcome-note"' not in client.get("/me").get_data(as_text=True)
+    evil = client.get("/me?welcome=1&next=//evil.example").get_data(as_text=True)
+    assert "evil.example" not in evil
+
+
+def test_notes_api(app):
+    owner = login(app.test_client(), "owner")
+    member = login(app.test_client(), "member")
+    outsider = login(app.test_client(), "outsider")
+    sent = owner.post(
+        "/api/notes", headers=HEADERS, json={"to": ids(app)["member"], "body": "안녕"}
+    )
+    assert sent.status_code == 201
+    note_id = sent.get_json()["note"]["id"]
+    assert member.get("/api/notes/unread").get_json() == {"unread": 1, "notices": False}
+    inbox = member.get("/api/notes?box=inbox").get_json()["notes"]
+    assert [n["body"] for n in inbox] == ["안녕"]
+    assert member.post(f"/api/notes/{note_id}/read", headers=HEADERS).get_json()["note"]["read"]
+    assert outsider.post(f"/api/notes/{note_id}/read", headers=HEADERS).status_code == 404
+    blocked = outsider.post(
+        "/api/notes", headers=HEADERS, json={"to": ids(app)["member"], "body": "누구"}
+    )
+    assert blocked.status_code == 403
+    assert member.get("/api/notes?box=nope").status_code == 400
+    assert member.get("/api/notes?before=abc").status_code == 400
+    for odd in ("²", "9" * 30):  # 아스키 숫자가 아니거나 SQLite 정수보다 크면 500 대신 400
+        assert member.get(f"/api/notes?before={odd}").status_code == 400
+    assert [r["name"] for r in member.get("/api/notes/recipients").get_json()["recipients"]] == [
+        "담당"
+    ]
+    assert member.delete(f"/api/notes/{note_id}").status_code == 403  # CSRF 헤더 없음
+    assert member.delete(f"/api/notes/{note_id}", headers=HEADERS).status_code == 200
+    assert member.get("/api/notes?box=inbox").get_json()["notes"] == []
+
+
+def test_notices_api(app):
+    admin = login(app.test_client(), "admin")
+    member = login(app.test_client(), "member")
+    denied = member.post("/api/admin/notices", headers=HEADERS, json={"title": "a", "body": "b"})
+    assert denied.status_code == 403
+    made = admin.post(
+        "/api/admin/notices", headers=HEADERS, json={"title": "업데이트", "body": "쪽지 생김"}
+    )
+    assert made.status_code == 201
+    notice_id = made.get_json()["notice"]["id"]
+    assert member.get("/api/notes/unread").get_json()["notices"] is True
+    assert [n["title"] for n in member.get("/api/notices").get_json()["notices"]] == ["업데이트"]
+    assert member.get("/api/notes/unread").get_json()["notices"] is False
+    edited = admin.patch(
+        f"/api/admin/notices/{notice_id}", headers=HEADERS, json={"title": "고침", "body": "본문"}
+    )
+    assert edited.get_json()["notice"]["title"] == "고침"
+    assert admin.delete(f"/api/admin/notices/{notice_id}", headers=HEADERS).status_code == 200
+    assert member.get("/api/notices").get_json()["notices"] == []
+
+
+def test_join_link_for_member_goes_straight_in(app):
+    code = _invite_code(app)
+    response = login(app.test_client(), "member").get(f"/join/{code}")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith(f"/p/{ids(app)['project']}")

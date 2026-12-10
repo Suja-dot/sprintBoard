@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}교실 초대{% endblock %}
+{% block content %}
+<main class="page narrow">
+  <div class="card join-card">
+    {# 복도의 교실 문과 같은 그림: 반 표지판 + 미닫이 문 두 짝 #}
+    <div class="join-door classroom-door" aria-hidden="true">
+      <span class="door-plate"><span class="plate-face"><span class="plate-text">{{ preview.name if preview else "?" }}</span></span></span>
+      <span class="door-way">
+        <span class="door-panel door-fixed"><span class="door-window"></span></span>
+        <span class="door-panel door-slide"><span class="door-window"></span><span class="door-handle"></span></span>
+      </span>
+    </div>
+    {% if preview %}
+      <h1><strong>{{ preview.name }}</strong> 교실에 참여할까요?</h1>
+      <p class="error-text" id="join-error" role="alert"></p>
+      <div class="row">
+        <button class="btn btn-primary" id="join-accept" type="button" data-code="{{ code }}">참여하기</button>
+        <a class="btn" href="{{ url_for('pages.lobby') }}">복도로</a>
+      </div>
+    {% else %}
+    <h1>초대 링크를 열 수 없어요</h1>
+    <p id="join-problem">{{ problem }}</p>
+    <p class="hint">담당자에게 새 링크나 초대 코드를 받아 주세요.</p>
+    <a class="btn btn-primary" href="{{ url_for('pages.lobby') }}">복도로</a>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/join.js') }}"></script>{% endblock %}

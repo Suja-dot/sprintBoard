@@ -24,6 +24,16 @@ NOT_MEMBER_MSG = "이 교실 참여자만 볼 수 있어요. 담당자에게 초
 NOT_PARTICIPANT_MSG = "이 방 참여자만 할 일을 붙이거나 옮길 수 있어요."
 WRONG_CODE_MSG = "초대 코드가 맞지 않아요"
 JOIN_LOCKED_MSG = "초대 코드를 여러 번 틀렸어요."
+# 복도 문 위 '새 일 n' (F28): 남이 나를 담당자로 옮긴 일 중, 그 교실 보드를 마지막으로 받은 뒤에
+# 옮겨졌고 지금도 내가 진행중으로 맡고 있는 것. 이월(carry)은 새로 맡긴 게 아니라 세지 않는다.
+# 자리표시 ? 는 나(담당자)·나(이력의 받는 사람)·나(옮긴 사람이 아님) 순서
+NEW_FOR_ME_SQL = (
+    "SELECT COUNT(*) FROM tasks t JOIN sprints s ON s.id = t.sprint_id"
+    " WHERE s.project_id = p.id AND t.status = 'doing' AND t.assignee_id = ?"
+    " AND t.discarded_at IS NULL AND t.carried_to_id IS NULL"
+    " AND EXISTS (SELECT 1 FROM task_history h WHERE h.task_id = t.id AND h.action = 'move'"
+    "  AND h.to_assignee = ? AND h.actor_id != ? AND h.at > COALESCE(m.board_seen_at, ''))"
+)
 
 
 def get_project(conn: sqlite3.Connection, project_id: int) -> dict:
@@ -199,10 +209,13 @@ def list_lobby(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     관리자는 모든 교실을 본다(참여한 교실이 먼저, 그다음 나머지. 참여하지 않은 교실은 볼 수만).
     """
     admin = is_admin(conn, user_id)
+    # 끼워 넣는 것은 이름 있는 SQL 상수(NEW_FOR_ME_SQL)뿐이라 사용자 입력이 SQL 에 섞이지 않는다
     rows = conn.execute(
-        "SELECT p.id, p.name, p.room_theme, m.role AS my_role, m.user_id IS NOT NULL AS joined,"
+        "SELECT p.id, p.name, p.room_theme,"  # noqa: S608
+        " m.role AS my_role, m.user_id IS NOT NULL AS joined,"
         " (SELECT COUNT(*) FROM memberships x WHERE x.project_id = p.id"
         "  AND x.status = 'approved') AS member_count,"
+        f" ({NEW_FOR_ME_SQL}) AS new_for_me,"
         " (SELECT GROUP_CONCAT(u.display_name, ', ') FROM memberships o"
         "  JOIN users u ON u.id = o.user_id WHERE o.project_id = p.id"
         "  AND o.role = 'owner') AS owner_names"
@@ -210,7 +223,7 @@ def list_lobby(conn: sqlite3.Connection, user_id: int) -> list[dict]:
         "  AND m.status = 'approved'"
         " WHERE ? OR m.user_id IS NOT NULL"
         " ORDER BY m.user_id IS NULL, p.name",
-        (user_id, int(admin)),
+        (user_id, user_id, user_id, user_id, int(admin)),
     ).fetchall()
     return [_lobby_room(dict(row)) for row in rows]
 
@@ -218,6 +231,8 @@ def list_lobby(conn: sqlite3.Connection, user_id: int) -> list[dict]:
 def _lobby_room(row: dict) -> dict:
     role = row.pop("my_role")
     row["joined"] = bool(row["joined"])
+    if not row["joined"]:
+        row["new_for_me"] = 0  # 관리자가 참여하지 않고 보는 교실
     row["is_owner"] = role == ROLE_OWNER
     row["owner_names"] = row["owner_names"] or ""
     return row
@@ -321,24 +336,56 @@ def _admit(conn: sqlite3.Connection, user_id: int, project_id: int) -> None:
         bump_version(conn, project_id)
 
 
-def join_by_code(conn: sqlite3.Connection, user_id: int, code: str | None, now: datetime) -> int:
-    """초대 코드로 참여해 그 교실 id 를 돌려준다. 이미 참여 중이면 그 id 만 (아무것도 바꾸지 않음).
-
-    틀리면 ValidationError, 10분 안에 5번 틀리면 10분 동안 PermissionDenied(남은 분).
-    """
+def _project_by_code(
+    conn: sqlite3.Connection, user_id: int, code: str | None, now: datetime
+) -> dict:
+    """코드에 맞는 교실 {id, name}. 틀리면 틀린 횟수를 세고 ValidationError, 10분 안에 5번 틀리면
+    10분 동안 PermissionDenied(남은 분). 참여(join_by_code)와 링크 확인 화면(invite_preview)이 같은
+    횟수를 쓴다 — 링크 화면으로 코드를 맞혀 보지 못하게."""
     get_user(conn, user_id)
     _check_join_lock(conn, user_id, now)
     normalized = invite_code.normalize(code)
-    row = conn.execute("SELECT id FROM projects WHERE invite_code = ?", (normalized,)).fetchone()
+    row = conn.execute(
+        "SELECT id, name FROM projects WHERE invite_code = ?", (normalized,)
+    ).fetchone()
     if row is None:
         # 이번에 잠겼으면 다음에 넣어 보고서야 알지 않게 바로 알린다
         locked = _join_locked(_record_join_failure(conn, user_id, now), now)
         if locked:
             raise locked
         raise ValidationError(WRONG_CODE_MSG)
-    if not is_participant(conn, user_id, row["id"]):
-        _admit(conn, user_id, row["id"])
-    return row["id"]
+    return dict(row)
+
+
+def join_by_code(conn: sqlite3.Connection, user_id: int, code: str | None, now: datetime) -> int:
+    """초대 코드로 참여해 그 교실 id 를 돌려준다.
+
+    이미 참여 중이면 그 id 만 (아무것도 바꾸지 않음)."""
+    project = _project_by_code(conn, user_id, code, now)
+    if not is_participant(conn, user_id, project["id"]):
+        _admit(conn, user_id, project["id"])
+    return project["id"]
+
+
+def invite_preview(conn: sqlite3.Connection, user_id: int, code: str | None, now: datetime) -> dict:
+    """초대 링크(F33)를 연 사람에게 보일 교실 이름. 여는 것만으로는 참여시키지 않는다."""
+    project = _project_by_code(conn, user_id, code, now)
+    return {
+        "project_id": project["id"],
+        "name": project["name"],
+        "already_member": is_participant(conn, user_id, project["id"]),
+    }
+
+
+def mark_board_seen(conn: sqlite3.Connection, user_id: int, project_id: int, now: str) -> None:
+    """이 교실 보드를 받았다 — 복도 문의 '새 일' 쪽지를 지운다 (F28). 참여자가 아니면 줄이 없어
+    아무것도 하지 않는다."""
+    with transaction(conn):
+        conn.execute(
+            "UPDATE memberships SET board_seen_at = ? WHERE project_id = ? AND user_id = ?"
+            " AND status = 'approved'",
+            (now, project_id, user_id),
+        )
 
 
 def remove_member(conn: sqlite3.Connection, actor_id: int, project_id: int, user_id: int) -> None:

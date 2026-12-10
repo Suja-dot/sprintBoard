@@ -15,6 +15,7 @@ from src.projects import (
     can_manage,
     get_project,
     is_participant,
+    mark_board_seen,
     require_member,
     require_owner,
     require_participant,
@@ -278,8 +279,14 @@ def move_task(
         )
         _update_task(conn, task_id, updates)
         if updates["status"] == rules.STATUS_DONE and task["status"] != rules.STATUS_DONE:
-            # 새로 완료했으면 완료한 사람에게 코인 1개 (이 일로 이미 받았으면 주지 않는다)
-            coins.award_task_done(conn, updates["completed_by"], task_id)
+            # 새로 완료했으면 완료한 사람(맡아 하던 사람)에게 우선순위별 코인 (이 일로 이미 받았으면
+            # 주지 않는다)
+            coins.award_task_done(
+                conn,
+                updates["completed_by"],
+                task_id,
+                coins.task_done_amount(updates["priority"]),
+            )
         _record(
             conn,
             task_id,
@@ -496,6 +503,8 @@ def _board_payload(
 ) -> dict:
     """보드 응답의 공통 부분. 스프린트가 있으면 get_board 가 sprint 정보를 덧붙인다."""
     role = require_member(conn, actor_id, project_id)
+    # 보드를 받았으니 복도 문의 '새 일' 쪽지는 지운다 (F28)
+    mark_board_seen(conn, actor_id, project_id, utc_now_iso())
     project = get_project(conn, project_id)
     live = [task for task in all_tasks if not task["discarded_at"]]
     members = _members(conn, project_id, live)

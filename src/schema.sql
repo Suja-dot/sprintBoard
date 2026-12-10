@@ -7,8 +7,11 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin      INTEGER NOT NULL DEFAULT 0,
     is_active     INTEGER NOT NULL DEFAULT 1,
     created_at    TEXT NOT NULL,
-    ai_key        TEXT  -- 내 정보에서 등록한 AI(Anthropic) API 키. 서버 비밀값으로 암호화해 둔다 (ai_keys)
+    ai_key        TEXT,  -- 내 정보에서 등록한 AI(Anthropic) API 키. 서버 비밀값으로 암호화해 둔다 (ai_keys)
+    email         TEXT,  -- 판 11: 소문자로 정규화한 이메일 (비밀번호 찾기). 예전 계정은 비어 있을 수 있다
+    notices_seen_at TEXT  -- 판 11: 공지 목록을 마지막으로 연 때 (새 공지 빨간 점)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email) WHERE email IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS login_failures (
     login_id     TEXT PRIMARY KEY,
@@ -50,6 +53,7 @@ CREATE TABLE IF NOT EXISTS memberships (
     requested_at TEXT NOT NULL,
     decided_by   INTEGER REFERENCES users(id),
     decided_at   TEXT,
+    board_seen_at TEXT,  -- 판 11: 이 교실 보드를 마지막으로 받은 때 (복도 문의 '새 일' 쪽지)
     PRIMARY KEY (project_id, user_id)
 );
 
@@ -184,4 +188,40 @@ CREATE TABLE IF NOT EXISTS hall_presence (
     user_id    INTEGER PRIMARY KEY REFERENCES users(id),
     entered_at TEXT NOT NULL,
     seen_at    TEXT NOT NULL
+);
+
+-- 판 11: 비밀번호 찾기 링크. 토큰 원문은 메일에만 있고 여기에는 sha256 만 둔다. 30분, 한 번만
+CREATE TABLE IF NOT EXISTS password_resets (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets (user_id);
+
+-- 판 11: 쪽지. 지우면 그 사람 목록에서만 빠진다(sender_hidden·recipient_hidden)
+CREATE TABLE IF NOT EXISTS notes (
+    id               INTEGER PRIMARY KEY,
+    sender_id        INTEGER NOT NULL REFERENCES users(id),
+    recipient_id     INTEGER NOT NULL REFERENCES users(id),
+    body             TEXT NOT NULL,
+    created_at       TEXT NOT NULL,
+    read_at          TEXT,
+    sender_hidden    INTEGER NOT NULL DEFAULT 0,
+    recipient_hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_notes_recipient ON notes (recipient_id, id);
+CREATE INDEX IF NOT EXISTS idx_notes_sender ON notes (sender_id, id);
+
+-- 판 11: 공지사항(업데이트 내역). 관리자가 쓰고, 내리면 removed_at 만 찍는다
+CREATE TABLE IF NOT EXISTS notices (
+    id         INTEGER PRIMARY KEY,
+    author_id  INTEGER NOT NULL REFERENCES users(id),
+    title      TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    removed_at TEXT
 );

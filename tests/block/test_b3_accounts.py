@@ -14,27 +14,27 @@ NEW_PASSWORD = "new-password-1"  # noqa: S105 - 시험용 값
 
 
 def test_signup_then_login(conn):
-    user = accounts.signup(conn, "sujin", PASSWORD, " 수진 ")
+    user = accounts.signup(conn, "sujin", PASSWORD, " 수진 ", "sujin@example.com")
     assert user.display_name == "수진"
     assert not user.is_admin
     assert accounts.authenticate(conn, "sujin", PASSWORD, NOW).id == user.id
 
 
 def test_only_hash_stored(conn):
-    accounts.signup(conn, "sujin", PASSWORD, "수진")
+    accounts.signup(conn, "sujin", PASSWORD, "수진", "sujin@example.com")
     stored = conn.execute("SELECT password_hash FROM users").fetchone()[0]
     assert PASSWORD not in stored
     assert stored.startswith(("scrypt:", "pbkdf2:"))
 
 
 def test_duplicate_login_id(conn):
-    accounts.signup(conn, "sujin", PASSWORD, "수진")
+    accounts.signup(conn, "sujin", PASSWORD, "수진", "sujin@example.com")
     with pytest.raises(ValidationError, match="이미"):
-        accounts.signup(conn, "sujin", PASSWORD, "또수진")
+        accounts.signup(conn, "sujin", PASSWORD, "또수진", "sujin@example.com")
 
 
 def test_wrong_password_and_unknown_id_same_message(conn):
-    accounts.signup(conn, "sujin", PASSWORD, "수진")
+    accounts.signup(conn, "sujin", PASSWORD, "수진", "sujin@example.com")
     with pytest.raises(ValidationError) as wrong:
         accounts.authenticate(conn, "sujin", "wrong-password", NOW)
     with pytest.raises(ValidationError) as unknown:
@@ -43,7 +43,7 @@ def test_wrong_password_and_unknown_id_same_message(conn):
 
 
 def test_lock_after_five_failures_then_unlock(conn):
-    accounts.signup(conn, "sujin", PASSWORD, "수진")
+    accounts.signup(conn, "sujin", PASSWORD, "수진", "sujin@example.com")
     for _ in range(accounts.MAX_FAILURES):
         with pytest.raises(ValidationError):
             accounts.authenticate(conn, "sujin", "bad-password", NOW)
@@ -107,10 +107,80 @@ def test_session_token_changes_with_password(conn, people):
 
 
 def test_change_display_name_keeps_login_id(conn):
-    user = accounts.signup(conn, "sujin", PASSWORD, "수진")
+    user = accounts.signup(conn, "sujin", PASSWORD, "수진", "sujin@example.com")
     renamed = accounts.change_display_name(conn, user.id, "  수진이  ")
     assert (renamed.display_name, renamed.login_id) == ("수진이", "sujin")
     assert accounts.authenticate(conn, "sujin", PASSWORD, NOW).display_name == "수진이"
     for bad in ("", "   ", "가" * (accounts.MAX_NAME_LEN + 1)):
         with pytest.raises(ValidationError):
             accounts.change_display_name(conn, user.id, bad)
+
+
+# --- 이메일·비밀번호 찾기 (F26) ------------------------------------------------------------------
+def test_signup_needs_unique_email(conn):
+    with pytest.raises(ValidationError):
+        accounts.signup(conn, "nomail", PASSWORD, "메일없음", "")
+    accounts.signup(conn, "first", PASSWORD, "첫째", "Same@Example.com")
+    with pytest.raises(ValidationError, match="이메일"):
+        accounts.signup(conn, "second", PASSWORD, "둘째", "same@example.com")
+    # 겹쳐서 실패한 가입은 계정도 남기지 않는다
+    with pytest.raises(ValidationError, match="맞지 않아요"):
+        accounts.authenticate(conn, "second", PASSWORD, NOW)
+
+
+def test_set_email_checks_password(conn, people):
+    member = people["member"]
+    with pytest.raises(ValidationError):
+        accounts.set_email(conn, member.id, "wrong-password", "new@example.com")
+    accounts.set_email(conn, member.id, PASSWORD, "New@Example.com")
+    assert accounts.email_of(conn, member.id) == "new@example.com"
+    with pytest.raises(ValidationError):
+        accounts.set_email(conn, member.id, PASSWORD, "owner@example.com")
+
+
+def test_reset_request_unknown_or_inactive_gives_nothing(conn, people):
+    assert accounts.request_password_reset(conn, "nobody@example.com", NOW) is None
+    assert accounts.request_password_reset(conn, "not an email", NOW) is None
+    accounts.admin_update_user(
+        conn, people["admin"].id, people["member"].id, UserChanges(is_active=False)
+    )
+    assert accounts.request_password_reset(conn, "member@example.com", NOW) is None
+
+
+def test_reset_limit_three_per_hour(conn, people):
+    for _ in range(accounts.RESET_LIMIT_PER_HOUR):
+        assert accounts.request_password_reset(conn, "member@example.com", NOW)
+    assert accounts.request_password_reset(conn, "member@example.com", NOW) is None
+    assert accounts.request_password_reset(conn, "member@example.com", NOW + timedelta(hours=1))
+
+
+def test_reset_password_flow(conn, people):
+    member = people["member"]
+    old_token = accounts.session_token(conn, member.id)
+    for _ in range(accounts.MAX_FAILURES):
+        with pytest.raises((ValidationError, PermissionDenied)):
+            accounts.authenticate(conn, "member", "wrong-password", NOW)
+    mail = accounts.request_password_reset(conn, " MEMBER@example.com ", NOW)
+    assert mail.email == "member@example.com" and mail.display_name == "참여"
+    stored = conn.execute("SELECT token_hash FROM password_resets").fetchone()["token_hash"]
+    assert mail.token not in stored  # DB 에는 해시만
+    accounts.reset_password(conn, mail.token, NEW_PASSWORD, NOW + timedelta(minutes=5))
+    assert accounts.session_token(conn, member.id) != old_token  # 예전 세션은 끊긴다
+    assert accounts.authenticate(conn, "member", NEW_PASSWORD, NOW + timedelta(minutes=6))
+    with pytest.raises(ValidationError, match="링크"):
+        accounts.reset_password(conn, mail.token, "again-password", NOW + timedelta(minutes=7))
+
+
+def test_reset_ends_other_links_and_expires(conn, people):
+    first = accounts.request_password_reset(conn, "member@example.com", NOW)
+    second = accounts.request_password_reset(conn, "member@example.com", NOW)
+    accounts.reset_password(conn, second.token, NEW_PASSWORD, NOW)
+    with pytest.raises(ValidationError):
+        accounts.reset_password(conn, first.token, "other-password", NOW)
+    late = accounts.request_password_reset(conn, "owner@example.com", NOW)
+    with pytest.raises(ValidationError):
+        accounts.reset_password(
+            conn, late.token, NEW_PASSWORD, NOW + timedelta(minutes=accounts.RESET_MINUTES)
+        )
+    with pytest.raises(ValidationError):
+        accounts.reset_password(conn, "", NEW_PASSWORD, NOW)

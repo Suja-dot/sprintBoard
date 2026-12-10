@@ -1,9 +1,12 @@
 """HTML 페이지. 화면 데이터는 각 페이지의 JS 가 API 로 받는다."""
 
+from urllib.parse import quote
+
 from flask import Blueprint, redirect, render_template, request, url_for
 
-from src import accounts, coins, projects, sprints
-from src.errors import NotFound, PermissionDenied
+from src import accounts, coins, mailer, projects, sprints
+from src.db import utc_now
+from src.errors import NotFound, PermissionDenied, ValidationError
 from src.report import build_report
 from src.report_llm import with_llm
 from src.routes.common import conn, current_user, login_page, me, my_ai_key, settings
@@ -17,10 +20,22 @@ def topbar_coins() -> dict:
     return {"coin_count": lambda user: coins.coins_of(conn(), user.id)}
 
 
-def _guest_only(template: str):
+def safe_next(raw: str | None) -> str | None:
+    """로그인·가입 뒤 돌아갈 곳. 우리 사이트 안의 경로만.
+
+    `//evil`·`/\\evil` 처럼 브라우저가 바깥 주소로 읽는 것과 줄바꿈 같은 제어 문자는 버린다."""
+    if not raw or not raw.startswith("/") or raw.startswith("//"):
+        return None
+    if "\\" in raw or any(ord(char) < ord(" ") for char in raw):
+        return None
+    return raw
+
+
+def _guest_only(template: str, **context):
+    next_path = safe_next(request.args.get("next"))
     if current_user() is not None:
-        return redirect(url_for("pages.lobby"))
-    return render_template(template, page="auth", user=None)
+        return redirect(next_path or url_for("pages.lobby"))
+    return render_template(template, page="auth", user=None, next_path=next_path, **context)
 
 
 @bp.get("/login")
@@ -31,6 +46,38 @@ def login():
 @bp.get("/signup")
 def signup():
     return _guest_only("signup.html")
+
+
+@bp.get("/forgot")
+def forgot():
+    """비밀번호 찾기 (F26). 메일 설정이 없으면 '관리자에게 초기화를 부탁하세요'만 보인다."""
+    return _guest_only("forgot.html", mail_ready=mailer.mail_ready(settings()))
+
+
+@bp.get("/reset")
+def reset():
+    """메일 링크로 연 비밀번호 다시 정하기. 토큰은 JS 가 주소에서 읽어 API 로 보낸다.
+
+    다른 기기에서 로그인된 채 링크를 열어도 쓸 수 있게 로그인 여부와 상관없이 보인다
+    (바꾸면 API 가 세션을 끊는다)."""
+    return render_template("reset.html", page="auth", user=None)
+
+
+@bp.get("/join/<code>")
+def join(code: str):
+    """초대 링크 (F33). 여는 것만으로는 참여시키지 않고 확인 화면을 보인다(메신저 미리보기 로봇)."""
+    if current_user() is None:
+        return redirect(url_for("pages.login", next=f"/join/{quote(code, safe='')}"))
+    preview, problem = None, None
+    try:
+        preview = projects.invite_preview(conn(), me().id, code, utc_now())
+    except (ValidationError, PermissionDenied) as err:
+        problem = err.message
+    if preview and preview["already_member"]:
+        return redirect(url_for("pages.office", project_id=preview["project_id"]))
+    return render_template(
+        "join.html", page="join", user=me(), preview=preview, problem=problem, code=code
+    )
 
 
 @bp.get("/")
@@ -68,7 +115,14 @@ def admin():
 @bp.get("/me")
 @login_page
 def my_page():
-    return render_template("me.html", page="me", user=me())
+    """내 캐릭터. 가입 바로 뒤(?welcome=1)면 환영 쪽지와 다음으로 갈 단추를 보인다 (F2)."""
+    return render_template(
+        "me.html",
+        page="me",
+        user=me(),
+        welcome=request.args.get("welcome") == "1",
+        next_path=safe_next(request.args.get("next")),
+    )
 
 
 @bp.get("/shop")

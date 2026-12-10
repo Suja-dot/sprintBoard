@@ -30,6 +30,18 @@
     </form>
   </section>
 
+  <section class="card account-card" aria-labelledby="email-title">
+    <h2 id="email-title">이메일</h2>
+    <p class="hint">비밀번호를 잊었을 때 다시 정하는 링크를 이 주소로 보내요.</p>
+    <p class="account-facts" id="email-now" role="status">확인하는 중…</p>
+    <form id="email-form" novalidate>
+      <div class="field"><label for="email-input">새 이메일</label><input id="email-input" type="email" autocomplete="email" maxlength="254"></div>
+      <div class="field"><label for="email-pw">지금 비밀번호</label><input id="email-pw" type="password" autocomplete="current-password"></div>
+      <p class="error-text" id="email-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">바꾸기</button>
+    </form>
+  </section>
+
   <section class="card account-card" id="ai-key" aria-labelledby="ai-key-title">
     <h2 id="ai-key-title">AI API 키</h2>
     <p class="hint">Anthropic API 키를 한 번 등록해 두면 AI 기능을 쓸 수 있어요:

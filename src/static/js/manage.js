@@ -29,6 +29,7 @@ function renderInvite(code) {
     ? "이 코드를 받은 사람은 복도의 '프로젝트 참여'에 넣으면 바로 이 교실 참여자가 돼요."
     : "지금은 코드로 들어올 수 없어요. '새 코드 만들기'를 눌러 코드를 만드세요.";
   $("invite-copy").hidden = !code;
+  $("invite-link-copy").hidden = !code;
   $("invite-off").hidden = !code;
 }
 
@@ -48,14 +49,19 @@ function clearInvite() {
 }
 
 // 복사는 HTTPS(터널)·localhost 에서만 된다. 안 되면 코드를 직접 적게 알린다
-async function copyInvite() {
+async function copyText(text, done) {
   try {
-    await navigator.clipboard.writeText(inviteCode);
-    toast("초대 코드를 복사했어요.");
+    await navigator.clipboard.writeText(text);
+    toast(done);
   } catch {
     toast("복사하지 못했어요. 코드를 직접 적어 주세요.");
   }
 }
+
+const copyInvite = () => copyText(inviteCode, "초대 코드를 복사했어요.");
+// 초대 링크 (F33): 연 사람은 확인 화면에서 '참여하기'를 눌러야 참여한다
+const copyInviteLink = () => copyText(`${window.location.origin}/join/${inviteCode}`,
+  "초대 링크를 복사했어요. 받은 사람이 열면 참여할지 물어봐요.");
 
 function removeMember(member) {
   return run(() => api(`/api/projects/${projectId}/members/${member.id}/remove`, { method: "POST", body: {} }),
@@ -138,5 +144,6 @@ $("delete-room").addEventListener("click", deleteRoom);
 $("invite-new").addEventListener("click", newInvite);
 $("invite-off").addEventListener("click", clearInvite);
 $("invite-copy").addEventListener("click", copyInvite);
+$("invite-link-copy").addEventListener("click", copyInviteLink);
 initTopbar();
 load().catch((error) => showError(errorBox(), error));

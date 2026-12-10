@@ -136,7 +136,7 @@ def test_version_6_desk_layout_column_is_dropped(tmp_path):
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "desk_layout" not in columns
     assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
     conn.close()
 
 
@@ -197,7 +197,7 @@ def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
         (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
         (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
     ]
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
     conn.execute("PRAGMA user_version = 8")
     init_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
@@ -235,5 +235,34 @@ def test_version_9_gains_invite_code_and_hall_tables(tmp_path):
     )
     with pytest.raises(sqlite3.IntegrityError):  # 같은 코드는 두 교실에 있을 수 없다
         conn.execute("UPDATE projects SET invite_code = 'ABCDEFGH' WHERE name = '옆방'")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    conn.close()
+
+
+def test_version_10_gains_email_notes_notices_and_seen_marks(tmp_path):
+    # 판 11: 사용자에 이메일·공지 본 때, 참여에 보드 본 때 칸, 비밀번호 찾기·쪽지·공지 표.
+    # 올리기 전의 참여는 지금 본 것으로 채워 예전 일이 '새 일'로 깜박이지 않게 한다.
+    conn = connect(tmp_path / "v10.db")
+    init_schema(conn)
+    conn.executescript(
+        "DROP INDEX idx_users_email; ALTER TABLE users DROP COLUMN email;"
+        "ALTER TABLE users DROP COLUMN notices_seen_at;"
+        "ALTER TABLE memberships DROP COLUMN board_seen_at;"
+        "DROP TABLE password_resets; DROP TABLE notes; DROP TABLE notices;"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at)"
+        " VALUES ('방', 'classroom', 1, 'now');"
+        "INSERT INTO memberships (project_id, user_id, role, status, requested_at)"
+        " VALUES (1, 1, 'owner', 'approved', 'now');"
+        "PRAGMA user_version = 10;"
+    )
+    init_schema(conn)
+    user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    assert {"email", "notices_seen_at"} <= user_columns
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert {"password_resets", "notes", "notices", "idx_users_email"} <= tables
+    seen = conn.execute("SELECT board_seen_at FROM memberships").fetchone()[0]
+    assert seen is not None
     assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     conn.close()

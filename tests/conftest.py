@@ -58,7 +58,7 @@ def add_member(conn, owner_id: int, project_id: int, user_id: int) -> None:
 def make_user(conn, login_id: str, name: str, *, admin: bool = False) -> User:
     if admin:
         return create_admin(conn, login_id, PASSWORD, name)
-    return signup(conn, login_id, PASSWORD, name)
+    return signup(conn, login_id, PASSWORD, name, f"{login_id}@example.com")
 
 
 @pytest.fixture

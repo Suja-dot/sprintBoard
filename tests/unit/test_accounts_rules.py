@@ -52,3 +52,19 @@ def test_remaining_lock_minutes():
     assert accounts.remaining_lock_minutes(until, NOW) == 5
     assert accounts.remaining_lock_minutes(until, NOW + timedelta(minutes=5)) == 0
     assert accounts.remaining_lock_minutes(None, NOW) == 0
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(" NewBie@Example.com ", "newbie@example.com"), ("a.b+c@x.co.kr", "a.b+c@x.co.kr")],
+)
+def test_clean_email_trims_and_lowers(raw, expected):
+    assert accounts.clean_email(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw", [None, "", "   ", "no-at-sign", "a@b", "a b@c.com", "a@@b.com", "x" * 250 + "@a.com"]
+)
+def test_clean_email_rejects(raw):
+    with pytest.raises(ValidationError):
+        accounts.clean_email(raw)

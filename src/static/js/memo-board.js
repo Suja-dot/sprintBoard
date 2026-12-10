@@ -3,6 +3,7 @@
 // (그냥 누르면 빈자리). 쓰는 동안은 서버에 알려 내 캐릭터가 메모판 앞에서 쓰는 모습으로 보인다.
 // 메모는 언제나 익명이다. 붙일 때 정한 4자리 비밀번호로 떼고, 담당자·관리자는 비밀번호 없이 뗀다.
 // 붙은 메모는 누구나 끌어서 메모판 위 다른 자리로 옮길 수 있다 (터치는 길게 누른 뒤 끌기). 그냥 누르면 크게 본다.
+// 메모 위에서는 브라우저가 화면 스크롤로 손짓을 가져가지 않게(touch-action: none) 해 터치 끌기가 끊기지 않는다.
 
 import { api, askConfirm, byId, el, formatTime, showError, toast } from "./api.js";
 import { writingSignal } from "./writing.js";
@@ -61,6 +62,42 @@ function setPlace(node, place) {
   node.style.setProperty("--y", String(place.y));
 }
 
+// 메모판 블라인드 (F29): 내 화면에서만, 교실마다 이 브라우저에 기억한다. 가린 동안 메모 목록은 누를 수도 읽을 수도
+// 없게(inert) 하고, 메모 쓰기 뭉치는 그대로 쓸 수 있다
+function initBlind(projectId) {
+  const key = `memo-blind:${projectId}`;
+  const cord = $("memo-blind-cord");
+  const remembered = () => {
+    try {
+      return window.localStorage.getItem(key) === "down";
+    } catch {
+      return false;  // 저장소를 막아 둔 브라우저: 기억만 못 하고 블라인드는 쓸 수 있다
+    }
+  };
+  const remember = (down) => {
+    try {
+      if (down) window.localStorage.setItem(key, "down");
+      else window.localStorage.removeItem(key);
+    } catch {
+      // 위와 같음: 이번 화면에서만 내려 둔다
+    }
+  };
+  function show(down) {
+    $("memo-board").classList.toggle("blind-down", down);
+    cord.setAttribute("aria-pressed", down ? "true" : "false");
+    cord.setAttribute("aria-label", down ? "메모판 블라인드 올리기" : "메모판 블라인드 내리기");
+    const list = $("memo-list");
+    list.inert = down;
+    list.setAttribute("aria-hidden", down ? "true" : "false");
+  }
+  cord.addEventListener("click", () => {
+    const down = !$("memo-board").classList.contains("blind-down");
+    remember(down);
+    show(down);
+  });
+  show(remembered());
+}
+
 function memoNode({ memo, place }) {
   const node = el("li", { class: `memo c-${memo.color}` },
     el("button", { class: "memo-open", type: "button", "aria-label": `메모 크게 보기: ${memo.text}`,
@@ -81,8 +118,9 @@ export function initMemoBoard({ projectId, getData, reload }) {
   const writing = writingSignal(projectId, "memo", reload);  // 쓰는 동안 메모판 앞에서 쓰는 모습
 
   function render(data) {
-    // 옮기는 중에 다시 그리면 손에 든 메모가 사라지므로, 놓을 때까지 미룬다
-    if (moving?.active) {
+    // 누르고 있는 동안(끌기 시작 전 포함) 다시 그리면 손에 든 메모가 새 노드로 바뀌어 화면의 메모가 따라오지
+    // 않는다(2026-12-10 옮기기 버그). 놓을 때까지 미룬다
+    if (moving) {
       held = data;
       return;
     }
@@ -285,14 +323,15 @@ export function initMemoBoard({ projectId, getData, reload }) {
     const current = moving;
     moving = null;
     clearTimeout(current.timer);
-    if (!current.active) return;
-    current.node.classList.remove("moving");
-    // 끌기가 끝난 직후의 click 은 크게 보기로 보지 않는다
-    current.node.dataset.justMoved = "1";
-    setTimeout(() => delete current.node.dataset.justMoved, 0);
+    if (current.active) {
+      current.node.classList.remove("moving");
+      // 끌기가 끝난 직후의 click 은 크게 보기로 보지 않는다
+      current.node.dataset.justMoved = "1";
+      setTimeout(() => delete current.node.dataset.justMoved, 0);
+    }
     const latest = held;
     held = null;
-    if (event) {
+    if (event && current.active) {
       const spot = memoSpot(current, event.clientX, event.clientY);
       setPlace(current.node, spot);
       dropMemo(current.id, spot);
@@ -337,6 +376,7 @@ export function initMemoBoard({ projectId, getData, reload }) {
   }
 
   // --- 연결 -----------------------------------------------------------------------------------
+  initBlind(projectId);
   wirePad();
   wireMemoMoves();
   $("memo-form").addEventListener("submit", submitMemo);

@@ -6,7 +6,7 @@
 <main>
   <section class="office-head">
     <div class="progress" id="progress" aria-live="polite">
-      <span class="hp-tag" aria-hidden="true">완료도</span>
+      <span class="progress-face" id="progress-face" aria-hidden="true"></span>
       <div class="progress-bar" id="progress-bar" role="img" aria-label="진행률"></div>
       <p class="sr-only" id="progress-label"></p>
     </div>
@@ -44,6 +44,10 @@
         <div class="memo-board" id="memo-board">
           <h2 class="memo-head" id="memo-title"><span class="sr-only">Memo</span><span class="memo-letters" aria-hidden="true"><span class="c-pink">M</span><span class="c-yellow">e</span><span class="c-mint">m</span><span class="c-sky">o</span></span></h2>
           <ul class="memo-list" id="memo-list"></ul>
+          {# 메모판 블라인드 (F29): 위에 말려 있다가 줄을 당기면 내려와 메모를 가린다. 내 화면에서만 #}
+          <div class="memo-blind" aria-hidden="true"><span class="blind-sheet"></span><span class="blind-roll"></span></div>
+          <button class="memo-blind-cord" id="memo-blind-cord" type="button" aria-pressed="false" aria-controls="memo-list"
+                  aria-label="메모판 블라인드 내리기" title="블라인드 내리기 · 올리기"><span class="cord-line" aria-hidden="true"></span><span class="cord-handle" aria-hidden="true"></span></button>
         </div>
         <div class="memo-tray">
           <button class="memo-pad tool" id="new-memo" type="button"
@@ -174,6 +178,7 @@
   {{ dialog_head("done-title", "완료! 결과를 남겨 주세요") }}
   <form id="done-form" method="dialog" novalidate>
     <p class="hint" id="done-task-name"></p>
+    <p class="done-credit" id="done-credit" hidden></p>
     <div class="field">
       <label for="done-result">결과 (한 줄이라도 꼭)</label>
       <textarea id="done-result" maxlength="500" required></textarea>
@@ -207,7 +212,8 @@
   <ul class="trash-list" id="trash-list"></ul>
   <p class="error-text" id="trash-error" role="alert"></p>
   <div class="dialog-actions" id="trash-actions" hidden>
-    <button class="btn btn-danger" id="trash-empty" type="button">쓰레기통 비우기</button>
+    <p class="hint" id="trash-empty-hint" hidden>담당자만 비울 수 있어요</p>
+    <button class="btn btn-danger" id="trash-empty" type="button" aria-describedby="trash-empty-hint">쓰레기통 비우기</button>
   </div>
 </dialog>
 

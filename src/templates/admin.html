@@ -11,6 +11,20 @@
       <ul class="plain-list" id="project-list"></ul>
     </section>
   </div>
+  <section class="card" aria-labelledby="notice-admin-title">
+    <h2 id="notice-admin-title">공지사항</h2>
+    <p class="hint">위 막대의 확성기를 누르면 모두가 봐요. 새로 쓴 공지만 빨간 점으로 알려요(고친 공지는 알리지 않아요).</p>
+    <form id="notice-form" novalidate>
+      <div class="field"><label for="notice-title-input">제목 (60자까지)</label><input id="notice-title-input" type="text" maxlength="60"></div>
+      <div class="field"><label for="notice-body-input">내용 (2000자까지)</label><textarea id="notice-body-input" maxlength="2000" rows="5"></textarea></div>
+      <p class="error-text" id="notice-error" role="alert"></p>
+      <div class="row">
+        <button class="btn btn-primary" id="notice-submit" type="submit">공지 쓰기</button>
+        <button class="btn" id="notice-cancel" type="button" hidden>고치기 그만</button>
+      </div>
+    </form>
+    <ul class="plain-list" id="notice-admin-list"></ul>
+  </section>
   <section class="card">
     <h2>사용자</h2>
     <table>

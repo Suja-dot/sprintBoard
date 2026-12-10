@@ -667,6 +667,69 @@ export function drawMonitor(on) {
   return svg;
 }
 
+// --- 진행 표정 (F30): 진행 막대 앞의 16×16 도트 얼굴 ----------------------------------------------
+// 둥근 노란 얼굴 위에 표정마다 눈·입·땀 같은 층을 덧그린다. 두 프레임(a·b)을 CSS 가 번갈아 보인다
+const FACE_SIZE = 16;
+const PROGRESS_FACE_COLORS = { O: "#3b2f3a", Y: "#ffd66b", E: "#3b2f3a", W: "#ffffff", B: "#ff9bb0",
+  S: "#8fc7ff", D: "#b99ad6", R: "#d8577a", T: "#e8a400" };
+const FACE_BASE = [
+  ".....OOOOOO.....", "...OOYYYYYYOO...", "..OYYYYYYYYYYO..", ".OYYYYYYYYYYYYO.", ".OYYYYYYYYYYYYO.",
+  "OYYYYYYYYYYYYYYO", "OYYYYYYYYYYYYYYO", "OYYYYYYYYYYYYYYO", "OYYYYYYYYYYYYYYO", "OYYYYYYYYYYYYYYO",
+  "OYYYYYYYYYYYYYYO", ".OYYYYYYYYYYYYO.", ".OYYYYYYYYYYYYO.", "..OYYYYYYYYYYO..", "...OOYYYYYYOO...",
+  ".....OOOOOO.....",
+];
+// 표정마다 { 모든 프레임: [y, 줄], a: [...], b: [...] }. 줄의 '.' 은 그대로 둔다
+const PROGRESS_FACES = {
+  calm: {  // 일이 없을 때: 점 눈과 반듯한 입, 가끔 눈을 깜박
+    all: [[10, "......EEEE......"]],
+    a: [[6, ".....E....E....."], [7, ".....E....E....."]],
+    b: [[7, "....EE....EE...."]],
+  },
+  anxious: {  // 해야할일이 가장 많을 때: 찡그린 눈썹, 삐뚤한 입, 흘러내리는 땀
+    all: [[3, "....E......E...."], [4, ".....E....E....."], [6, ".....E....E....."], [7, ".....E....E....."],
+      [10, ".....E.E.E......"], [11, "......E.E.E....."]],
+    a: [[3, ".............S.."], [4, ".............S.."]],
+    b: [[5, ".............S.."], [6, ".............S.."]],
+  },
+  tired: {  // 진행중이 가장 많을 때: 반쯤 감은 눈과 다크서클, 작게 벌린 입
+    all: [[8, "....DDD..DDD...."], [11, ".......EE......."]],
+    a: [[6, "....OOO..OOO...."], [7, "....EEE..EEE...."]],
+    b: [[7, "....OOO..OOO...."]],
+  },
+  happy: {  // 완료가 가장 많을 때: 반짝이는 눈, 웃는 입, 볼 홍조
+    all: [[5, "....EE....EE...."], [6, "....EE....EE...."], [9, "...BB......BB..."],
+      [10, ".....E....E....."], [11, "......EEEE......"]],
+    a: [[5, "....WE....WE...."]],
+    b: [[6, "....EW....EW...."]],
+  },
+  party: {  // 다 끝났을 때: 웃는 눈, 활짝 벌린 입, 둘레에 별
+    all: [[5, ".....E....E....."], [6, "....E.E..E.E...."], [9, "...BB......BB..."],
+      [10, ".....EEEEEE....."], [11, ".....ERRRRE....."], [12, "......EEEE......"]],
+    a: [[0, ".T............T."], [1, "TTT..........TTT"], [2, ".T............T."]],
+    b: [[13, "T..............T"], [14, "................"], [15, "T..............T"]],
+  },
+};
+
+function paintRows(base, layers) {
+  const grid = base.map((row) => row.split(""));
+  for (const [y, row] of layers) {
+    [...row].forEach((cell, x) => {
+      if (cell !== ".") grid[y][x] = cell;
+    });
+  }
+  return grid.map((cells) => cells.join(""));
+}
+
+export function drawProgressFace(mood) {
+  const face = PROGRESS_FACES[mood] || PROGRESS_FACES.calm;
+  const svg = svgNode("svg", { viewBox: `0 0 ${FACE_SIZE} ${FACE_SIZE}`, class: `progress-face-art mood-${mood}`,
+    "aria-hidden": "true", "shape-rendering": "crispEdges" });
+  const frame = (key) => group(`pface-frame pface-frame-${key}`,
+    mapRects(paintRows(FACE_BASE, [...face.all, ...face[key]]), PROGRESS_FACE_COLORS));
+  svg.append(frame("a"), frame("b"));
+  return svg;
+}
+
 export function miniAvatar(character, name) {
   if (character?.has_photo && character.photo_url) {
     const img = document.createElement("img");

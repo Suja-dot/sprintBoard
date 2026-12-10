@@ -7,7 +7,7 @@ import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarC
   wireDialogCloses } from "./api.js";
 import { findTask, renderColumns } from "./board.js";
 import { eraseBoard, writeBoard } from "./board-wipe.js";
-import { drawCharacter, drawEmptySeat, drawMonitor, nameBubble } from "./character.js";
+import { drawCharacter, drawEmptySeat, drawMonitor, drawProgressFace, nameBubble } from "./character.js";
 import { enableDrag } from "./drag.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
@@ -124,6 +124,32 @@ function hpPart(bar, key) {
   return part;
 }
 
+// 진행 표정 (F30): 일이 없으면 평온, 다 끝났으면 환호, 그 밖에는 가장 많은 칸 — 해야할일 조급·진행중 지침·완료 웃음.
+// 같은 수면 완료 > 진행중 > 해야할일 순으로 고른다
+export function progressMood(progress) {
+  if (!progress.total) return "calm";
+  if (progress.done === progress.total) return "party";
+  const ranked = [["happy", progress.done], ["tired", progress.doing], ["anxious", progress.todo]];
+  return ranked.reduce((best, item) => (item[1] > best[1] ? item : best))[0];
+}
+
+let shownMood = null;
+
+function renderFace(progress, summary) {
+  const mood = progressMood(progress);
+  const slot = $("progress-face");
+  slot.title = summary;
+  if (mood === shownMood) return;
+  slot.replaceChildren(drawProgressFace(mood));
+  // 처음 그릴 때가 아니라 표정이 바뀔 때만 한 번 통통 튄다
+  if (shownMood !== null) {
+    slot.classList.remove("face-bounce");
+    void slot.offsetWidth;
+    slot.classList.add("face-bounce");
+  }
+  shownMood = mood;
+}
+
 function renderProgress(progress, sprintId) {
   const share = (count) => (progress.total ? (count / progress.total) * 100 : 0);
   const bar = $("progress-bar");
@@ -132,11 +158,12 @@ function renderProgress(progress, sprintId) {
     part.style.width = `${share(progress[key])}%`;
     part.title = `${label} ${progress[key]}개`;
   }
-  const summary = `완료도: 전체 ${progress.total}개 중 완료 ${progress.done}개, `
+  const summary = `진행: 전체 ${progress.total}개 중 완료 ${progress.done}개, `
     + `진행중 ${progress.doing}개, 해야할일 ${progress.todo}개 (${progress.percent}% 완료)`;
   bar.setAttribute("aria-label", summary);
   bar.title = `완료 ${progress.done} · 진행중 ${progress.doing} · 해야할일 ${progress.todo}`;
   $("progress-label").textContent = summary;
+  renderFace(progress, summary);
   const gained = shownProgress?.sprintId === sprintId && progress.done > shownProgress.done;
   shownProgress = { sprintId, done: progress.done };
   if (gained && !reducedMotion.matches) sparkle(bar, share(progress.done));
@@ -667,6 +694,11 @@ async function sendMove(task, body) {
 function askDone(task, body) {
   state.pending = { task, body };
   $("done-task-name").textContent = task.title;
+  // 남이 하던 일을 대신 끝내면 하던 사람(담당자) 이름으로 완료되고 코인도 그 사람에게 간다 (F12)
+  const credit = $("done-credit");
+  const owner = task.assignee && task.assignee.id !== state.data.me.id ? task.assignee : null;
+  credit.hidden = !owner;
+  credit.textContent = owner ? `${owner.name} 님 이름으로 완료돼요.` : "";
   $("done-result").value = "";
   $("done-error").textContent = "";
   $("done-dialog").showModal();
@@ -778,14 +810,17 @@ function trashItem(task) {
     el("img", { src: $("trash-dialog").dataset.restoreIcon, alt: "", width: 24, height: 24, draggable: "false" })) : null);
 }
 
-// 쓰레기통 비우기는 교실 담당자(·관리자)만, 아직 쓰는 스프린트에서만
-const canEmptyTrash = () => Boolean(state.data?.sprint?.editable && state.data?.can_manage);
+// 쓰레기통 비우기는 교실 담당자(·관리자)만, 아직 쓰는 스프린트에서만. 참여자에게도 단추는 보이되 눌리지 않고
+// '담당자만 비울 수 있어요' 안내가 붙는다 (2026-12-10 미정 21)
+const canEmptyTrash = () => Boolean(state.data?.can_manage);
 
 async function fillTrash() {
   const { tasks } = await api(`/api/sprints/${state.sprintId}/trash`);
   $("trash-list").replaceChildren(...(tasks.length ? tasks.map(trashItem)
     : [el("li", { text: "쓰레기통이 비어 있어요." })]));
-  $("trash-actions").hidden = !(tasks.length && canEmptyTrash());
+  $("trash-actions").hidden = !(tasks.length && state.data?.sprint?.editable);
+  $("trash-empty").disabled = !canEmptyTrash();
+  $("trash-empty-hint").hidden = canEmptyTrash();
 }
 
 async function openTrash() {

@@ -1,4 +1,4 @@
-// 내 정보: 이름 바꾸기, 비밀번호 바꾸기, AI API 키 등록·바꾸기·지우기 (아이디는 서버가 그려 준다).
+// 내 정보: 이름 바꾸기, 비밀번호 바꾸기, 이메일(비밀번호 찾기), AI API 키 등록·바꾸기·지우기 (아이디는 서버가 그려 준다).
 // 키는 보내기만 하고 다시 받지 않는다: 서버는 등록됐는지와 끝 네 글자만 알려 준다.
 
 import { api, byId, initTopbar, showError, toast } from "./api.js";
@@ -33,6 +33,25 @@ async function changePassword(event) {
     toast("비밀번호를 바꿨어요.");
   } catch (error) {
     showError($("pw-error"), error);
+  }
+}
+
+function showEmail(email) {
+  $("email-now").textContent = email ? `지금 이메일: ${email}` : "등록한 이메일이 없어요. 비밀번호를 잊으면 관리자에게 부탁해야 해요.";
+}
+
+async function changeEmail(event) {
+  event.preventDefault();
+  $("email-error").textContent = "";
+  try {
+    const { email } = await api("/api/me/email", {
+      method: "PUT", body: { email: $("email-input").value, password: $("email-pw").value },
+    });
+    event.target.reset();
+    showEmail(email);
+    toast("이메일을 바꿨어요.");
+  } catch (error) {
+    showError($("email-error"), error);
   }
 }
 
@@ -89,6 +108,8 @@ async function removeKey() {
 initTopbar();
 $("name-form").addEventListener("submit", changeName);
 $("password-form").addEventListener("submit", changePassword);
+$("email-form").addEventListener("submit", changeEmail);
 $("ai-key-form").addEventListener("submit", saveKey);
 $("ai-key-remove").addEventListener("click", removeKey);
 loadKeyStatus();
+api("/api/me").then(({ email }) => showEmail(email)).catch((error) => showError($("email-error"), error));

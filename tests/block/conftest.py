@@ -21,9 +21,9 @@ def app(tmp_path):
     application = create_app(settings)
     conn = connect(settings.db_path)
     admin = create_admin(conn, "admin", PASSWORD, "관리자")
-    owner = signup(conn, "owner", PASSWORD, "담당")
-    member = signup(conn, "member", PASSWORD, "참여")
-    signup(conn, "outsider", PASSWORD, "바깥")
+    owner = signup(conn, "owner", PASSWORD, "담당", "owner@example.com")
+    member = signup(conn, "member", PASSWORD, "참여", "member@example.com")
+    signup(conn, "outsider", PASSWORD, "바깥", "outsider@example.com")
     project = create_project(conn, admin.id, "우리방", (owner.id,))
     add_member(conn, owner.id, project["id"], member.id)
     sprint = create_sprint(

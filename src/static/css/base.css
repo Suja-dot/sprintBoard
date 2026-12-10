@@ -194,6 +194,236 @@ svg {
   height: 1.375rem;
 }
 
+/* 공지사항(확성기)·쪽지(편지) 단추 (F27·F31): 내 얼굴 액자와 같은 흰 바탕 칸, 오른쪽 위에 빨간 점·숫자 */
+.topbar-icon {
+  position: relative;
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
+}
+
+.topbar-icon svg {
+  width: 1.375em;
+  height: 1.125em;
+}
+
+.new-dot,
+.count-badge {
+  position: absolute;
+  top: calc(var(--px) * -1);
+  right: calc(var(--px) * -1);
+  background: var(--danger);
+  color: var(--white);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+}
+
+.new-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+.count-badge {
+  min-width: 1.5em;
+  padding: 0 0.25em;
+  font-size: var(--fs-1);
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* 쪽지가 오면 편지가 좌우로 흔들린다 (움직임 줄이기면 아래 전역 규칙이 멈춘다) */
+.notes-btn.ringing svg {
+  animation: note-ring 0.6s steps(6);
+}
+
+@keyframes note-ring {
+  20%,
+  60% {
+    transform: rotate(-12deg);
+  }
+
+  40%,
+  80% {
+    transform: rotate(12deg);
+  }
+}
+
+/* 쪽지 창: 편지지 모양 쪽지들 */
+.notes-dialog {
+  width: min(32rem, 94vw);
+}
+
+.notes-list,
+.notices-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.note-card {
+  padding: var(--space-3);
+  background:
+    repeating-linear-gradient(transparent 0 1.45rem, var(--line) 0 calc(1.45rem + var(--px))),
+    var(--white);
+  box-shadow: var(--pixel-outline);
+}
+
+.note-card.unread {
+  background-color: var(--cream);
+}
+
+.note-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.note-open:focus-visible,
+.notice-head:focus-visible,
+.note-person:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+.note-face {
+  display: inline-block;
+  width: 2em;
+  height: 2em;
+  flex: none;
+}
+
+.note-face .avatar-mini {
+  width: 100%;
+  height: 100%;
+}
+
+.note-face.blank {
+  background: var(--cream);
+  box-shadow: var(--pixel-outline);
+}
+
+.note-who {
+  font-family: var(--font-title);
+}
+
+.note-time {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: var(--fs-1);
+}
+
+.note-new {
+  padding: 0 0.4em;
+  background: var(--danger);
+  color: var(--white);
+  font-size: var(--fs-1);
+}
+
+.note-body {
+  margin: var(--space-2) 0;
+  font-size: var(--fs-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.note-to {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: none;
+}
+
+.note-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-height: 10rem;
+  overflow-y: auto;
+  padding: var(--px);
+}
+
+.note-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: var(--tap);
+  padding: 0.3em 0.7em 0.3em 0.4em;
+  border: none;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-2);
+  box-shadow: var(--pixel-outline);
+  cursor: pointer;
+}
+
+.note-person[aria-pressed="true"] {
+  background: var(--lemon);
+}
+
+.note-left {
+  text-align: right;
+}
+
+/* 공지사항: 제목 줄을 누르면 본문이 펼쳐진다 */
+.notices-dialog {
+  width: min(34rem, 94vw);
+}
+
+.notice-item {
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
+}
+
+.notice-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notice-title {
+  font-family: var(--font-title);
+}
+
+.notice-date {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+.notice-body {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 65ch;
+  line-height: 1.5;
+}
+
 /* 게임 단추: 각진 픽셀 테두리, 누르면 한 칸 내려간다 */
 .btn {
   display: inline-flex;
@@ -621,6 +851,44 @@ th {
 
 .auth-hero svg {
   width: 4rem;
+}
+
+/* 로그인 밑 '비밀번호를 잊었어요', 찾기·다시 정하기를 마친 뒤 안내 (F26) */
+.auth-forgot {
+  margin-top: var(--space-4);
+}
+
+.auth-done {
+  padding: var(--space-3);
+  background: var(--cream);
+  box-shadow: var(--pixel-outline);
+  line-height: 1.5;
+}
+
+/* 가입 바로 뒤 내 캐릭터 위의 환영 쪽지 (F2) */
+.welcome-note {
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  background: var(--memo-yellow);
+  box-shadow: var(--pixel-outline), calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 30%);
+}
+
+.welcome-note h2 {
+  margin: 0 0 var(--space-2);
+}
+
+/* 초대 링크 확인 화면 (F33): 복도의 교실 문 그림을 가운데에 */
+.join-card {
+  text-align: center;
+}
+
+.join-card .row {
+  justify-content: center;
+}
+
+.join-door {
+  margin: 4rem auto var(--space-5);
+  cursor: default;
 }
 
 @media (max-width: 768px) {

@@ -3,9 +3,9 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 (재승인) — 오픈 리뷰 1단계에서 사진에서 할 일(F32)을 뺀 설계. 승인(6e852265d610b61f) 뒤 구현 일부 진행: DB 판 11·설정(SMTP·공개 주소)·B3 이메일·비밀번호 찾기 도메인·B19 mailer <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 완료 — 오픈 리뷰 1단계(버그 3 + F26~F31·F33, 재승인 d60ac36063ea5df0) 구현·시험·화면 확인·코드 리뷰. 2·3단계는 각자 설계 승인 뒤 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-10
-- 요약: 설계대로 B1~B14 구현, 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
+- 요약: 설계대로 B1~B19 구현(B16 은 보류), 2026-12-10 오픈 리뷰 1단계(DB 판 11: 이메일·비밀번호 찾기 메일·쪽지·공지·새 일 알림·초대 링크·메모판 블라인드·진행 표정·완료자=담당자·코인 3·2·1·메모 옮기기 버그), Unit 156·Block 300 통과(코드 리뷰 반영 뒤), 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
 
 ## 기능 진행
 | ID | 기능 | 상태 | 비고 |
@@ -21,7 +21,7 @@
 | F9 | 회의록 등록 | 완료 | 규칙 파서 + (키 있으면) Claude 구조화 출력, 실패 시 규칙으로 대체 |
 | F10 | 이동·이력 | 완료 | Pointer Events 드래그(터치는 길게 누르기), 버전 충돌 409 |
 | F11 | 진행중 담당 | 완료 | 기본 = 옮긴 사람, 줄에 놓으면 그 사람 |
-| F12 | 완료 결과 | 완료 | 결과 창 필수, 완료자·시각 저장 |
+| F12 | 완료 결과 | 완료 | 결과 창 필수, 완료자·시각 저장. 12-10: 남이 대신 완료하면 완료자 = 담당자(`board_rules._done_fields`), 이력 actor 는 옮긴 사람, 결과 창에 '○○ 님 이름으로 완료돼요' |
 | F13 | 쓰레기통 | 완료 | 버린 사람·시각·이유, 되살리기 |
 | F14 | 진행률 | 완료 | 완료(초록)·진행중(노랑)·해야할일(까망) 구간 막대, 범례 글자 없이 색만 (2026-12-05 검증중 없앰·범례 뺌) |
 | F15 | 캐릭터 상태 | 완료 | 서서 뒷모습(보드 보기)·앉아서 노트북(타자) |
@@ -32,15 +32,23 @@
 | F22 | 일 가져오는 모션 | 완료 | `office.js` pickups·playPickup, `character.js` carrying 자세, character.css 걷기·날기 |
 | F21 | 8비트 도트 화면 | 완료 | Galmuri 글꼴, 16×22 픽셀 캐릭터(character.js), 픽셀 테두리 토큰, 픽셀 SVG |
 | F20 | 스프린트 정리 (프린터기) | 완료 | `src/report.py`·`report_llm.py`, `/p/<id>/sprints/<sid>/report`, A4 1장(PDF 확인) |
-| F19 | 메모판 | 완료 | 익명 기본, 쓴 사람·담당자·관리자만 떼기, 50장 상한 |
+| F19 | 메모판 | 완료 | 익명 기본, 쓴 사람·담당자·관리자만 떼기, 50장 상한. 12-10: 옮기기 버그 고침(아래 결정 사항), 크게 보기·쓰기 글자 16→14px |
 | F25 | 복도에 함께 있기 | 완료 | `presence.hall_here·hall_leave·hall_people`(판 10 `hall_presence`, 15초), `/api/hall/here`·`/api/hall/leave`, `src/static/js/hall-people.js`(idle·walk·chat, 쪽마다 최대 12명, 클릭은 아래 문으로 넘김), office.css `.hall-people`·`.hall-person` |
+| F26 | 이메일·비밀번호 찾기 | 완료 (메일 실발송 미확인) | 가입 이메일 필수(`accounts.clean_email`, 부분 UNIQUE), 내 정보 이메일 바꾸기(비밀번호 확인), `/forgot`·`/reset?token=`, `POST /api/password/forgot`(늘 같은 답, 메일은 백그라운드 스레드)·`/api/password/reset`, `src/mailer.py`(STARTTLS·465 SSL, 15초). 메일 설정(SMTP_*·PUBLIC_URL)이 없으면 찾기 화면은 '관리자에게 부탁하세요' |
+| F27 | 쪽지 | 완료 | `src/notes.py`(같은 교실만·관리자 예외, 200자, 10분 30통, 지우기는 내 쪽지함만), `src/routes/notes_api.py`, 위 막대 편지 단추·`notes.js`(15초 폴링, 받은·보낸·쓰기) |
+| F28 | 새 일 알림 | 완료 | `projects.NEW_FOR_ME_SQL`·`mark_board_seen`(보드를 받을 때), `lobby.js` 문 위 `새 일 n` 쪽지 |
+| F29 | 메모판 블라인드 | 완료 | `office.html` `.memo-blind`·`#memo-blind-cord`, `memo-board.js` initBlind(localStorage `memo-blind:<id>`, 목록 inert) |
+| F30 | 진행 표정 | 완료 | `office.js` progressMood, `character.js` drawProgressFace(16×16 다섯 표정·두 프레임), `완료도` 글자 없앰 |
+| F31 | 공지사항 | 완료 | `src/notices.py`, 위 막대 확성기·빨간 점, 관리자 화면 `공지사항` 칸 |
+| F33 | 초대 링크 | 완료 | 담당자 관리 `링크 복사`, `/join/<code>`(로그인으로 돌려보낼 때 next, 확인 화면, 이미 참여면 바로 교실), 가입 뒤 `/me?welcome=1&next=` |
 | F24 | 코인·매점 | 완료 (상품 보류) | `src/coins.py`(판 9 `coin_ledger`), 복도 첫머리 계단 → `/shop`, 상품은 사용자가 정할 때까지 `준비중..` |
 
 ## 테스트 결과 (최근)
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
-| 게이트 (12-10, 1단계 일부·커밋 전) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수(SMTP·PUBLIC_URL 포함)·ruff·pylint 중복·unit·block 모두 PASS | 2026-12-10 |
-| Unit+Block (12-10) | `.venv/bin/python -m pytest -q tests` | 382 passed | 2026-12-10 |
+| 게이트 (12-10, 1단계 전체) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수(SMTP·PUBLIC_URL 포함)·ruff·pylint 중복·unit·block 모두 PASS (코드 리뷰 반영 뒤 다시) | 2026-12-10 |
+| Unit / Block (12-10) | `.venv/bin/python -m pytest -q tests/unit` / `tests/block` | 156 passed / 300 passed (코드 리뷰 반영 뒤. 메일 보내기 시험을 unit → `tests/block/test_b19_mailer.py` 로 옮김) | 2026-12-10 |
+| 화면 (1단계) | 스크래치 ui_phase1.py·memo_move.py·memo_touch.py·memo_poll.py (Playwright headless Chromium, 임시 DB·포트 18765, 1440·390px) | 가입(이메일칸)·찾기 화면, 복도 `새 일 1` 쪽지, 쪽지 창(받은·쓰기)·읽음·뱃지, 공지 창·빨간 점, 교실 진행 표정·블라인드 내리기(목록 inert)·새로고침 뒤 기억, 가입 뒤 `/me?welcome=1`, 초대 링크: 손님→로그인 next→가입→환영→확인 화면→참여→교실, 참여자는 바로 교실. 메모 옮기기: 마우스·터치(CDP 길게 누르기) 끌기·새로고침 뒤 자리 유지, 누른 채 다른 사람이 보드를 바꿔도 따라옴(예전 코드는 안 따라옴을 같은 스크립트로 확인). JS 오류 없음 | 2026-12-10 |
 | 화면 (리뷰 반영 뒤 교실 회귀) | 스크래치 wander_check.py (임시 DB·포트 5907, 1440px) | 교실 돌아다니기 5명·걷기 보임·`#wander` 는 absolute·z-index 3 그대로, JS 오류 없음 | 2026-12-07 |
 | 린트 (12-07) | `.venv/bin/ruff check --config ../../ruff.toml src tests`, `ruff format --check` | All checks passed, 63 files left unchanged (리뷰 반영 뒤) | 2026-12-07 |
 | Unit (12-07) | `.venv/bin/python -m pytest tests/unit` | 142 passed | 2026-12-07 |
@@ -64,7 +72,9 @@
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
 
 ## 결정 사항·변경 이력
-- 2026-12-10 다음에 할 일 (재승인 뒤): ① 작업 중인 코드(판 11·이메일·비밀번호 찾기 도메인·mailer, 아직 커밋 전 — 설계를 바꾼 뒤라 가드가 재승인 전 스테이징을 막음)를 이어서 비밀번호 찾기 라우트·화면(/forgot·/reset·내 정보 이메일), ② 완료자 = 담당자·코인 3·2·1, ③ 쪽지 B17·공지 B18, ④ 새 일 알림·초대 링크(B4), ⑤ 가입 뒤 꾸미기·메모 옮기기 버그·메모 글자·블라인드·진행 표정·쓰레기통 비우기 안내(B10), ⑥ 각 시험, 화면 확인, code-reviewer, 커밋 하나
+- 2026-12-10 코드 리뷰 반영(🔴 없음): (1) `/reset` 은 로그인된 채 메일 링크를 열어도 보이게(바꾸면 세션 끊김). (2) 쪽지 `before` 는 아스키 숫자·`notes.NEWEST`(2**62) 이하만 — '²'·아주 큰 수가 500 내던 것 400 으로. (3) 답장 단추는 보낸 사람이 지금 쪽지를 쓸 수 있는 사람(받는 사람 목록)일 때만 — 관리자·반을 떠난 사람에게 답장하면 403. (4) notes.js: 응답을 기다리는 사이 탭을 옮기면 늦은 응답을 버림, 쪽지 한 쪽 크기 상수 PAGE_SIZE. (5) 시각 글자 `db.iso()` 하나로(accounts·notices·notes). (6) mailer 를 설계(B19)에 맞춤: `send -> None`, `send_reset_mail(settings, to, token, display_name)` 을 라우트가 백그라운드에서 부름, STARTTLS 실패 때 연결 닫기, 블록 시험 `test_b19_mailer.py`(가짜 SMTP). (7) 재설정 토큰 길이 상한 `MAX_TOKEN_LEN`(128)을 비밀번호 상한과 따로. 사용자 판단으로 남긴 것: 가입·이메일 바꾸기의 '이미 다른 계정이 쓰는 이메일' 안내가 주소 등록 여부를 알려 줌, 틀린 초대 링크 GET 도 잠금 횟수에 들어감(남이 링크로 잠금을 걸 수 있음), 메모 위에서는 터치 스크롤이 안 됨(touch-action none), 완료 전에 급함을 올려 코인을 더 받을 수 있음, 이메일을 바꿔도 이미 보낸 재설정 링크는 30분 동안 유효
+- 2026-12-10: 오픈 리뷰 1단계 구현 (재승인 d60ac36063ea5df0 설계대로). 메모 옮기기 버그 원인: 메모를 누른 채(끌기 시작 전, 터치는 길게 누르기 0.28초 동안) 보드가 다시 그려지면(다른 사람의 변경·쓰는 중 신호로 판 버전이 바뀌어 3초 폴링이 보드를 다시 받음) 손에 든 메모 노드가 새 노드로 바뀌어 화면의 메모가 따라오지 않고, 놓으면 엉뚱한 자리로 옮겨졌다 — `render` 가 누르고 있는 동안(`moving`)은 새 보드를 `held` 에 두고 놓은 뒤 그리게 고침. 함께 `.memo { touch-action: none }`(브라우저가 터치 손짓을 스크롤로 가져가 pointercancel 로 끊는 것 막기). 메모 글자는 작은 포스트잇이 이미 12px 이라 '본문'인 크게 보기·쓰기 창을 16→14px 로. 쓰레기통 비우기(미정 21): 참여자에게도 단추를 보이되 꺼 두고 '담당자만 비울 수 있어요'. 초대 링크로 이미 참여한 사람은 확인 화면 없이 교실로. `mailer.reset_mail(to, link, display_name)` 은 설계대로 세 인자, 보내는 주소는 `send` 가 설정에서 붙인다. `notices.edit_notice` 는 설계대로 제목·본문 인자(ruff PLR0913·0917 noqa)
+- 2026-12-10: 로컬 모델 시험(`TeamOffice/localLlmFeasibility`)도 사용자 결정으로 보류. sprintBoard 1단계는 F32 를 뺀 설계의 재승인(`승인 TeamOffice/sprintBoard`)을 기다린다. 작업 중인 코드(판 11·이메일·비밀번호 찾기 도메인·mailer)와 이 기록 줄은 재승인 전 가드가 스테이징을 막아 커밋 전 상태로 둔다 — 재승인 뒤 1단계 전체와 함께 커밋
 - 2026-12-10: 1단계 설계 승인(6e852265d610b61f) 뒤 구현 시작 — 한 것: DB 판 11(`schema.sql`: users.email(부분 UNIQUE)·notices_seen_at, memberships.board_seen_at(판 올릴 때 지금 시각), password_resets·notes·notices 표, `db.py` SEEN_VERSION), `config.py` SmtpSettings·public_url(SPRINTBOARD_PUBLIC_URL·SMTP_* 읽기, `.env.example` 추가), `accounts.py` clean_email·signup 이메일 필수·set_email·email_of·request_password_reset(토큰 sha256 만 저장, 30분, 1시간 3번)·reset_password(다른 링크 끝냄·로그인 잠금 지움), `mailer.py`(B19 reset_mail·send·mail_ready), `/api/signup` 에 email, 시험의 signup 에 이메일·B9 가입 시험에 이메일 없으면 400, 판 고정 시험 10→11. 게이트 PASS(Unit·Block 382). 아직 안 한 것: 비밀번호 찾기 라우트·화면, 완료자=담당자·코인 차등, 쪽지·공지·새 일·블라인드·표정·초대 링크·가입 뒤 꾸미기·메모 버그·글자, 그에 맞는 시험, code-reviewer 리뷰(1단계 끝에 한 번)
 - 2026-12-10: 사용자 결정 — 사진에서 할 일(F32)도 로컬 모델 feasibility 뒤로 미룬다. 설계에서 F32 를 빼 재승인 대기. 로컬 모델 시험은 새 요청 `TeamOffice/localLlmFeasibility` 에서
 - 2026-12-10: 사용자 결정 — 로컬 모델 기능은 이번 1단계에서 빼고 feasibility 부터 본다. 설계에서 B16 local_llm·Ollama 추가 서버·공급자 환경변수를 지우고, F32 는 '사진에서 할 일'(지금 AI 키, Anthropic)으로 줄임
@@ -124,7 +134,9 @@
 - [x] 설계서 보완(B7 `response_json`·`run_llm`, 캐릭터 16×22, 보고서 숫자 정의·한 줄 목록·사람 10명·`?ai=1` 같은 사이트만) 적음 → 2026-12-04 재승인(e98e932fe737cd2e), 코드 변경 없음
 - [ ] 사용자: `.env` 에 `FLASK_SECRET_KEY` 넣기, (선택) `ANTHROPIC_API_KEY`·`CLOUDFLARE_TUNNEL_TOKEN`, 외부 공개 시 `SPRINTBOARD_COOKIE_SECURE=true`
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
-- [ ] 실제 휴대폰에서 길게 눌러 끌기 확인
+- [ ] 실제 휴대폰에서 길게 눌러 끌기 확인 (12-10 메모 옮기기 고침도 함께)
+- [ ] 사용자: 비밀번호 찾기 메일을 쓰려면 `.env` 에 `SPRINTBOARD_PUBLIC_URL`·`SPRINTBOARD_SMTP_HOST`·`SPRINTBOARD_SMTP_USER`·`SPRINTBOARD_SMTP_PASSWORD`·`SPRINTBOARD_MAIL_FROM`(선택 `SPRINTBOARD_SMTP_PORT`) 넣고 실제 메일 받기 확인
+- [ ] 오픈 리뷰 2단계(캐릭터 꾸미기 확장·상점·캐릭터/책상 치장) 설계 → 승인, 3단계(교실 치장·애완동물·가구 모션) 설계 → 승인
 - [x] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token` 등) 적음 → 2026-12-04 재승인(22a94cba931fe323), 코드 변경 없음
 - [x] 사용자 결정(2026-12-04): 회의록 LLM 호출 횟수 제한 없음, 아이디별 로그인 잠금 악용 위험은 그대로 받아들임
 - [ ] (선택) 서비스로 상시 실행하려면 systemd 유닛 — 범위 밖이라 필요하면 요청

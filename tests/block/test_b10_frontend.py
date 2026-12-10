@@ -352,9 +352,8 @@ def test_compact_notes_tears_cheers_and_sparkling_progress():
     assert "function cheer(memberId)" in (js_dir / "wander.js").read_text(encoding="utf-8")
     office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
     assert ".hp-gain .hp-done" in office_css and ".hp-spark" in office_css
-    assert '<span class="hp-tag" aria-hidden="true">완료도</span>' in (
-        SRC / "templates" / "office.html"
-    ).read_text(encoding="utf-8")
+    # 2026-12-10 F30: 막대 앞 '완료도' 글자는 진행 표정 얼굴로 바뀌었다
+    assert 'id="progress-face"' in (SRC / "templates" / "office.html").read_text(encoding="utf-8")
     assert "@media (max-width: 1024px)" in office_css  # 좁은 화면에서는 메모판이 화이트보드 아래로
     memo_js = (js_dir / "memo-board.js").read_text(encoding="utf-8")
     assert 'method: "PATCH"' in memo_js and "LONG_PRESS_MS" in memo_js
@@ -877,7 +876,8 @@ def test_manage_page_has_invite_code_instead_of_requests(app):
     manage_js = (SRC / "static" / "js" / "manage.js").read_text(encoding="utf-8")
     for piece in (
         "const inviteUrl = `/api/projects/${projectId}/invite`;",
-        "navigator.clipboard.writeText(inviteCode)",
+        "navigator.clipboard.writeText(text)",  # 코드·링크 복사가 함께 쓰는 copyText
+        "copyText(inviteCode,",
         "if (inviteCode) {",
         "/members/${member.id}/remove`",
     ):
@@ -944,3 +944,93 @@ def test_hall_people_walk_chat_and_stay_still_when_reduced():
     # 움직임 줄이기면 모든 움직임이 멈춘다 (base.css 의 전체 규칙)
     base_css = (CSS_DIR / "base.css").read_text(encoding="utf-8")
     assert "@media (prefers-reduced-motion: reduce)" in base_css
+
+
+# --- 1단계 (2026-12-10) ---------------------------------------------------------------
+JS_DIR = SRC / "static" / "js"
+TEMPLATES = SRC / "templates"
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def test_progress_face_replaces_progress_word():
+    office_html = _read(TEMPLATES / "office.html")
+    assert "완료도" not in office_html and 'id="progress-face"' in office_html
+    office_js = _read(JS_DIR / "office.js")
+    assert "export function progressMood(progress)" in office_js
+    for mood in ("calm", "party", "anxious", "tired", "happy"):
+        assert f'"{mood}"' in office_js or f"{mood}:" in _read(JS_DIR / "character.js"), mood
+    character_js = _read(JS_DIR / "character.js")
+    assert "export function drawProgressFace(mood)" in character_js
+    for mood in ("calm", "anxious", "tired", "happy", "party"):
+        assert f"  {mood}: {{" in character_js, mood
+    assert ".face-bounce" in _read(CSS_DIR / "office.css")
+
+
+def test_memo_blind_cord_and_motion():
+    office_html = _read(TEMPLATES / "office.html")
+    assert 'id="memo-blind-cord"' in office_html
+    assert 'aria-pressed="false"' in office_html and 'aria-controls="memo-list"' in office_html
+    board_css = _read(CSS_DIR / "board.css")
+    assert "steps(6)" in board_css and ".memo-board.blind-down .blind-sheet" in board_css
+    memo_js = _read(JS_DIR / "memo-board.js")
+    assert "memo-blind:${projectId}" in memo_js and "list.inert = down" in memo_js
+    # 움직임 줄이기면 전역 규칙이 transition·animation 을 끈다
+    base_css = _read(CSS_DIR / "base.css")
+    assert (
+        "prefers-reduced-motion: reduce" in base_css and "transition: none !important" in base_css
+    )
+
+
+def test_memo_move_survives_redraw_and_touch_scroll():
+    memo_js = _read(JS_DIR / "memo-board.js")
+    assert "if (moving) {\n      held = data;" in memo_js
+    assert "touch-action: none" in _read(CSS_DIR / "board.css")
+
+
+def test_topbar_notes_and_notices_buttons(app):
+    html = login(app.test_client(), "member").get("/").get_data(as_text=True)
+    for element_id in ("notes-btn", "notices-btn", "notes-dialog", "notices-dialog", "note-form"):
+        assert f'id="{element_id}"' in html, element_id
+    assert 'import("./notes.js")' in _read(JS_DIR / "api.js")
+    notes_js = _read(JS_DIR / "notes.js")
+    assert "/api/notes/unread" in notes_js and "POLL_MS = 15000" in notes_js
+    assert "document.hidden" in notes_js
+    assert 'id="notes-btn"' not in app.test_client().get("/login").get_data(as_text=True)
+
+
+def test_admin_page_has_notice_editor(app):
+    html = login(app.test_client(), "admin").get("/admin").get_data(as_text=True)
+    assert 'id="notice-form"' in html and 'id="notice-admin-list"' in html
+    assert "/api/admin/notices" in _read(JS_DIR / "admin.js")
+
+
+def test_lobby_door_shows_new_tasks():
+    lobby_js = _read(JS_DIR / "lobby.js")
+    assert "room.new_for_me" in lobby_js and "새로 맡은 일" in lobby_js
+    assert ".new-task-note" in _read(CSS_DIR / "office.css")
+
+
+def test_manage_has_link_copy_and_join_page_script(app):
+    owner = login(app.test_client(), "owner")
+    html = owner.get(f"/p/{ids(app)['project']}/manage").get_data(as_text=True)
+    assert "링크 복사" in html
+    assert "/join/${inviteCode}" in _read(JS_DIR / "manage.js")
+    assert '"/api/join"' in _read(JS_DIR / "join.js")
+
+
+def test_signup_has_email_and_goes_to_character_first(app):
+    html = app.test_client().get("/signup").get_data(as_text=True)
+    assert 'name="email"' in html and 'type="email"' in html
+    auth_js = _read(JS_DIR / "auth.js")
+    assert "/me?welcome=1" in auth_js and "/api/password/forgot" in auth_js
+
+
+def test_done_dialog_credit_and_trash_hint():
+    office_html = _read(TEMPLATES / "office.html")
+    assert 'id="done-credit"' in office_html and "담당자만 비울 수 있어요" in office_html
+    office_js = _read(JS_DIR / "office.js")
+    assert "님 이름으로 완료돼요." in office_js
+    assert '$("trash-empty").disabled = !canEmptyTrash();' in office_js

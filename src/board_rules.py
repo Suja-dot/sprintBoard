@@ -89,7 +89,13 @@ def _done_fields(task: dict, req: MoveRequest, actor_id: int) -> dict:
         }
     if not result:
         raise ValidationError("완료하려면 결과를 한 줄이라도 적어 주세요.")
-    return {"result": result, "completed_by": actor_id, "completed_at": None}
+    # 완료한 사람은 그 일을 맡아 하던 사람이다. 다른 사람이 대신 완료 칸에 옮겨도 맡은 사람
+    # 이름으로 남고(옮긴 사람은 이력에), 맡은 사람 없이 바로 완료하면 옮긴 사람 (2026-12-10 F12)
+    return {
+        "result": result,
+        "completed_by": task["assignee_id"] or actor_id,
+        "completed_at": None,
+    }
 
 
 def resolve_move(

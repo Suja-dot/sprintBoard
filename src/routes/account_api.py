@@ -1,8 +1,11 @@
-"""계정·내 캐릭터·내 AI 키 API (F1, F2)."""
+"""계정·내 캐릭터·내 AI 키·비밀번호 찾기 API (F1, F2, F26)."""
+
+import threading
+from collections.abc import Callable
 
 from flask import Blueprint, Response, jsonify, request, session
 
-from src import accounts, ai_keys, characters, coins
+from src import accounts, ai_keys, characters, coins, mailer
 from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
 from src.projects import bump_rooms_of, can_see_photo
@@ -30,7 +33,11 @@ def character_json(user_id: int) -> dict:
 def signup():
     body = json_body()
     user = accounts.signup(
-        conn(), get_str(body, "login_id"), get_str(body, "password"), get_str(body, "name")
+        conn(),
+        get_str(body, "login_id"),
+        get_str(body, "password"),
+        get_str(body, "name"),
+        get_str(body, "email"),
     )
     start_session(user.id)
     return jsonify({"user": user.public()}), 201
@@ -59,6 +66,7 @@ def get_me():
     return jsonify(
         {
             "user": user.public(),
+            "email": accounts.email_of(conn(), user.id),
             "character": character_json(user.id),
             "catalog": characters.preset_catalog(),
             "coins": coins.coins_of(conn(), user.id),
@@ -119,6 +127,48 @@ def put_password():
     body = json_body()
     accounts.change_password(conn(), me().id, get_str(body, "old"), get_str(body, "new"))
     start_session(me().id)  # 다른 기기의 세션은 끊기고 지금 세션만 이어진다
+    return jsonify({"ok": True})
+
+
+@bp.put("/api/me/email")
+@login_api
+def put_email():
+    """비밀번호 찾기에 쓸 이메일 바꾸기 {"password", "email"} (F26)."""
+    body = json_body()
+    accounts.set_email(conn(), me().id, get_str(body, "password"), get_str(body, "email"))
+    return jsonify({"email": accounts.email_of(conn(), me().id)})
+
+
+def run_in_background(task: Callable[[], object]) -> None:
+    """메일은 응답 뒤에 보낸다: 보내는 시간으로 주소 등록 여부를 짐작하지 못하게.
+
+    시험은 이 함수를 바꿔 끼워 바로 실행한다."""
+    threading.Thread(target=task, daemon=True).start()
+
+
+@bp.post("/api/password/forgot")
+def forgot_password():
+    """{"email"} → 등록 여부와 상관없이 늘 같은 답.
+
+    메일 설정이 없으면 mail: false (화면은 '관리자에게 부탁하세요')."""
+    email = get_str(json_body(), "email")
+    current = settings()
+    if not mailer.mail_ready(current):
+        return jsonify({"ok": True, "mail": False})
+    reset = accounts.request_password_reset(conn(), email, utc_now())
+    if reset is not None:
+        run_in_background(
+            lambda: mailer.send_reset_mail(current, reset.email, reset.token, reset.display_name)
+        )
+    return jsonify({"ok": True, "mail": True})
+
+
+@bp.post("/api/password/reset")
+def reset_password():
+    """{"token", "password"} — 메일 링크로 비밀번호 다시 정하기. 성공하면 로그인 화면으로 간다."""
+    body = json_body()
+    accounts.reset_password(conn(), get_str(body, "token"), get_str(body, "password"), utc_now())
+    session.clear()
     return jsonify({"ok": True})
 
 

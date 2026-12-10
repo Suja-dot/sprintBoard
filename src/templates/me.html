@@ -2,6 +2,18 @@
 {% block title %}내 캐릭터{% endblock %}
 {% block content %}
 <main class="page me-page">
+  {% if welcome %}
+  {# 가입 바로 뒤 (F2): 복도로 가기 전에 캐릭터부터 꾸며 보게 #}
+  <section class="welcome-note" id="welcome-note" aria-labelledby="welcome-title">
+    <h2 id="welcome-title">반가워요! 캐릭터를 꾸며 볼까요?</h2>
+    <p class="hint">모양·색·소품을 고르고 <strong>캐릭터 저장</strong>을 눌러요. 나중에 위 막대의 내 얼굴을 눌러 언제든 바꿀 수 있어요.</p>
+    {% if next_path %}
+    <a class="btn btn-primary" id="welcome-go" href="{{ next_path }}">교실로 가기</a>
+    {% else %}
+    <a class="btn btn-primary" id="welcome-go" href="{{ url_for('pages.lobby') }}">복도로 가기</a>
+    {% endif %}
+  </section>
+  {% endif %}
   <div class="me-head">
     <h1>내 캐릭터</h1>
     <p class="hint">교실과 복도에서 보일 내 모습을 꾸며요. 비밀번호는 위 막대의 내 이름을 눌러 바꿔요.</p>

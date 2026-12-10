@@ -99,6 +99,8 @@ export function initTopbar() {
     setTopbarFace(character);
     setTopbarCoins(coins, false);
   }).catch(() => {});
+  // 쪽지·공지 단추 (F27·F31): 위 막대가 있는 모든 화면에서
+  if (document.getElementById("notes-btn")) import("./notes.js").then(({ initNotes }) => initNotes());
 }
 
 // 위 막대의 코인 칸을 고친다. 늘었으면(announce) 동전이 한 바퀴 돌고 '코인 +n' 알림

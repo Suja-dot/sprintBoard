@@ -853,6 +853,91 @@
   outline-offset: calc(var(--px) * 6);
 }
 
+/* 메모판 블라인드 (F29): 판 위 가장자리에 돌돌 말린 막대, 내리면 가로 살 무늬 천이 6단으로 내려와 판을 덮는다.
+   오른쪽 가장자리의 줄과 손잡이가 누르는 단추다 (누를 곳은 44px) */
+.memo-board {
+  position: relative;
+}
+
+.memo-blind {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 6;
+  height: 100%;
+  pointer-events: none;
+}
+
+.blind-roll {
+  position: absolute;
+  top: calc(var(--px) * -2);
+  left: calc(var(--px) * -2);
+  right: calc(var(--px) * -2);
+  height: 0.75rem;
+  background: var(--paper);
+  box-shadow: var(--pixel-outline), inset 0 calc(var(--px) * -1) 0 0 var(--line);
+}
+
+.blind-sheet {
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  right: 0;
+  height: 0;
+  background:
+    repeating-linear-gradient(var(--paper) 0 0.9rem, var(--line) 0 calc(0.9rem + var(--px))),
+    var(--paper);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+  transition: height 0.5s steps(6);
+}
+
+.memo-board.blind-down .blind-sheet {
+  height: calc(100% - 0.5rem);
+}
+
+.memo-blind-cord {
+  position: absolute;
+  z-index: 7;
+  top: 0.25rem;
+  right: calc(var(--space-2) * -1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--tap);
+  height: 4.5rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cord-line {
+  flex: 1 1 auto;
+  width: var(--px);
+  background: var(--ink);
+}
+
+.cord-handle {
+  width: 0.75rem;
+  height: 1.1rem;
+  background: var(--wood);
+  box-shadow: var(--pixel-outline);
+  transition: transform 0.3s steps(3);
+}
+
+/* 당기면 손잡이가 한 번 내려갔다 올라온다 */
+.memo-blind-cord:active .cord-handle {
+  transform: translateY(0.5rem);
+}
+
+.memo-board.blind-down .cord-handle {
+  background: var(--accent);
+}
+
+.memo-blind-cord:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
 /* 메모판 이름: 교실 게시판처럼 색종이에 한 글자씩 오려 붙인 Memo (판 가운데 위) */
 .memo-head {
   align-self: center;
@@ -941,9 +1026,12 @@
 }
 
 /* 붙은 메모는 끌어서 옮길 수 있다. 옮기는 중에는 똑바로 세워 들어 올리고 그림자를 길게 */
+/* 터치: 메모 위에서 시작한 손짓은 브라우저가 스크롤로 가져가지 않게 한다. 가져가면 pointercancel 이 와서
+   길게 눌러 끌던 메모가 그 자리에 멈춘다 (2026-12-10 옮기기 버그). 화면 스크롤은 메모 밖에서 한다 */
 .memo {
   user-select: none;
   -webkit-touch-callout: none;
+  touch-action: none;
 }
 
 .memo.moving {
@@ -1038,6 +1126,12 @@
 .memo-view-text {
   margin: 0;
   white-space: pre-wrap;
+}
+
+/* 메모 글자는 본문보다 한 단계 작게(16→14px, 2026-12-10). 크게 보기의 여백·압정은 em 이라 함께 줄어든다 */
+.memo-view,
+#memo-text {
+  font-size: var(--fs-2);
 }
 
 .memo-sign {
@@ -1568,4 +1662,16 @@ textarea.inline-input {
   width: 3.6rem;
   height: 3.6rem;
   transform-origin: 13.9% 94.4%;
+}
+
+/* 완료 결과 창: 남이 하던 일을 대신 끝낼 때 누구 이름으로 완료되는지 (F12) */
+.done-credit {
+  padding: var(--space-2) var(--space-3);
+  background: var(--cream);
+  box-shadow: var(--pixel-outline);
+  font-size: var(--fs-2);
+}
+
+#trash-actions .hint {
+  margin: 0 auto 0 0;
 }

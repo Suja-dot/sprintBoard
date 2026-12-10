@@ -26,6 +26,15 @@
       <a class="me-link" href="{{ url_for('pages.my_page') }}" aria-label="내 캐릭터" title="내 캐릭터"{% if page == "me" %} aria-current="page"{% endif %}>
         <span class="me-face" id="me-face" aria-hidden="true"></span>
       </a>
+      {# 공지사항(F31): 확성기, 새 공지면 빨간 점 / 쪽지(F27): 편지, 안 읽은 수 (notes.js 가 15초마다 고친다) #}
+      <button class="icon-btn topbar-icon notices-btn" id="notices-btn" type="button" aria-label="공지사항" title="공지사항" aria-haspopup="dialog">
+        <svg viewBox="0 0 12 10" width="22" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0 3h3v4h-3zM3 2h1v6h-1zM4 1h2v8h-2zM6 0h2v10h-2zM2 7h2v2h-2zM9 2h1v1h-1zM10 1h1v1h-1zM9 4h3v2h-3zM9 7h1v1h-1zM10 8h1v1h-1z"/></svg>
+        <span class="new-dot" id="notices-dot" hidden></span><span class="sr-only" id="notices-sr"></span>
+      </button>
+      <button class="icon-btn topbar-icon notes-btn" id="notes-btn" type="button" aria-label="쪽지" title="쪽지" aria-haspopup="dialog">
+        <svg viewBox="0 0 12 10" width="22" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="currentColor" d="M0 0h12v1h-12zM0 9h12v1h-12zM0 1h1v8h-1zM11 1h1v8h-1zM1 1h1v1h-1zM10 1h1v1h-1zM2 2h1v1h-1zM9 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM4 4h1v1h-1zM7 4h1v1h-1zM5 5h2v1h-2z"/></svg>
+        <span class="count-badge" id="notes-count" hidden></span><span class="sr-only" id="notes-sr"></span>
+      </button>
       {# 내 코인: 할 일을 완료하면 1개씩 는다 (매점에서 쓴다) #}
       <span class="coin-chip" id="coin-chip" title="내 코인">
         <img src="{{ url_for('static', filename='img/coin.svg') }}" alt="" width="20" height="20">
@@ -56,6 +65,42 @@
       <button class="btn btn-primary" id="confirm-ok" type="button">확인</button>
     </div>
   </dialog>
+  {% if user and not embed %}
+  {# 쪽지 창 (F27): 받은·보낸 쪽지와 쓰기 #}
+  <dialog id="notes-dialog" class="notes-dialog" aria-labelledby="notes-title">
+    {{ dialog_head("notes-title", "쪽지") }}
+    <div class="mode-tabs" role="tablist" aria-label="쪽지함">
+      <button class="mode-tab" type="button" role="tab" data-box="inbox" aria-selected="true" aria-controls="notes-panel">받은 쪽지</button>
+      <button class="mode-tab" type="button" role="tab" data-box="sent" aria-selected="false" aria-controls="notes-panel">보낸 쪽지</button>
+      <button class="mode-tab" type="button" role="tab" data-box="write" aria-selected="false" aria-controls="note-form">쓰기</button>
+    </div>
+    <div id="notes-panel" role="tabpanel">
+      <ul class="notes-list" id="notes-list"></ul>
+      <p class="hint notes-empty" id="notes-empty" hidden></p>
+      <button class="btn btn-small" id="notes-more" type="button" hidden>더 보기</button>
+    </div>
+    <form id="note-form" role="tabpanel" novalidate hidden>
+      <fieldset class="note-to">
+        <legend>받는 사람</legend>
+        <div class="note-people" id="note-people"></div>
+        <p class="hint" id="note-people-empty" hidden>같은 교실 사람에게만 쪽지를 보낼 수 있어요. 교실에 먼저 참여해 주세요.</p>
+      </fieldset>
+      <div class="field">
+        <label for="note-body">쪽지 (200자까지)</label>
+        <textarea id="note-body" maxlength="200" rows="4"></textarea>
+        <p class="hint note-left" id="note-left" aria-live="polite">200자 남았어요</p>
+      </div>
+      <p class="error-text" id="note-error" role="alert"></p>
+      <div class="dialog-actions"><button class="btn btn-primary" type="submit">보내기</button></div>
+    </form>
+  </dialog>
+  {# 공지사항 창 (F31): 최신순, 제목을 누르면 본문을 펼친다 #}
+  <dialog id="notices-dialog" class="notices-dialog" aria-labelledby="notices-title">
+    {{ dialog_head("notices-title", "공지사항") }}
+    <ul class="notices-list" id="notices-list"></ul>
+    <p class="hint" id="notices-empty" hidden>아직 공지가 없어요.</p>
+  </dialog>
+  {% endif %}
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   {% block scripts %}{% endblock %}
 </body>

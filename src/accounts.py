@@ -2,13 +2,14 @@
 
 import hashlib
 import re
+import secrets
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from src.db import row_dict, transaction, utc_now_iso
+from src.db import iso, row_dict, transaction, utc_now_iso
 from src.errors import NotFound, PermissionDenied, ValidationError
 from src.models import UserChanges
 
@@ -19,6 +20,13 @@ MAX_NAME_LEN = 20
 MAX_FAILURES = 5
 LOCK_MINUTES = 5
 SESSION_TOKEN_LEN = 16
+MAX_EMAIL_LEN = 254
+# 메일 주소 모양만 본다(이름@도메인.끝). 진짜 있는 주소인지는 메일을 보내 봐야 안다
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+RESET_MINUTES = 30
+RESET_LIMIT_PER_HOUR = 3
+RESET_TOKEN_BYTES = 32
+MAX_TOKEN_LEN = 128  # token_urlsafe(32) 는 43자. 터무니없이 긴 입력은 해시하기 전에 거른다
 LOGIN_FAILED_MSG = "아이디 또는 비밀번호가 맞지 않아요."
 # 없는 아이디도 같은 시간만큼 해시를 검사해 아이디 존재 여부가 응답 시간으로 드러나지 않게 한다.
 _DUMMY_HASH = generate_password_hash("sprintboard-dummy-password")
@@ -71,6 +79,26 @@ def validate_display_name(name: str) -> str:
     return cleaned
 
 
+def clean_email(text: str | None) -> str:
+    """앞뒤 공백을 지우고 소문자로. 모양이 이메일이 아니면 ValidationError."""
+    cleaned = (text or "").strip().lower()
+    if not cleaned:
+        raise ValidationError("이메일 주소를 적어 주세요.")
+    if len(cleaned) > MAX_EMAIL_LEN or not EMAIL_PATTERN.match(cleaned):
+        raise ValidationError("이메일 주소 모양이 아니에요. 다시 확인해 주세요.")
+    return cleaned
+
+
+def _store_email(conn: sqlite3.Connection, user_id: int, email: str) -> None:
+    with transaction(conn):
+        taken = conn.execute(
+            "SELECT 1 FROM users WHERE email = ? AND id != ?", (email, user_id)
+        ).fetchone()
+        if taken:
+            raise ValidationError("이미 다른 계정이 쓰는 이메일이에요.")
+        conn.execute("UPDATE users SET email = ? WHERE id = ?", (email, user_id))
+
+
 def _insert_user(
     conn: sqlite3.Connection, login_id: str, password: str, name: str, is_admin: bool
 ) -> User:
@@ -94,8 +122,29 @@ def _insert_user(
     return get_user(conn, cursor.lastrowid)
 
 
-def signup(conn: sqlite3.Connection, login_id: str, password: str, display_name: str) -> User:
-    return _insert_user(conn, login_id, password, display_name, is_admin=False)
+def signup(
+    conn: sqlite3.Connection, login_id: str, password: str, display_name: str, email: str
+) -> User:
+    """가입. 이메일은 비밀번호 찾기에 쓰여 꼭 받는다 (2026-12-10 F26)."""
+    cleaned_email = clean_email(email)
+    with transaction(conn):
+        user = _insert_user(conn, login_id, password, display_name, is_admin=False)
+        _store_email(conn, user.id, cleaned_email)
+    return user
+
+
+def email_of(conn: sqlite3.Connection, user_id: int) -> str | None:
+    row = conn.execute("SELECT email FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None:
+        raise NotFound("사용자를 찾을 수 없어요.")
+    return row["email"]
+
+
+def set_email(conn: sqlite3.Connection, user_id: int, password: str, email: str) -> User:
+    """내 정보에서 이메일 넣기·고치기. 남이 내 자리에서 바꾸지 못하게 지금 비밀번호를 확인한다."""
+    _check_password(conn, user_id, password)
+    _store_email(conn, user_id, clean_email(email))
+    return get_user(conn, user_id)
 
 
 def create_admin(conn: sqlite3.Connection, login_id: str, password: str, display_name: str) -> User:
@@ -185,12 +234,16 @@ def session_token(conn: sqlite3.Connection, user_id: int) -> str:
     return hashlib.sha256(row["password_hash"].encode("utf-8")).hexdigest()[:SESSION_TOKEN_LEN]
 
 
-def change_password(conn: sqlite3.Connection, user_id: int, old: str, new: str) -> None:
+def _check_password(conn: sqlite3.Connection, user_id: int, password: str) -> None:
     row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None:
         raise NotFound("사용자를 찾을 수 없어요.")
-    if not check_password_hash(row["password_hash"], old or ""):
+    if not check_password_hash(row["password_hash"], password or ""):
         raise ValidationError("지금 비밀번호가 맞지 않아요.")
+
+
+def change_password(conn: sqlite3.Connection, user_id: int, old: str, new: str) -> None:
+    _check_password(conn, user_id, old)
     validate_password(new)
     with transaction(conn):
         conn.execute(
@@ -247,3 +300,76 @@ def find_user_row(conn: sqlite3.Connection, user_id: int) -> dict | None:
     return row_dict(
         conn.execute("SELECT id, display_name FROM users WHERE id = ?", (user_id,)).fetchone()
     )
+
+
+# --- 비밀번호 찾기 (F26) ---------------------------------------------------------------------
+@dataclass(frozen=True)
+class ResetMail:
+    """보낼 재설정 메일의 재료. token 원문은 메일에만 실리고 DB 에는 해시만 남는다."""
+
+    email: str
+    display_name: str
+    token: str
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def request_password_reset(conn: sqlite3.Connection, email: str, now: datetime) -> ResetMail | None:
+    """등록된 활성 계정이면 30분짜리 토큰을 만든다. 없는 주소·한 시간에 3번 넘음이면 None.
+    부른 쪽은 결과와 상관없이 같은 답을 해 주소 등록 여부가 드러나지 않게 한다."""
+    try:
+        cleaned = clean_email(email)
+    except ValidationError:
+        return None
+    row = conn.execute(
+        "SELECT id, display_name FROM users WHERE email = ? AND is_active = 1", (cleaned,)
+    ).fetchone()
+    if row is None:
+        return None
+    token = secrets.token_urlsafe(RESET_TOKEN_BYTES)
+    with transaction(conn):
+        recent = conn.execute(
+            "SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > ?",
+            (row["id"], iso(now - timedelta(hours=1))),
+        ).fetchone()[0]
+        if recent >= RESET_LIMIT_PER_HOUR:
+            return None
+        conn.execute(
+            "INSERT INTO password_resets (user_id, token_hash, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?)",
+            (
+                row["id"],
+                _token_hash(token),
+                iso(now),
+                iso(now + timedelta(minutes=RESET_MINUTES)),
+            ),
+        )
+    return ResetMail(email=cleaned, display_name=row["display_name"], token=token)
+
+
+def reset_password(conn: sqlite3.Connection, token: str, new_password: str, now: datetime) -> None:
+    """링크의 토큰으로 비밀번호를 다시 정한다. 예전 세션은 session_token 이 바뀌어 끊기고,
+    로그인 잠금과 그 사람의 다른 링크도 끝난다."""
+    validate_password(new_password)
+    expired = ValidationError("링크가 맞지 않거나 시간이 지났어요. 비밀번호 찾기를 다시 해 주세요.")
+    if not token or len(token) > MAX_TOKEN_LEN:
+        raise expired
+    with transaction(conn):
+        row = conn.execute(
+            "SELECT r.id, r.user_id, r.expires_at, r.used_at, u.login_id FROM password_resets r"
+            " JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND u.is_active = 1",
+            (_token_hash(token),),
+        ).fetchone()
+        if row is None or row["used_at"] or datetime.fromisoformat(row["expires_at"]) <= now:
+            raise expired
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(new_password), row["user_id"]),
+        )
+        conn.execute(
+            "UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
+            (iso(now), row["user_id"]),
+        )
+        conn.execute("DELETE FROM login_failures WHERE login_id = ?", (row["login_id"],))

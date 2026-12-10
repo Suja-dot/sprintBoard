@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
+SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
 BUSY_TIMEOUT_MS = 5000
 # 예전 판에서 이미 있는 표에 더한 칸 (새 표는 schema.sql 의 IF NOT EXISTS 가 만든다)
 ADDED_COLUMNS = (
@@ -22,6 +23,9 @@ ADDED_COLUMNS = (
     ("projects", "invite_code", "TEXT"),  # 판 10: 초대 코드 (부분 UNIQUE 색인은 schema.sql)
     ("projects", "invite_created_at", "TEXT"),  # 판 10
     ("projects", "invite_created_by", "INTEGER REFERENCES users(id)"),  # 판 10
+    ("users", "email", "TEXT"),  # 판 11: 비밀번호 찾기 (부분 UNIQUE 색인은 schema.sql)
+    ("users", "notices_seen_at", "TEXT"),  # 판 11: 공지 목록을 마지막으로 연 때
+    ("memberships", "board_seen_at", "TEXT"),  # 판 11: 교실 보드를 마지막으로 받은 때
 )
 
 
@@ -83,6 +87,9 @@ def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
         # 판 10: 참여 요청·승인을 초대 코드로 바꿨다. 기다리던 요청은 받아 줄 화면이 없어 지운다
         # (요청한 사람은 코드를 받아 다시 참여). 내보낸 사람 기록('rejected')은 그대로 둔다
         conn.execute("DELETE FROM memberships WHERE status = 'pending'")
+    if current < SEEN_VERSION:
+        # 판 11: 올리기 전에 맡은 일까지 '새 일'로 깜박이지 않게 지금 본 것으로 둔다
+        conn.execute("UPDATE memberships SET board_seen_at = ?", (utc_now_iso(),))
 
 
 @contextmanager
@@ -104,8 +111,13 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def iso(moment: datetime) -> str:
+    """DB 에 넣는 시각 글자 (초까지)."""
+    return moment.isoformat(timespec="seconds")
+
+
 def utc_now_iso() -> str:
-    return utc_now().isoformat(timespec="seconds")
+    return iso(utc_now())
 
 
 def row_dict(row: sqlite3.Row | None) -> dict | None:

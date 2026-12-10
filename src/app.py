@@ -16,6 +16,7 @@ from src.errors import DomainError
 from src.routes.account_api import bp as account_api
 from src.routes.admin_api import bp as admin_api
 from src.routes.api import bp as board_api
+from src.routes.notes_api import bp as notes_api
 from src.routes.pages import bp as pages
 
 # 업로드 상한(그림 2MB, 회의록 200KB)보다 조금 크게 둬서 블록이 더 구체적인 메시지를 내게 한다.
@@ -124,6 +125,6 @@ def create_app(
     app.after_request(_add_security_headers)
     app.teardown_appcontext(_close_conn)
     _register_errors(app)
-    for blueprint in (pages, account_api, board_api, admin_api):
+    for blueprint in (pages, account_api, board_api, admin_api, notes_api):
         app.register_blueprint(blueprint)
     return app

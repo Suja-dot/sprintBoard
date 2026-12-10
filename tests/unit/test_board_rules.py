@@ -67,8 +67,14 @@ def test_done_records_result_and_completer():
         task("review", assignee=OTHER), MoveRequest("done", result="  배포함 "), ACTOR, MEMBERS
     )
     assert updates["result"] == "배포함"
-    assert updates["completed_by"] == ACTOR
+    # 남이 대신 완료해도 하던 사람(담당자) 이름으로 완료된다 (2026-12-10 F12)
+    assert updates["completed_by"] == OTHER
     assert updates["assignee_id"] == OTHER
+
+
+def test_done_without_assignee_is_credited_to_the_mover():
+    updates = rules.resolve_move(task("todo"), MoveRequest("done", result="끝"), ACTOR, MEMBERS)
+    assert updates["completed_by"] == ACTOR
 
 
 def test_back_to_todo_clears_assignee_and_result():

@@ -132,6 +132,25 @@ def test_non_admin_outsider_cannot_be_assignee(conn, people, sprint):
         )
 
 
+def test_done_by_someone_else_is_credited_to_the_assignee(conn, people, sprint):
+    """진행중인 일을 다른 사람이 대신 완료로 옮기면 맡아 하던 사람 이름으로 완료되고, 옮긴 사람은
+    이력에 남는다 (2026-12-10 F12)."""
+    task = create(conn, people["member"], sprint)
+    task = board.move_task(
+        conn, people["member"].id, task["id"], MoveRequest("doing"), task["version"]
+    )
+    done = board.move_task(
+        conn,
+        people["owner"].id,
+        task["id"],
+        MoveRequest("done", result="대신 옮김"),
+        task["version"],
+    )
+    assert done["completed_by"]["name"] == "참여"
+    last = board.task_history(conn, people["member"].id, task["id"])[-1]
+    assert last["actor"] == "담당"
+
+
 def test_done_needs_result_and_records_completer(conn, people, sprint):
     task = create(conn, people["member"], sprint)
     with pytest.raises(ValidationError):

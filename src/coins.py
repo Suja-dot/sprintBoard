@@ -1,4 +1,5 @@
-"""코인: 할 일을 완료한 사람에게 1개씩. 교실을 가리지 않고 사람마다 모인다.
+"""코인: 할 일을 완료한 사람에게 우선순위에 따라 급해요 3 · 곧 해요 2 · 여유 있어요 1개
+(2026-12-10, 그 전에는 모두 1개 — 이미 받은 코인은 그대로). 교실을 가리지 않고 사람마다 모인다.
 
 - 한 일에는 한 번만 준다. 다음 스프린트로 넘어간 일은 처음 일까지 거슬러 올라가 같은 일로 본다
   (완료 칸 안에서 순서만 바꾸거나, 되돌렸다가 다시 완료해도 더 주지 않는다).
@@ -9,9 +10,16 @@
 import sqlite3
 
 from src.db import utc_now_iso
+from src.models import PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_NORMAL
 
 REASON_TASK_DONE = "task_done"
-TASK_DONE_COINS = 1
+COINS_BY_PRIORITY = {PRIORITY_HIGH: 3, PRIORITY_NORMAL: 2, PRIORITY_LOW: 1}
+LEGACY_TASK_DONE_COINS = 1  # 판 9 로 올릴 때 이미 완료한 일에 준 수 (그때 규칙)
+
+
+def task_done_amount(priority: int) -> int:
+    """완료로 옮기는 순간의 우선순위로 정한 코인 수."""
+    return COINS_BY_PRIORITY[priority]
 
 
 def chain_root(conn: sqlite3.Connection, task_id: int) -> int:
@@ -28,15 +36,15 @@ def chain_root(conn: sqlite3.Connection, task_id: int) -> int:
 
 
 def award_task_done(
-    conn: sqlite3.Connection, user_id: int, task_id: int, at: str | None = None
+    conn: sqlite3.Connection, user_id: int, task_id: int, amount: int, at: str | None = None
 ) -> bool:
-    """완료한 사람에게 코인을 준다. 이 일(사슬)로 이미 줬으면 주지 않고 False."""
+    """완료한 사람에게 코인 amount 개를 준다. 이 일(사슬)로 이미 줬으면 주지 않고 False."""
     cursor = conn.execute(
         "INSERT OR IGNORE INTO coin_ledger (user_id, amount, reason, task_id, created_at)"
         " VALUES (?, ?, ?, ?, ?)",
         (
             user_id,
-            TASK_DONE_COINS,
+            amount,
             REASON_TASK_DONE,
             chain_root(conn, task_id),
             at or utc_now_iso(),
@@ -62,5 +70,8 @@ def backfill_done_tasks(conn: sqlite3.Connection) -> int:
         " ORDER BY completed_at, id"
     ).fetchall()
     return sum(
-        award_task_done(conn, row["completed_by"], row["id"], row["completed_at"]) for row in rows
+        award_task_done(
+            conn, row["completed_by"], row["id"], LEGACY_TASK_DONE_COINS, row["completed_at"]
+        )
+        for row in rows
     )
