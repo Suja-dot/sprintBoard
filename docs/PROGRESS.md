@@ -137,7 +137,7 @@
 - [ ] 사용자: `.env` 에 `FLASK_SECRET_KEY` 넣기, (선택) `ANTHROPIC_API_KEY`·`CLOUDFLARE_TUNNEL_TOKEN`, 외부 공개 시 `SPRINTBOARD_COOKIE_SECURE=true`
 - [ ] 사용자: `cloudflared` 설치 후 `./tunnel.sh` 로 외부 접속 확인 (F17 실확인)
 - [ ] 실제 휴대폰에서 길게 눌러 끌기 확인 (12-10 메모 옮기기 고침도 함께)
-- [ ] 사용자: 비밀번호 찾기 메일을 쓰려면 `.env` 에 `SPRINTBOARD_PUBLIC_URL`·`SPRINTBOARD_SMTP_HOST`·`SPRINTBOARD_SMTP_USER`·`SPRINTBOARD_SMTP_PASSWORD`·`SPRINTBOARD_MAIL_FROM`(선택 `SPRINTBOARD_SMTP_PORT`) 넣고 실제 메일 받기 확인
+- [ ] (비밀번호 찾기를 다시 열 때만) `mailer.RESET_BY_MAIL_OPEN` 을 True 로 하는 설계 재승인 뒤, 사용자가 환경변수 파일에 SPRINTBOARD_PUBLIC_URL·SMTP_HOST·SMTP_USER·SMTP_PASSWORD·MAIL_FROM 을 넣고 실제 메일 받기 확인 — 2026-12-10 부터 임시로 닫혀 있어 지금은 할 일 아님
 - [ ] 오픈 리뷰 2단계(캐릭터 꾸미기 확장·상점·캐릭터/책상 치장) 설계 → 승인, 3단계(교실 치장·애완동물·가구 모션) 설계 → 승인
 - [x] 설계서에 구현 중 덧붙인 공개 인터페이스(`clear_upload`·`DELETE /api/me/character/image`·`empty_board`·`shares_project`·`session_token` 등) 적음 → 2026-12-04 재승인(22a94cba931fe323), 코드 변경 없음
 - [x] 사용자 결정(2026-12-04): 회의록 LLM 호출 횟수 제한 없음, 아이디별 로그인 잠금 악용 위험은 그대로 받아들임
