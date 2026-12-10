@@ -26,6 +26,11 @@
   | `ANTHROPIC_API_KEY` | [선택] | 있으면 회의록 LLM 파서를 쓸 수 있음 |
   | `SPRINTBOARD_LLM_MODEL` | [선택] | LLM 모델 (기본 `claude-haiku-5-5`) |
   | `CLOUDFLARE_TUNNEL_TOKEN` | [선택] | 있으면 `tunnel.sh` 가 이름 붙은 터널(고정 주소), 없으면 임시 주소 |
+  | `SPRINTBOARD_LLM_PROVIDER` | [선택] | AI 를 어디서 돌릴지 `anthropic`(기본) \| `ollama` (F32, 2026-12-10) |
+  | `SPRINTBOARD_OLLAMA_URL` | [선택] | 로컬 AI 서버 주소 (기본 `http://127.0.0.1:11434`, 이 PC 안 주소만 허용) |
+  | `SPRINTBOARD_LLM_MODEL` 기본값 | | 공급자마다 기본이 다르다: anthropic `claude-haiku-5-5`, ollama `qwen3-vl:4b` |
+  | `SPRINTBOARD_PUBLIC_URL` | [선택] | 메일 속 링크의 주소(예: 고정 터널 주소). 없으면 비밀번호 찾기 메일을 보내지 않는다 (F26) |
+  | `SPRINTBOARD_SMTP_HOST` / `_PORT`(기본 587) / `_USER` / `_PASSWORD` / `SPRINTBOARD_MAIL_FROM` | [선택] | 비밀번호 찾기 메일 보내기(STARTTLS, 465 면 SSL). HOST·USER·PASSWORD·FROM·PUBLIC_URL 이 모두 있어야 메일 기능이 켜진다 (F26) |
 - 포트: 슬롯 6 → frontend **5006** / backend 8006. 화면과 API 를 **한 Flask 프로세스가 5006 에서** 함께 낸다(터널 주소 하나, CORS 없음). 8006 은 예약만 하고 쓰지 않는다. 코드는 `ports.json` 의 frontend 값을 읽고 `FRONTEND_PORT` 가 있으면 우선한다.
 
 ## 2. 구조
@@ -40,8 +45,10 @@ B9 web (Flask app factory, 라우트, 인증·권한 데코레이터, CSRF 헤�
    ├─ B5 sprints ──┼─▶ B2 db (sqlite3 연결·스키마) ─▶ instance/sprintboard.db
    ├─ B6 board ────┤
    ├─ B11 memos ───┘ (메모판)
-   ├─ B7 minutes (규칙 파서 / LLM 파서) ─▶ (선택) Anthropic API
-   └─ B8 characters (프리셋 목록·이미지 처리)
+   ├─ B7 minutes (규칙 파서 / LLM 파서 / 사진) ─▶ (선택) Anthropic API 또는 B16 local_llm ─▶ Ollama(이 PC)
+   ├─ B8 characters (프리셋 목록·이미지 처리)
+   ├─ B17 notes (쪽지) · B18 notices (공지사항)
+   └─ B3 accounts ─▶ B19 mailer (비밀번호 찾기 메일, SMTP)
 B1 config ← 모든 블록이 설정을 여기서만 받음
 B10 frontend (templates/static) ← 사무실 장면·화이트보드·드래그
 tunnel.sh / run.sh  ← 실행 스크립트 (cloudflared)
@@ -59,7 +66,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 공개 인터페이스:
   ```
   @dataclass(frozen=True) class Settings: secret_key, db_path: Path, tz: ZoneInfo,
-      cookie_secure: bool, anthropic_api_key: str | None, llm_model: str, port: int
+      cookie_secure: bool, anthropic_api_key: str | None, llm_model: str, port: int,
+      llm_provider: "anthropic" | "ollama", ollama_url: str,            # 2026-12-10 F32
+      public_url: str | None, smtp: SmtpSettings | None                 # 2026-12-10 F26, 빠진 값이 있으면 None
+  # ollama_url 은 http(s)://127.0.0.1·localhost·[::1] 만(다른 곳이면 SystemExit) — 회의록·사진이 이 PC 밖으로 나가지 않게
   load_settings() -> Settings   # [필수] 빠지면 SystemExit("환경변수 누락: ..."), 잘못된 TZ·bool 도 SystemExit
   ```
 - 의존: `.env`, `ports.json`
@@ -80,7 +90,15 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치: `src/accounts.py`, `src/manage.py`(첫 관리자 만들기 CLI)
 - 공개 인터페이스:
   ```
-  signup(conn, login_id, password, display_name) -> User           # 아이디 4~20자 영숫자·_, 비밀번호 8자 이상
+  signup(conn, login_id, password, display_name, email) -> User    # 아이디 4~20자 영숫자·_, 비밀번호 8자 이상, 이메일 필수·겹치면 ValidationError (2026-12-10)
+      # 인자 5개 그대로(ruff max-args 5 안)
+  clean_email(text) -> str                       # 순수 함수: 앞뒤 공백 제거·소문자, 254자, `이름@도메인.끝` 모양만
+  set_email(conn, user_id, password, email) -> User   # 내 정보에서 넣기·고치기, 지금 비밀번호 확인
+  request_password_reset(conn, email, now) -> ResetMail | None
+      # 등록된 활성 계정이면 토큰(secrets.token_urlsafe(32))을 만들고 sha256 만 password_resets 에 저장, 30분.
+      # 한 사람에게 1시간 3번 넘으면 None(조용히). 없는 주소도 None. 호출한 라우트는 결과와 상관없이 같은 답
+  reset_password(conn, token, new_password, now) -> None
+      # 해시로 찾고 만료·사용 여부 확인 → 비밀번호 바꾸기(session_token 이 바뀌어 예전 세션 끊김)·used_at·로그인 잠금 지우기, 그 사람의 다른 토큰도 끝냄
   authenticate(conn, login_id, password, now) -> User               # 실패: ValidationError(같은 메시지), 잠금: PermissionDenied
   change_password(conn, user_id, old, new) -> None
   admin_update_user(conn, actor_id, user_id, changes: UserChanges) -> User
@@ -90,7 +108,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   python -m src.manage create-admin <login_id>   # 비밀번호는 getpass 로 입력
   ```
 - 잠금: 같은 아이디 연속 5회 실패 → 5분 거부 (`login_failures` 표, 성공 시 초기화)
-- 의존: B2
+- 비밀번호 찾기 메일은 라우트가 B19 `mailer.send_reset_mail` 을 **백그라운드 스레드**로 부른다(메일 보내는 시간으로 주소 등록 여부를 짐작하지 못하게 응답 시간을 같게). 링크 = `PUBLIC_URL + /reset?token=…`.
+- 의존: B2, (F26) B19
 
 ### B4. projects
 - 책임: 프로젝트(방) 만들기·테마, 담당자 지정, 초대 코드 만들기·끄기와 코드로 참여, 내보내기, **접근 권한 판정** (2026-12-07: 참여 요청·승인을 초대 코드로 바꿈)
@@ -113,6 +132,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   can_manage(conn, user_id, project_id) -> bool          # 화면의 '담당자 관리' 단추 표시용
   shares_project(conn, user_a, user_b) -> bool           # 업로드 얼굴을 같은 방 사람에게만 보여 줄 때
   approved_member_ids(conn, project_id) -> set[int] ; bump_version(conn, project_id) -> None  # B6·B11 이 씀
+  mark_board_seen(conn, user_id, project_id, now) -> None   # (F28) 보드를 받을 때 memberships.board_seen_at
+  # list_lobby 의 각 방에 new_for_me: 남(actor ≠ 나)이 나를 담당자로 옮긴 이력(task_history.to_assignee = 나)이
+  #   board_seen_at 뒤에 있고, 지금도 버리지 않은·이월되지 않은 진행중이며 담당자가 나인 일의 수 (F28)
+  invite_preview(conn, user_id, code, now) -> InvitePreview   # (F33) {project_id, name, already_member}
+      # 틀리면 join_by_code 와 같은 틀림 횟수·잠금(같은 도우미), 맞아도 참여시키지 않는다
   ```
 - 초대 코드: `src/invite_code.py`(순수 함수) — 헷갈리는 글자(0·O·1·I·L)를 뺀 대문자·숫자 31자에서 `secrets` 로 8자, 화면에는 `ABCD-EFGH` 로. 입력은 대문자로 바꾸고 하이픈·공백을 지운 뒤 비교. 담당자가 다시 봐야 해서 해시가 아닌 원문으로 `projects.invite_code`(부분 UNIQUE)에 둔다. 31^8 ≈ 8.5×10^11 이고 사용자마다 10분에 5번 틀리면 10분 막아(`join_failures`) 맞히기는 사실상 불가능.
 - 코드로 들어오면 `memberships` 를 role 'member'·status 'approved'·decided_by = 본인으로 넣거나(내보내졌던 줄은 고쳐) 보드 버전을 올린다. 'pending' 은 더 만들지 않는다.
@@ -149,7 +173,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   move_task(conn, actor_id, task_id, MoveRequest, version) -> Task
       # MoveRequest(to_status, priority=None, assignee_id=None, result=None, position=None)
       # todo: priority 필요(없으면 기존 값) / doing: assignee 기본 = actor, 승인 멤버만
-      # done: result 공백만이면 ValidationError, completed_by = actor
+      # done: result 공백만이면 ValidationError, completed_by = 진행중 담당자(assignee_id), 담당자가 없으면 actor (2026-12-10 F12)
+      #   이력 actor 는 옮긴 사람 그대로. 코인(B15)은 completed_by 에게 우선순위별 3·2·1개 (2026-12-10 F24)
       # version 다르면 Conflict, 지난 스프린트면 PermissionDenied
   discard_task(conn, actor_id, task_id, reason, version) -> Task
   restore_task(conn, actor_id, task_id) -> Task           # todo 로, 우선순위 유지
@@ -178,7 +203,17 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   llm_parser.response_json(response) -> dict   # 구조화 출력 응답의 JSON, 거절·잘림·형식 오류는 ParseError (B12 도 씀)
   llm_parser.items_schema(fields) -> dict      # {"items": [{칸...}]} 구조화 출력 스키마, 칸은 모두 필수 (막 적은 글 정리 task_ai 도 씀)
       # MinutesUpload(filename, text, candidates, parser)
+  # (2026-12-10 F32)
+  make_client(settings, api_key) -> client     # 공급자가 ollama 면 B16 OllamaClient, 아니면 anthropic.Anthropic(api_key)
+  ai_ready(settings, api_key) -> bool          # ollama 면 키 없이 True, anthropic 이면 키가 있을 때 (보드 응답 llm_available·화면 단추가 씀)
+  run_llm(...)                                 # 그대로, 키 검사는 anthropic 일 때만. B16 오류(연결·시간 초과·서버 오류)도 이유 문장으로
+  prepare_image(data: bytes) -> ImagePart      # 10MB·픽셀 상한·PNG/JPEG/WebP 만, 방향(EXIF) 바로잡고 긴 변 1568px 로 줄여 JPEG 85 로 다시 저장(메타데이터 없음)
+      # ImagePart(media_type="image/jpeg", data_b64). 그림 열기·검사는 B8 과 같은 도우미 `characters.open_image`
+  parse_image(image: ImagePart, client, model) -> list[Candidate]   # 사진 속 회의록·화이트보드·메모에서 할 일, 같은 OUTPUT_SCHEMA
+  extract_from_image(data, settings, api_key) -> ParseResult        # AI 가 없거나 실패하면 ValidationError(이유) — 규칙으로 대신할 글이 없다
   ```
+- 사진 요청의 메시지는 Anthropic 이미지 블록(`{"type": "image", "source": {"type": "base64", "media_type", "data"}}`) + 글 블록으로 만들고, B16 이 같은 모양을 Ollama 형식으로 바꾼다. 그래서 호출하는 쪽은 공급자를 모른다.
+- 사진으로 뽑은 할 일을 등록하면 `minutes` 에 filename = 사진 파일 이름, content = '[사진에서 뽑은 할 일]' + 고른 제목 목록, parser 'llm'. 사진 자체는 저장하지 않는다.
 - 규칙 파서 인식: `- [ ] …`, `* [ ] …`, `TODO:`·`할 일:`·`할일:`·`AI:` 로 시작하는 줄, `## 액션 아이템`·`## Action Items`·`## 할 일` 제목 아래 글머리표. 우선순위 표시 `[높음]·[보통]·[낮음]`, `(P1)·(P2)·(P3)`, 끝의 `!!`(높음)·`!`(보통 위) → 없으면 보통. 표시는 제목에서 뺀다. 같은 제목은 하나로.
 - 입력 제한: 200KB, UTF-8 (아니면 CP949 시도 후 실패 시 ValidationError)
 - 의존: B2, B6(create_task), (선택) anthropic
@@ -194,6 +229,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   get_character(conn, user_id) -> Character ; avatar_png(conn, user_id) -> bytes | None
   clear_upload(conn, user_id) -> Character   # 사진 얼굴을 빼고 프리셋 얼굴로. save_preset 은 사진을 그대로 둔다
   preset_catalog() -> dict                    # 꾸미기 화면의 프리셋·소품 목록
+  open_image(data: bytes, max_bytes: int) -> PIL.Image   # (2026-12-10) 크기·픽셀 상한·형식 검사 후 연 그림. save_upload 와 B7 prepare_image 가 함께 쓴다
   ```
 - 색은 `#rrggbb` 만, 소품은 정해진 목록(안경·리본·모자·헤드셋·없음)만.
 - 의존: B2, Pillow
@@ -250,6 +286,65 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 오래된 줄은 `hall_here` 때 함께 지운다(따로 청소 작업 없음).
 - 의존: B2, B4(shares_project), B8(캐릭터)
 
+### B16. local_llm (2026-12-10, F32)
+- 책임: 이 PC 의 Ollama 를 anthropic client 와 **같은 모양**으로 부르는 얇은 어댑터 — B7·B12·task_ai 는 바꾸지 않고 `make_client` 만 바뀐다
+- 위치: `src/local_llm.py`
+- 공개 인터페이스:
+  ```
+  class OllamaClient(base_url, timeout=90):
+      messages.create(model, max_tokens, system, messages, output_config=None, **_) -> LocalResponse
+        # POST {base_url}/api/chat  {model, messages:[system, user{content: 글 블록을 이은 것, images: [base64…]}],
+        #   format: output_config.format.schema (JSON 스키마 구조화 출력), stream: false, think: false,
+        #   options: {num_predict: max_tokens, temperature: 0}}
+        # effort 등 Anthropic 전용 값은 버린다
+  LocalResponse(stop_reason "end_turn"|"max_tokens", content=[TextBlock(type="text", text)])   # done_reason "length" → max_tokens
+  class LocalLlmError(Exception)  # kind: "connect"(꺼짐) | "timeout" | "status"(HTTP 코드, 모델 없음 404 포함)
+  ```
+- HTTP 는 표준 라이브러리 `urllib.request`(의존성 늘리지 않음), 시간 제한 90초(Cloudflare 터널 100초보다 짧게).
+- 로그에는 실패 종류만(회의록·사진 내용은 남기지 않음).
+- 의존: 없음 (B1 설정값은 B7 make_client 가 넘김)
+
+### B17. notes (2026-12-10, F27)
+- 책임: 쪽지 보내기·받은/보낸 목록·읽음·내 목록에서 지우기·안 읽은 수
+- 위치: `src/notes.py`
+- 공개 인터페이스:
+  ```
+  send_note(conn, sender_id, recipient_id, body, now) -> NoteView
+      # 1~200자, 나 자신 X, 받는 사람은 활성 계정·나와 같은 교실(projects.shares_project) — 관리자는 누구에게나
+      # 10분에 30통 넘으면 ValidationError
+  list_notes(conn, user_id, box: "inbox"|"sent", before_id=None) -> list[NoteView]   # 최신순 30개씩
+  read_note(conn, user_id, note_id, now) -> NoteView    # 받은 사람만 read_at
+  hide_note(conn, user_id, note_id) -> None             # 보낸 쪽은 sender_hidden, 받은 쪽은 recipient_hidden
+  unread_count(conn, user_id) -> int
+  recipients(conn, user_id) -> list[{id, name, character}]   # 쓰기 창의 받는 사람 고르기(같은 교실 사람, 이름 순)
+  NoteView = {id, body, created_at, read: bool, from: {id, name}, to: {id, name}, mine: bool}
+  ```
+- 의존: B2, B4(shares_project), B8(캐릭터 얼굴)
+
+### B18. notices (2026-12-10, F31)
+- 책임: 공지사항 쓰기·고치기·내리기(관리자), 목록, 새 공지 점
+- 위치: `src/notices.py`
+- 공개 인터페이스:
+  ```
+  post_notice(conn, actor_id, title, body, now) -> Notice      # 관리자만, 제목 1~60자·본문 1~2000자(줄바꿈 유지, HTML 아님)
+  edit_notice(conn, actor_id, notice_id, title, body, now) -> Notice
+  remove_notice(conn, actor_id, notice_id, now) -> None         # removed_at (지우지 않음)
+  list_notices(conn, user_id, now) -> list[Notice]              # 최신순 50개, 부르면 users.notices_seen_at = now
+  has_unread(conn, user_id) -> bool                             # 마지막으로 본 뒤 새 공지가 있나
+  ```
+- 의존: B2, B3(관리자 판정)
+
+### B19. mailer (2026-12-10, F26)
+- 책임: 비밀번호 재설정 메일 만들기·보내기
+- 위치: `src/mailer.py`
+- 공개 인터페이스:
+  ```
+  reset_mail(to, link, display_name) -> EmailMessage    # 순수 함수: 제목 '[TeamSchool] 비밀번호 다시 정하기', 글 본문(HTML 아님), 30분 안내
+  send(settings, message) -> None                       # smtplib STARTTLS(587)·SSL(465), 시간 제한 15초, 실패는 로그에 종류만
+  mail_ready(settings) -> bool
+  ```
+- 의존: B1
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
@@ -273,9 +368,16 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/api/me/coins` | 내 코인 수 `{coins}` (`/api/me`·move 응답에도 `coins`) |
   | GET `/p/<id>/sprints/<sid>/report[?ai=1]` | 스프린트 정리 보고서 페이지(A4 인쇄용, 서버에서 그림). ai=1 이면 LLM 총평 시도 — `Sec-Fetch-Site` 가 cross-site·same-site 면 무시(다른 사이트 링크로 호출 유도 방지) |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
+  | (2026-12-10) GET `/forgot` `/reset?token=` · POST `/api/password/forgot {email}` → 늘 같은 답 · POST `/api/password/reset {token, password}` | 비밀번호 찾기 (F26, 로그인 없이) |
+  | POST `/api/signup` 에 `email` (필수) · PUT `/api/me/email {password, email}` | 이메일 (F26) |
+  | GET `/api/notes?box=inbox\|sent&before=` · POST `/api/notes {to, body}` · POST `/api/notes/<id>/read` · DELETE `/api/notes/<id>` · GET `/api/notes/unread` → `{unread, notices}` · GET `/api/notes/recipients` | 쪽지 (F27). `unread` 폴링 응답에 공지 새 점(`notices: bool`)도 함께 |
+  | GET `/api/notices` · POST `/api/admin/notices` · PATCH/DELETE `/api/admin/notices/<id>` | 공지사항 (F31) |
+  | POST `/api/sprints/<sid>/minutes/parse-image` (multipart `image`) → `{candidates, parser: "llm", reason}` | 사진에서 할 일 (F32). AI 가 없으면 400 |
+  | GET `/join/<code>` | 초대 링크 확인 화면 (F33). 로그인 안 했으면 `/login?next=/join/<code>` |
+  | `/login`·`/signup` 의 `next` | 같은 사이트 경로(`/` 로 시작, `//`·`\\` 아님)만 따른다. 가입 뒤에는 `/me?welcome=1&next=…` (F2) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
-- 의존: B1~B8, B11, B12
+- 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -312,6 +414,17 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - AI 키: 내 정보에서 등록한 사용자 키(`users.ai_key`, FLASK_SECRET_KEY 에서 나눈 열쇠로 HMAC-SHA256 키 흐름 XOR + HMAC 꼬리표, 표준 라이브러리만)를 먼저, 없으면 서버 `ANTHROPIC_API_KEY`. 회의록·정리하기·보고서 총평이 모두 같은 `my_ai_key()` 를 쓴다. API 는 등록 여부와 끝 네 글자만 돌려준다.
 - 복사기: 보고서를 `?embed=1`(위 막대·방으로 링크 없음)로 교실 위 `<dialog>` 의 iframe 에 띄운다. 그래서 `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`(다른 사이트는 못 넣음).
 - 폴링: 3초마다 `board/version`, 바뀌었을 때만 보드 전체를 다시 받음. 탭이 안 보이면 멈춤.
+- (2026-12-10 1단계)
+  - 가입 뒤 꾸미기(F2): `auth.js` 가입 성공 → `/me?welcome=1[&next=]`. `me.html` 위에 환영 쪽지("캐릭터를 꾸며 볼까요?")와 `복도로 가기`(또는 `교실로 가기`) 단추, 저장해도 그 자리에 남고 단추로 넘어간다.
+  - 완료자(F12): 완료 결과 창에 담당자가 나 아니면 '○○ 이름으로 완료돼요'. 코인 알림은 받은 사람이 나일 때만.
+  - 메모 옮기기 버그(F19): 화면에서 재현해 원인을 찾아 `memo-board.js` 를 고친다(서버 `PATCH /api/memos/<id>` 계약은 그대로). 메모 글자는 `.memo` 글자 크기 토큰을 한 단계 내린다(14px 밑으로는 안 내림).
+  - 쪽지(F27): 위 막대 코인 칸 왼쪽에 편지 아이콘(`#notes-btn`, 안 읽은 수 뱃지). `notes.js` 가 15초마다(탭이 보일 때만) `/api/notes/unread`, 늘면 편지가 흔들리고 `쪽지가 왔어요` 알림. 창(`_dialog.html` 형식): `받은 쪽지`·`보낸 쪽지` 탭, 쪽지 한 장은 편지지 모양(보낸 사람 얼굴·이름·시각·글), 누르면 읽음, `답장`·`지우기`. `쓰기`: 받는 사람 고르기(얼굴·이름 목록) + 200자 글칸 + 남은 글자 수.
+  - 공지사항(F31): 위 막대 편지 왼쪽에 확성기 아이콘(`#notices-btn`, 새 공지면 빨간 점 — 쪽지 폴링 응답의 `notices`). 창에 공지 목록(제목·날짜·본문 접기/펴기). 관리자 화면(`admin.html`)에 `공지사항` 칸: 쓰기·고치기·내리기.
+  - 새 일 알림(F28): `lobby.js` 문 위 반 표지판 옆에 도트 쪽지 `새 일 n`(깜박 2프레임, 움직임 줄이기면 멈춤), 문 aria-label 에 '새로 맡은 일 n개'.
+  - 메모판 블라인드(F29): 메모판(`#memo-board`) 위 가장자리에 말린 블라인드(픽셀 SVG), 오른쪽에 줄+손잡이 단추(`#memo-blind-cord`, aria-pressed, aria-controls). 누르면 블라인드가 `steps(6)` 으로 내려와(약 0.5초) 메모 목록을 덮고 `[+메모]` 패드는 보인다. 다시 누르면 말려 올라감. `localStorage["memo-blind:<project_id>"]`. 가린 동안 메모 목록은 `inert`·aria-hidden.
+  - 진행 표정(F30): `완료도` 글자 자리에 `#progress-face`(16×16 픽셀 SVG, `character.js` 와 같은 픽셀 지도 그리기 도우미). `progressMood(progress)` → `"calm"|"party"|"anxious"|"tired"|"happy"`, 바뀔 때 한 번 통통 튀고, 각 표정은 2프레임(깜박임·땀방울) `steps()`. title·sr 문장은 지금 진행 수 문장.
+  - 사진에서 할 일(F32): 회의록 창의 `파일 고르기` 옆에 `사진 고르기`(`<input type=file accept="image/*">` — 휴대폰은 사진함·카메라). 고르면 미리보기 썸네일 + 'AI 가 사진을 읽는 중… (로컬 AI 는 1~2분)' 도트 모래시계, 후보는 지금 회의록 후보 목록을 그대로 쓴다. AI 가 없으면 단추를 흐리게 하고 안내. 로컬이면 외부 전송 안내 대신 '이 PC 안에서 처리해요'.
+  - 초대 링크(F33): 담당자 관리 초대 코드 칸의 `복사` 옆 `링크 복사`(`location.origin + /join/코드`). `join.html`: 도트 교실 문 그림 + '○○ 교실에 참여할까요?' + `참여하기`(→ `POST /api/join` → `/p/<id>`) / `복도로`. 틀린 링크·잠금은 안내만.
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -349,6 +462,14 @@ task_history(id PK, task_id, actor_id, action 'create'|'edit'|'move'|'discard'|'
              from_status, to_status, from_priority, to_priority, from_assignee, to_assignee, detail, at)
 memos(id PK, project_id→projects, author_id→users, anonymous, text, color, created_at, removed_by, removed_at)
 minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', created_at)
+-- 판 11 (2026-12-10, 1단계)
+users.email TEXT              -- 소문자로 정규화, 부분 UNIQUE(WHERE email IS NOT NULL). 예전 계정은 NULL(내 정보에서 넣기)
+users.notices_seen_at TEXT    -- 공지 목록을 마지막으로 연 시각 (F31)
+memberships.board_seen_at TEXT  -- 그 교실 보드를 마지막으로 받은 시각 (F28), 판 올릴 때 지금 시각으로 채워 예전 일은 '새 일'로 안 셈
+password_resets(id PK, user_id→users, token_hash UNIQUE, created_at, expires_at, used_at)   -- F26
+notes(id PK, sender_id→users, recipient_id→users, body, created_at, read_at, sender_hidden 0|1, recipient_hidden 0|1)  -- F27
+notices(id PK, author_id→users, title, body, created_at, updated_at, removed_at)          -- F31
+coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸은 그대로, 판 11 전 기록은 1)
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
 - 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
@@ -376,6 +497,8 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | 업로드 크기 초과·이미지 아님 | B9(MAX_CONTENT_LENGTH)·B8 | 413/400 |
 | LLM 호출 실패·형식 틀림·키 없음 | B7 | 규칙 파서로 대체, 응답 `fallback_reason` 으로 화면에 표시 (예외 삼키지 않고 로그에 종류만) |
 | 로그인 실패·잠금 | B3 | 같은 메시지(아이디 존재 여부 노출 안 함), 잠금은 남은 분 표시 |
+| 로컬 AI 꺼짐·모델 없음·90초 넘음 | B16 → B7 run_llm | 회의록 글은 규칙으로 대신하고 이유('로컬 AI 가 꺼져 있어요'·'모델을 받아 주세요'·'시간이 오래 걸려 멈췄어요'), 사진은 400 + 같은 이유 |
+| 메일 서버 설정 없음·보내기 실패 | B19 | 화면은 늘 같은 안내(주소 등록 여부 노출 안 함), 설정이 없으면 찾기 화면에 '관리자에게 초기화를 부탁하세요', 실패는 로그에 종류만 |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
 ## 6. 기능 ↔ 블록 매핑
@@ -405,6 +528,14 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | F23 이름은 올렸을 때만 | B10 |
 | F19 메모판 | B11, B9, B10 |
 | F20 스프린트 정리 | B12, B9, B10 |
+| F26 이메일·비밀번호 찾기 | B3, B19, B1, B2, B9, B10 |
+| F27 쪽지 | B17, B9, B10 |
+| F28 새 일 알림 | B4, B6(보드를 받을 때 mark_board_seen), B10 |
+| F29 메모판 블라인드 | B10 |
+| F30 진행 표정 | B10 |
+| F31 공지사항 | B18, B9, B10 |
+| F32 로컬 AI·사진 | B16, B7, B8(open_image), B1, B9, B10 |
+| F33 초대 링크 | B4, B9, B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -439,6 +570,20 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 | Block | B10 일 가져오는 모션 | `tests/block/test_b10_frontend.py` | character.js 에 carrying 자세, office.js 에 pickups 함수, character.css 에 걷기 steps 애니메이션과 prefers-reduced-motion 처리 (pickups 계산은 JS 시험 도구가 없어 화면 스크립트로 확인) |
 | Block | B10 도트 화면 | `tests/block/test_b10_frontend.py` | tokens.css 에 도트 글꼴·`--px`, 둥근 모서리(`border-radius` 0 아닌 값) 없음, 캐릭터·그림에 crispEdges/pixelated, 사진 얼굴 canvas 축소 함수가 CSP(data: 이미지)와 맞음 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | 페이지 HTML 에 보드 뼈대·스크립트·토큰 CSS 가 실리고 `|safe` 없음(템플릿 검사). 드래그·애니메이션은 아래 수동 확인 |
+| Unit | 이메일·토큰 | `tests/unit/test_accounts_rules.py` | (더함) 이메일 형식·정규화, 토큰 만료 계산 |
+| Unit | 메일 | `tests/unit/test_mailer.py` | 재설정 메일 제목·받는 사람·링크·HTML 아님, 설정 빠지면 mail_ready False |
+| Unit | 로컬 AI 어댑터 | `tests/unit/test_local_llm.py` | 가짜 HTTP 로 요청 모양(system·글·images·format·num_predict·think false), 응답 → LocalResponse(length → max_tokens), 연결 실패·시간 초과·404 → LocalLlmError 종류 |
+| Unit | 사진 준비 | `tests/unit/test_image.py` | (더함) 큰 사진 → 긴 변 1568 JPEG·EXIF 없음·방향 바로잡음, 10MB 초과·그림 아님 거부 |
+| Block | B3 accounts | `tests/block/test_b3_accounts.py` | (더함) 가입 이메일 필수·겹침, set_email 비밀번호 확인, 재설정 요청·1시간 3번·없는 주소, 토큰으로 바꾸기·예전 세션 끊김·잠금 풀림·두 번 못 씀·만료, DB 에 토큰 원문 없음 |
+| Block | B6 board | `tests/block/test_b6_board.py` | (더함) 남이 대신 완료하면 completed_by = 담당자·이력 actor = 옮긴 사람, 담당자 없이 완료면 옮긴 사람 |
+| Block | B15 coins | `tests/block/test_b15_coins.py` | (바꿈) 우선순위 1·2·3 → 3·2·1개, 대신 완료하면 담당자에게, 판 11 전 기록 그대로 |
+| Block | B4 projects | `tests/block/test_b4_projects.py` | (더함) new_for_me: 남이 나를 담당 → 1, 보드 받으면 0, 내가 스스로 맡음·버림·완료는 0. invite_preview: 맞으면 이름·참여 안 됨, 틀리면 틀림 횟수 |
+| Block | B7 minutes | `tests/block/test_b7_minutes.py` | (더함) ollama 설정이면 키 없이 가짜 OllamaClient 로 AI 후보, 꺼져 있으면 규칙 + 이유, 사진은 AI 없으면 ValidationError, 사진 후보 등록 시 minutes 기록 |
+| Block | B16 local_llm | `tests/block/test_b16_local_llm.py` | 시험 안에서 띄운 작은 가짜 Ollama HTTP 서버(127.0.0.1 임의 포트)로 B7 parse_llm·parse_image 가 그대로 동작 |
+| Block | B17 notes | `tests/block/test_b17_notes.py` | 같은 교실만(관리자 예외)·비활성 X·나 자신 X, 200자, 30통 제한, 읽음은 받은 사람만, 지우기는 내 목록만, 안 읽은 수, 받는 사람 목록 |
+| Block | B18 notices | `tests/block/test_b18_notices.py` | 관리자만 쓰기·고치기·내리기, 길이, has_unread → 목록 열면 False, 내린 공지 빠짐 |
+| Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/password/*` 같은 답·CSRF, `/join/<code>` 로그인 이동·확인 화면·next 안전 검사(`//evil` 무시), 가입 뒤 `/me?welcome=1`, 쪽지·공지 API 권한, parse-image multipart·크기 |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `완료도` 글자 없음·`#progress-face`·`progressMood`, 블라인드 단추 aria-pressed·reduced-motion, 회의록 창 `accept="image/*"`, 위 막대 쪽지·공지 단추, lobby.js 에 `new_for_me`, manage 에 `링크 복사`, me.html 환영 쪽지 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
@@ -457,10 +602,16 @@ minutes(id PK, sprint_id, uploaded_by, filename, content, parser 'rule'|'llm', c
 - **화면 전체를 canvas 하나에 게임처럼 그리기**: 진짜 도트 게임 느낌은 강하지만 글 선택·접근성(스크린 리더)·폼 입력·반응형을 다 새로 만들어야 한다. DOM + CSS + 픽셀 SVG 로 도트풍만 입힌다.
 - **캐릭터를 PNG 스프라이트 시트로**: 색 3가지·소품 조합마다 그림이 필요하다. 픽셀 지도를 코드로 칠하면 지금 데이터 그대로 쓸 수 있다.
 - **서버가 '누가 가져갔다' 사건을 따로 보내기(SSE 등)**: 지금 폴링 구조로도 이전·새 보드를 비교하면 같은 정보를 얻는다. 화면만 바꾼다.
-- **초대 링크(주소에 코드)**: 누르면 바로 들어와 편하지만 주소가 브라우저 기록·메신저 미리보기에 남는다. 요청대로 `프로젝트 참여`에 코드를 넣는 방식만 (나중에 더할 수 있음).
+- **초대 링크(주소에 코드)**: 2026-12-07 에는 뺐지만 2026-12-10 오픈 리뷰 요청으로 F33 에서 더한다. 링크를 열기만 해서는 참여되지 않게(메신저 미리보기 로봇) 확인 화면을 둔다.
+- **쪽지 대신 실시간 채팅** (F27): 요청자도 '이 감성에 안 맞는다'고 했고 폴링 구조에서 채팅은 끊겨 보인다. 쪽지는 15초 폴링이면 충분.
+- **로컬 AI 를 위한 새 HTTP 라이브러리(ollama 패키지·httpx 직접)** (F32): 요청 하나뿐이라 표준 `urllib` 로 충분하고, anthropic client 모양을 흉내 내면 B7·B12·task_ai 를 고치지 않아도 된다.
+- **로컬 AI 를 오래 기다리는 백그라운드 작업(작업 id + 폴링)** (F32): 터널 100초 제한을 피할 수 있지만 작업 상태 저장·취소가 늘어난다. 이번에는 90초 제한 + GPU 드라이버 권장으로 두고, CPU 에서 자주 넘치면 다음에 바꾼다.
+- **사진 원본 저장** (F32): 회의록 원문처럼 남기면 추적은 쉽지만 사진에 개인 정보(얼굴·위치)가 들 수 있고 DB 가 커진다. 뽑은 목록만 남긴다.
+- **메일 인증 링크로 가입 확인** (F26): 주소가 진짜인지 확인되지만 가입이 한 단계 늘고 메일 설정이 없으면 가입을 못 한다. 이번에는 주소만 받는다.
 - **초대 코드를 해시로만 저장**: 담당자가 코드를 다시 볼 수 없어 새로 만들어야 한다. 코드는 교실 참여 권한일 뿐 비밀번호가 아니라 원문으로 두고 틀림 잠금으로 막는다.
 - **복도 사람들의 자리를 서버로 맞추기(위치 주고받기)**: 걷는 동안 0.5초 단위로 위치를 주고받아야 하고 폴링 3초로는 끊겨 보인다. 서버는 누가 있는지만 알고 움직임은 화면마다 그린다 (FEATURES 미정 18).
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
-없음 (`cloudflared` 는 밖으로 나가는 연결만 하는 클라이언트라 포트를 열지 않는다)
+- `cloudflared` 는 밖으로 나가는 연결만 하는 클라이언트라 포트를 열지 않는다.
+- **Ollama (선택, 2026-12-10 F32)** — 로컬 AI 를 쓸 때만. 이름 `ollama`, 용도: 회의록·사진·정리하기·보고서 총평을 이 PC 의 모델(`qwen3-vl:4b`)로 돌림. 필요한 이유: 사용자가 API 키 대신 로컬 모델을 원함(2026-12-10). 사용자가 직접 설치하는 PC 공용 프로그램이라 **기본 포트 11434(127.0.0.1)를 그대로 쓰고** 3000+슬롯을 받지 않는다(다른 프로젝트도 같은 Ollama 를 함께 쓸 수 있게). 3006 으로 옮기려면 `OLLAMA_HOST=127.0.0.1:3006` 으로 띄우고 `alloc-ports.sh --extra ollama` 로 받은 뒤 `SPRINTBOARD_OLLAMA_URL` 을 바꾼다. 대안: Anthropic 그대로(키 필요), llama.cpp 서버(설치가 더 번거로움).
