@@ -43,7 +43,7 @@ B9 web (Flask app factory, 라우트, 인증·권한 데코레이터, CSRF 헤�
    ├─ B6 board ────┤
    ├─ B11 memos ───┘ (메모판)
    ├─ B7 minutes (규칙 파서 / LLM 파서) ─▶ (선택) Anthropic API
-   ├─ B8 characters (프리셋 목록·이미지 처리)
+   ├─ B8 characters (프리셋 목록·이미지 처리, 모습·책상) ─▶ B20 shop (상품·할인·시즌·사기, data/*.json)
    ├─ B17 notes (쪽지) · B18 notices (공지사항)
    └─ B3 accounts ─▶ B19 mailer (비밀번호 찾기 메일, SMTP)
 B1 config ← 모든 블록이 설정을 여기서만 받음
@@ -216,7 +216,18 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   preset_catalog() -> dict                    # 꾸미기 화면의 프리셋·소품 목록
   ```
 - 색은 `#rrggbb` 만, 소품은 정해진 목록(안경·리본·모자·헤드셋·없음)만.
-- 의존: B2, Pillow
+- (2026-12-10 2단계, F34·F37·F38) 캐릭터 모습을 `look`, 책상을 `desk` 로 따로 저장한다.
+  ```
+  LOOK_OPTIONS: dict      # 바탕 값 목록: base 'human'|8 동물, hair 10, eyes 4, glasses 5, pattern 4
+  check_look(raw: dict, owned: set[str]) -> dict   # 순수 함수: 없는 값·안 가진 상품이면 ValidationError, 사람의 pattern·동물의 hair 는 기본값으로
+  save_look(conn, user_id, look: dict) -> Character   # B20.owned_items 로 가진 것만, 사진 얼굴은 그대로
+  check_desk(raw: dict, owned: set[str]) -> dict ; save_desk(conn, user_id, desk: dict) -> dict
+  get_character(conn, user_id) -> Character   # (더함) "look": {...}, "desk": {...}
+  look_catalog() -> dict                      # 바탕 값 목록 + 빠른 시작 프리셋 8개(바탕·색으로 풀어 줌)
+  ```
+  - look = `{base, hair, eyes, glasses, pattern, colors: {skin, hair, outfit}, outfit, hat, effect, trail}`. outfit·hat·effect·trail 은 상품 id 또는 무료 값(`tshirt`·`none`·`ribbon`·`hat`·`headset`). desk = `{color, monitor, figure, drink, food, deco}`, 무료 기본 `{wood, laptop, none…}`.
+  - 예전 `save_preset`·`preset_key`·`accessory` 는 판 12 이전 자료를 옮기는 데만 쓰고 새 API 는 `save_look` 을 쓴다. 판 12 로 올릴 때 예전 캐릭터를 look 으로 바꾼다(프리셋의 종·머리 모양, 색 그대로, 소품 glasses→안경 round, ribbon/hat/headset→hat 무료 값; 사람 프리셋은 눈 round, 동물 무늬 none).
+- 의존: B2, Pillow, (2026-12-10) B20(가진 상품)
 
 ### B11. memos
 - 책임: 프로젝트 메모판의 메모 붙이기·떼기·목록, 익명 처리(응답에서 작성자 정보 제거)
@@ -313,6 +324,25 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 닫혀 있을 때(`RESET_BY_MAIL_OPEN = False`): B9 는 `/forgot`·`/reset`·POST `/api/password/forgot`·`/api/password/reset` 을 404 로 돌리고, B10 로그인 화면은 `비밀번호를 잊었어요` 를 그리지 않는다. 이메일 받기·고치기(B3·`/api/me/email`)는 선택으로 그대로(빈칸이면 지움, `set_email` 이 빈 값을 NULL 로). 환경변수 대신 코드 상수로 둔 이유: 비밀이 아니고 환경마다 다르지 않은 '기능을 열지 말지' 결정이라서, 그리고 메일 설정을 넣어도 실수로 열리지 않게
 - 의존: B1
 
+### B20. shop (2026-12-10 2단계, F35·F36·F39)
+- 책임: 상품·시즌 목록 읽기, 그날 진열·할인 계산, 사기(코인 빼기·가진 것 기록), 가진 것 조회
+- 위치: `src/shop.py`, 데이터 `src/data/shop_items.json`·`src/data/seasons.json` (시작할 때 한 번 읽고 형식이 틀리면 SystemExit — id 겹침, 칸 이름, 가격 0 이상 정수, 시즌 이름이 seasons 에 있는지)
+- 상품 한 줄: `{"id": "hoodie", "slot": "outfit"|"hat"|"effect"|"trail"|"desk_color"|"monitor"|"figure"|"drink"|"food"|"deco", "label": "후드티", "price": 10, "season": null|"christmas"}`. 그림은 화면(B10)이 id 로 찾는다.
+- 공개 인터페이스:
+  ```
+  catalog() -> tuple[Item, ...] ; item(item_id) -> Item   # 없으면 NotFound
+  season_on(day: date) -> Season | None                    # 순수 함수, 해를 넘는 기간도
+  on_shelf(day: date) -> tuple[Item, ...]                  # 시즌 상품은 그 시즌 동안만
+  daily_sales(day: date) -> dict[str, int]                 # 순수 함수: {item_id: 할인 %}, 2~3개, sha256(날짜) 씨앗
+  sale_price(price: int, percent: int) -> int              # 내림, 최소 1
+  owned_items(conn, user_id) -> set[str]
+  shelf(conn, user_id, day) -> dict                        # {coins, season, sales, items: [{id, slot, label, price, sale_price, sale_percent, season, owned}]}
+  buy(conn, user_id, item_id, day, now) -> dict            # {coins, item_id, paid}
+  ```
+- 사기: `BEGIN IMMEDIATE` 한 트랜잭션에서 진열 확인(없으면 400 '지금은 살 수 없어요') → 이미 가짐 409 → 잔액(`coins_of`) < 그날 가격이면 400 → `inventory` 줄 + `coin_ledger` 에 `reason='purchase'`, `amount=-가격`, `item_id`. 두 번 눌러도 `inventory` PK 로 두 번째는 409(코인은 한 번만).
+- 날짜(day)는 라우트가 설정 시간대(`SPRINTBOARD_TZ`)의 오늘로 넘긴다.
+- 의존: B2, coins(`coins_of`)
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
@@ -341,10 +371,12 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/api/notes?box=inbox\|sent&before=` · POST `/api/notes {to, body}` · POST `/api/notes/<id>/read` · DELETE `/api/notes/<id>` · GET `/api/notes/unread` → `{unread, notices}` · GET `/api/notes/recipients` | 쪽지 (F27). `unread` 폴링 응답에 공지 새 점(`notices: bool`)도 함께 |
   | GET `/api/notices` · POST `/api/admin/notices` · PATCH/DELETE `/api/admin/notices/<id>` | 공지사항 (F31) |
   | GET `/join/<code>` | 초대 링크 확인 화면 (F33). 로그인 안 했으면 `/login?next=/join/<code>` |
+  | (2026-12-10 2단계) GET `/api/shop` → `shelf` · POST `/api/shop/buy {item_id}` → `{coins, item_id, paid}` | 상점 (F35·F36·F39) |
+  | PUT `/api/me/character {look}` (바뀜: 예전 `{preset_key, colors, accessory}` 대신) · PUT `/api/me/desk {desk}` · GET `/api/me` 에 `owned`·`look_catalog` | 바탕·옷장·책상 (F34·F37·F38) |
   | `/login`·`/signup` 의 `next` | 같은 사이트 경로(`/` 로 시작, `//`·`\\` 아님)만 따른다. 가입 뒤에는 `/me?welcome=1&next=…` (F2) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
-- 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19
+- 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19, B20
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -391,6 +423,13 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 메모판 블라인드(F29): 메모판(`#memo-board`) 위 가장자리에 말린 블라인드(픽셀 SVG), 오른쪽에 줄+손잡이 단추(`#memo-blind-cord`, aria-pressed, aria-controls). 누르면 블라인드가 `steps(6)` 으로 내려와(약 0.5초) 메모 목록을 덮고 `[+메모]` 패드는 보인다. 다시 누르면 말려 올라감. `localStorage["memo-blind:<project_id>"]`. 가린 동안 메모 목록은 `inert`·aria-hidden.
   - 진행 표정(F30): `완료도` 글자 자리에 `#progress-face`(16×16 픽셀 SVG, `character.js` 와 같은 픽셀 지도 그리기 도우미). `progressMood(progress)` → `"calm"|"party"|"anxious"|"tired"|"happy"`, 바뀔 때 한 번 통통 튀고, 각 표정은 2프레임(깜박임·땀방울) `steps()`. title·sr 문장은 지금 진행 수 문장.
   - 초대 링크(F33): 담당자 관리 초대 코드 칸의 `복사` 옆 `링크 복사`(`location.origin + /join/코드`). `join.html`: 도트 교실 문 그림 + '○○ 교실에 참여할까요?' + `참여하기`(→ `POST /api/join` → `/p/<id>`) / `복도로`. 틀린 링크·잠금은 안내만.
+- (2026-12-10 2단계)
+  - 그리기(`character.js`): 바탕은 지금처럼 부품 픽셀 지도를 겹친다 — 머리 모양 6개(긴 생머리·포니테일·양갈래·삐침·까까·바가지)와 동물 4종(햄스터·펭귄·여우·판다: 귀·주둥이·몸 색 규칙)을 앞·뒤·옆 지도로 더하고, 눈 4·안경 4 는 얼굴 줄 지도, 무늬는 털 칸(H)을 규칙(얼룩·줄무늬·양말)으로 다시 칠한다. **옷은 자세마다 따로 그리지 않는다** — 몸 칸(옷 색 C)을 다시 칠하는 규칙(줄무늬·체크 등)과 작은 덧그림(후드·넥타이·멜빵·옷깃·공룡 가시)으로 서기·앉기·옆·걷기에 한꺼번에 입힌다. 모자는 지금 소품처럼 앞·뒤·옆 지도. 상품 id 마다 그림이 없으면 화면에 기본값으로 그리고 Block 시험이 잡는다.
+  - 주변 이펙트: 캐릭터 둘레의 별도 SVG 층(`.char-effect`), 2~3프레임 `steps()`. 음표는 앉아서 일할 때만. 걸음 자국: `walk.js` 의 걷기(`stepTo`)가 지나간 자리에 자국 요소를 찍고 0.6초 뒤 지운다(한 사람 최대 8개). 복도·교실 돌아다니기·매점 모두.
+  - 책상(`office.js` `computerDesk`): 책상 색은 CSS 변수, 모니터·피규어·마실 것·먹을 것·장식은 책상 위 픽셀 SVG. 일하기 모션(`DESK_MOODS`)에 `drink`·`eat`·`look2`·`figure` 를 더해 가진 것이 있을 때만 뽑는다(지금 하던 모션 고르기 규칙 그대로).
+  - 꾸미기 화면(`me.html`·`me.js`): 탭 `바탕`(사람/동물, 머리 모양·눈·안경 또는 종·무늬, 색 3, 빠른 시작 8) · `옷장`(옷·모자·이펙트·자국, 가진 것만, `상점에서 더 보기` 링크) · `내 책상`(책상 미리보기 + 칸별 가진 것). 저장은 탭마다 한 단추(`캐릭터 저장`·`책상 저장`).
+  - 매점(`shop.html`·`shop.js`): 셔터가 말려 올라가는 짧은 움직임 뒤 진열대(칸 탭 5개, 상품 카드: 도트 그림·이름·가격·할인 꼬리표·`가짐`). 카드를 누르면 확인 창(`_dialog.html` 형식: 내 캐릭터가 입은/책상에 놓은 미리보기, 가격, 남을 코인, `사기`). 사면 위 막대 코인이 줄고 `입어 보기` 단추(꾸미기 화면 해당 탭). 시즌이면 간판에 리스·눈. '준비중..' 쪽지는 지운다. 내 캐릭터가 계단을 내려오는 장면은 그대로.
+  - 시즌 장식: `/api/shop`·로비 응답의 `season` 으로 매점·복도에 눈 내림 층(CSS `steps()`, 움직임 줄이기면 멈춤).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -436,6 +475,11 @@ password_resets(id PK, user_id→users, token_hash UNIQUE, created_at, expires_a
 notes(id PK, sender_id→users, recipient_id→users, body, created_at, read_at, sender_hidden 0|1, recipient_hidden 0|1)  -- F27
 notices(id PK, author_id→users, title, body, created_at, updated_at, removed_at)          -- F31
 coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸은 그대로, 판 11 전 기록은 1)
+-- 판 12 (2026-12-10, 2단계)
+characters.look_json TEXT     -- F34·F37 모습. 판 올릴 때 예전 preset_key·colors·accessory 로 채움
+characters.desk_json TEXT     -- F38 책상 (없으면 무료 기본)
+inventory(user_id→users, item_id TEXT, price_paid, bought_at, PK(user_id, item_id))   -- F35 가진 상품
+coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 amount 가 음수. CHECK 를 바꾸려고 표를 새로 만들어 옮긴다(SQLite)
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
 - 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
@@ -465,6 +509,9 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | 로그인 실패·잠금 | B3 | 같은 메시지(아이디 존재 여부 노출 안 함), 잠금은 남은 분 표시 |
 | 비밀번호 찾기 닫힘(`RESET_BY_MAIL_OPEN = False`, 2026-12-10) | B9·B19 | 찾기·다시 정하기 화면과 API 는 404, 로그인 화면에 링크 없음 |
 | 메일 서버 설정 없음·보내기 실패 | B19 | 화면은 늘 같은 안내(주소 등록 여부 노출 안 함), 설정이 없으면 찾기 화면에 '관리자에게 초기화를 부탁하세요', 실패는 로그에 종류만 |
+| 상품 사기: 없는 상품·진열 안 됨·이미 가짐·코인 모자람 (2026-12-10) | B20 | 404·400·409·400, 화면은 확인 창 안에 안내('n코인 더 필요해요' 등), 코인은 안 빠짐 |
+| 안 가진 상품을 입기·놓기, 없는 바탕 값 | B8 | 400 '아직 가지고 있지 않아요' / '없는 모양이에요' |
+| 상품·시즌 데이터 파일 형식 틀림 | B20 시작 시 | SystemExit + 틀린 줄 |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
 ## 6. 기능 ↔ 블록 매핑
@@ -501,6 +548,12 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | F30 진행 표정 | B10 |
 | F31 공지사항 | B18, B9, B10 |
 | F33 초대 링크 | B4, B9, B10 |
+| F34 캐릭터 바탕 고르기 | B8, B2(판 12), B9, B10 |
+| F35 상점 | B20, B9, B10 |
+| F36 오늘의 할인 | B20, B10 |
+| F37 캐릭터 치장 입기 | B8, B20, B9, B10 |
+| F38 내 책상 치장 | B8, B20, B9, B10 |
+| F39 시즌 | B20, B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -545,6 +598,13 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | Block | B18 notices | `tests/block/test_b18_notices.py` | 관리자만 쓰기·고치기·내리기, 길이, has_unread → 목록 열면 False, 내린 공지 빠짐 |
 | Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/password/*` 같은 답·CSRF, `/join/<code>` 로그인 이동·확인 화면·next 안전 검사(`//evil` 무시), 가입 뒤 `/me?welcome=1`, 쪽지·공지 API 권한 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `완료도` 글자 없음·`#progress-face`·`progressMood`, 블라인드 단추 aria-pressed·reduced-motion, 위 막대 쪽지·공지 단추, lobby.js 에 `new_for_me`, manage 에 `링크 복사`, me.html 환영 쪽지 |
+| Unit | 상점 규칙 (2단계) | `tests/unit/test_shop_rules.py` | daily_sales 같은 날 같음·30일 중 25일 이상 다름·2~3개·무료/시즌 밖 제외, sale_price 내림·최소 1, season_on 경계·해 넘김, 데이터 파일 검사(겹친 id·틀린 칸 SystemExit) |
+| Unit | 모습·책상 검사 (2단계) | `tests/unit/test_look_rules.py` | check_look 없는 값 거부·안 가진 상품 거부·사람/동물 무시 규칙·무료 값 통과, check_desk 같은 규칙 |
+| Block | B20 shop | `tests/block/test_b20_shop.py` | 사면 코인 줄고 장부 purchase 줄·inventory, 이미 가짐 409·코인 모자람 400·없는 상품 404·시즌 밖 400, 할인 날 값, shelf 의 owned·sale, 산 뒤 coins_of |
+| Block | B8 characters | `tests/block/test_b8_characters.py` | (더함) save_look·save_desk 저장·조회, 가진 것만, get_character 의 look·desk |
+| Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 11 → 12: 예전 캐릭터가 look 으로(종·머리·색·소품), 장부 줄 그대로, purchase 줄 넣기 |
+| Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop`·`/api/shop/buy` 로그인·CSRF·상태 코드, PUT `/api/me/character {look}`·`/api/me/desk`, 보드·로비 응답에 look·desk |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) 상품 데이터의 모든 id 가 그림 표(character.js·office.js)에 있음, 바탕 값 모두 그림 있음, me.html 탭 3개, shop.html 에 '준비중' 없음·진열대, 이펙트·자국·눈 내림 CSS 에 prefers-reduced-motion |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
@@ -569,6 +629,10 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 - **메일 인증 링크로 가입 확인** (F26): 주소가 진짜인지 확인되지만 가입이 한 단계 늘고 메일 설정이 없으면 가입을 못 한다. 이번에는 주소만 받는다.
 - **초대 코드를 해시로만 저장**: 담당자가 코드를 다시 볼 수 없어 새로 만들어야 한다. 코드는 교실 참여 권한일 뿐 비밀번호가 아니라 원문으로 두고 틀림 잠금으로 막는다.
 - **복도 사람들의 자리를 서버로 맞추기(위치 주고받기)**: 걷는 동안 0.5초 단위로 위치를 주고받아야 하고 폴링 3초로는 끊겨 보인다. 서버는 누가 있는지만 알고 움직임은 화면마다 그린다 (FEATURES 미정 18).
+- **상품을 DB 표로 두고 관리자 화면에서 고치기** (F35): 그림은 어차피 코드(픽셀 지도)에 있어 상품만 DB 에 있으면 그림 없는 상품이 생긴다. 데이터 파일 + Block 시험으로 id 와 그림을 맞춘다.
+- **옷을 자세마다 픽셀 지도로 따로 그리기** (F37): 옷 7 × 자세 6 이 넘는 그림이 필요하다. 몸 칸 다시 칠하기 규칙 + 작은 덧그림으로 한 번에 입힌다.
+- **정해진 색 팔레트** (F34, ASSETS): 도트 느낌은 더 맞지만 지금 쓰는 자유 색 고르기를 빼앗는다 (미정 30).
+- **할인을 서버가 매일 표에 적기**: 자정 작업(스케줄러)이 필요하다. 날짜 씨앗 순수 함수면 저장 없이 모두 같은 결과.
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
