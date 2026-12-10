@@ -89,9 +89,17 @@ def clean_email(text: str | None) -> str:
     return cleaned
 
 
-def _store_email(conn: sqlite3.Connection, user_id: int, email: str) -> None:
+def _optional_email(text: str | None) -> str | None:
+    """이메일은 선택이다 (2026-12-10 사용자 결정). 빈칸이면 None, 아니면 clean_email 규칙대로."""
+    if not (text or "").strip():
+        return None
+    return clean_email(text)
+
+
+def _store_email(conn: sqlite3.Connection, user_id: int, email: str | None) -> None:
+    """None 이면 이메일을 지운다. 겹침 검사는 주소가 있을 때만."""
     with transaction(conn):
-        taken = conn.execute(
+        taken = email is not None and conn.execute(
             "SELECT 1 FROM users WHERE email = ? AND id != ?", (email, user_id)
         ).fetchone()
         if taken:
@@ -123,10 +131,10 @@ def _insert_user(
 
 
 def signup(
-    conn: sqlite3.Connection, login_id: str, password: str, display_name: str, email: str
+    conn: sqlite3.Connection, login_id: str, password: str, display_name: str, email: str | None
 ) -> User:
-    """가입. 이메일은 비밀번호 찾기에 쓰여 꼭 받는다 (2026-12-10 F26)."""
-    cleaned_email = clean_email(email)
+    """가입. 이메일은 선택(나중에 비밀번호 찾기에 쓸 주소, 2026-12-10 F26)."""
+    cleaned_email = _optional_email(email)
     with transaction(conn):
         user = _insert_user(conn, login_id, password, display_name, is_admin=False)
         _store_email(conn, user.id, cleaned_email)
@@ -141,9 +149,11 @@ def email_of(conn: sqlite3.Connection, user_id: int) -> str | None:
 
 
 def set_email(conn: sqlite3.Connection, user_id: int, password: str, email: str) -> User:
-    """내 정보에서 이메일 넣기·고치기. 남이 내 자리에서 바꾸지 못하게 지금 비밀번호를 확인한다."""
+    """내 정보에서 이메일 넣기·고치기·지우기(빈칸).
+
+    남이 내 자리에서 바꾸지 못하게 지금 비밀번호를 확인한다."""
     _check_password(conn, user_id, password)
-    _store_email(conn, user_id, clean_email(email))
+    _store_email(conn, user_id, _optional_email(email))
     return get_user(conn, user_id)
 
 

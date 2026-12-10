@@ -9,7 +9,7 @@ from typing import Any
 
 from flask import current_app, g, jsonify, redirect, request, session, url_for
 
-from src import ai_keys
+from src import ai_keys, mailer
 from src.accounts import User, get_user, session_token
 from src.config import Settings
 from src.errors import NotFound, ValidationError
@@ -90,6 +90,17 @@ def json_body() -> dict:
     if not isinstance(body, dict):
         raise ValidationError("요청 본문은 JSON 객체여야 해요.")
     return body
+
+
+RESET_CLOSED_MESSAGE = (
+    "비밀번호 찾기는 지금 닫혀 있어요. 관리자에게 비밀번호 초기화를 부탁해 주세요."
+)
+
+
+def require_reset_open() -> None:
+    """메일로 비밀번호 찾기가 닫혀 있으면(B19 RESET_BY_MAIL_OPEN) 화면·API 모두 404."""
+    if not mailer.RESET_BY_MAIL_OPEN:
+        raise NotFound(RESET_CLOSED_MESSAGE)
 
 
 def get_str(body: dict, key: str, *, required: bool = True) -> str | None:

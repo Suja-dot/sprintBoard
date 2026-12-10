@@ -20,7 +20,7 @@
         <span class="spacer"></span>
         <a href="{{ url_for('pages.signup', next=next_path) if next_path else url_for('pages.signup') }}">처음이에요 (가입)</a>
       </div>
-      <p class="hint auth-forgot"><a href="{{ url_for('pages.forgot') }}">비밀번호를 잊었어요</a></p>
+      {% if reset_open %}<p class="hint auth-forgot"><a href="{{ url_for('pages.forgot') }}">비밀번호를 잊었어요</a></p>{% endif %}
     </form>
   </div>
 </main>

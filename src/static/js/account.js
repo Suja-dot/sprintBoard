@@ -37,7 +37,7 @@ async function changePassword(event) {
 }
 
 function showEmail(email) {
-  $("email-now").textContent = email ? `지금 이메일: ${email}` : "등록한 이메일이 없어요. 비밀번호를 잊으면 관리자에게 부탁해야 해요.";
+  $("email-now").textContent = email ? `지금 이메일: ${email}` : "등록한 이메일이 없어요.";
 }
 
 async function changeEmail(event) {
@@ -49,7 +49,7 @@ async function changeEmail(event) {
     });
     event.target.reset();
     showEmail(email);
-    toast("이메일을 바꿨어요.");
+    toast(email ? "이메일을 바꿨어요." : "이메일을 지웠어요.");
   } catch (error) {
     showError($("email-error"), error);
   }

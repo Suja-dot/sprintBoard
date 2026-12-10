@@ -16,6 +16,7 @@ from src.routes.common import (
     json_body,
     login_api,
     me,
+    require_reset_open,
     settings,
     start_session,
 )
@@ -37,7 +38,7 @@ def signup():
         get_str(body, "login_id"),
         get_str(body, "password"),
         get_str(body, "name"),
-        get_str(body, "email"),
+        get_str(body, "email", required=False),
     )
     start_session(user.id)
     return jsonify({"user": user.public()}), 201
@@ -150,7 +151,8 @@ def run_in_background(task: Callable[[], object]) -> None:
 def forgot_password():
     """{"email"} → 등록 여부와 상관없이 늘 같은 답.
 
-    메일 설정이 없으면 mail: false (화면은 '관리자에게 부탁하세요')."""
+    메일 설정이 없으면 mail: false (화면은 '관리자에게 부탁하세요'). 기능이 닫혀 있으면 404."""
+    require_reset_open()
     email = get_str(json_body(), "email")
     current = settings()
     if not mailer.mail_ready(current):
@@ -166,6 +168,7 @@ def forgot_password():
 @bp.post("/api/password/reset")
 def reset_password():
     """{"token", "password"} — 메일 링크로 비밀번호 다시 정하기. 성공하면 로그인 화면으로 간다."""
+    require_reset_open()
     body = json_body()
     accounts.reset_password(conn(), get_str(body, "token"), get_str(body, "password"), utc_now())
     session.clear()

@@ -68,3 +68,4 @@ def test_clean_email_trims_and_lowers(raw, expected):
 def test_clean_email_rejects(raw):
     with pytest.raises(ValidationError):
         accounts.clean_email(raw)
+

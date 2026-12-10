@@ -9,7 +9,15 @@ from src.db import utc_now
 from src.errors import NotFound, PermissionDenied, ValidationError
 from src.report import build_report
 from src.report_llm import with_llm
-from src.routes.common import conn, current_user, login_page, me, my_ai_key, settings
+from src.routes.common import (
+    conn,
+    current_user,
+    login_page,
+    me,
+    my_ai_key,
+    require_reset_open,
+    settings,
+)
 
 bp = Blueprint("pages", __name__)
 
@@ -40,7 +48,7 @@ def _guest_only(template: str, **context):
 
 @bp.get("/login")
 def login():
-    return _guest_only("login.html")
+    return _guest_only("login.html", reset_open=mailer.RESET_BY_MAIL_OPEN)
 
 
 @bp.get("/signup")
@@ -51,6 +59,7 @@ def signup():
 @bp.get("/forgot")
 def forgot():
     """비밀번호 찾기 (F26). 메일 설정이 없으면 '관리자에게 초기화를 부탁하세요'만 보인다."""
+    require_reset_open()
     return _guest_only("forgot.html", mail_ready=mailer.mail_ready(settings()))
 
 
@@ -60,6 +69,7 @@ def reset():
 
     다른 기기에서 로그인된 채 링크를 열어도 쓸 수 있게 로그인 여부와 상관없이 보인다
     (바꾸면 API 가 세션을 끊는다)."""
+    require_reset_open()
     return render_template("reset.html", page="auth", user=None)
 
 

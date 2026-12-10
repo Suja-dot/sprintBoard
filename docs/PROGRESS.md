@@ -3,9 +3,9 @@
 > 다른 AI·개발자가 이 파일만 읽고 이어서 작업할 수 있게 유지한다. 작업할 때마다 갱신한다.
 
 ## 현재 상태
-- 단계: 승인 대기 — 비밀번호 찾기(F26 메일 링크) 임시로 닫기 설계 변경(2026-12-10 사용자 요청). 1단계(버그 3 + F26~F31·F33)는 구현·커밋 완료(3677c66a). 2·3단계는 각자 설계 승인 뒤 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
+- 단계: 완료 — 오픈 리뷰 1단계(버그 3 + F26~F31·F33) 3677c66a, 같은 날 비밀번호 찾기 임시로 닫기·이메일 선택(재승인 60a79d38f7400493) 반영. 2·3단계는 각자 설계 승인 뒤 <!-- 설계 중 | 승인 대기 | 구현 중 | 완료 | 보류 -->
 - 마지막 갱신: 2026-12-10
-- 요약: 설계대로 B1~B19 구현(B16 은 보류), 2026-12-10 오픈 리뷰 1단계(DB 판 11: 이메일·비밀번호 찾기 메일·쪽지·공지·새 일 알림·초대 링크·메모판 블라인드·진행 표정·완료자=담당자·코인 3·2·1·메모 옮기기 버그), Unit 156·Block 300 통과(코드 리뷰 반영 뒤), 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
+- 요약: 설계대로 B1~B19 구현(B16 은 보류), 2026-12-10 오픈 리뷰 1단계(DB 판 11: 이메일·비밀번호 찾기 메일·쪽지·공지·새 일 알림·초대 링크·메모판 블라인드·진행 표정·완료자=담당자·코인 3·2·1·메모 옮기기 버그), Unit 157·Block 302 통과(비밀번호 찾기 닫기·이메일 선택 뒤), 2026-12-05~06 사용자 요청 반영(검증중 칸 없앰·댓글·쓰레기통 비우기·코인·매점·복도 개편 등), 2026-12-07 초대 코드 참여·내 교실만·복도에 함께 있기(DB 판 10), r2p ruff 규칙 통과, Unit 142·Block 240 통과, 헤드리스 브라우저로 화면 확인
 
 ## 기능 진행
 | ID | 기능 | 상태 | 비고 |
@@ -34,7 +34,7 @@
 | F20 | 스프린트 정리 (프린터기) | 완료 | `src/report.py`·`report_llm.py`, `/p/<id>/sprints/<sid>/report`, A4 1장(PDF 확인) |
 | F19 | 메모판 | 완료 | 익명 기본, 쓴 사람·담당자·관리자만 떼기, 50장 상한. 12-10: 옮기기 버그 고침(아래 결정 사항), 크게 보기·쓰기 글자 16→14px |
 | F25 | 복도에 함께 있기 | 완료 | `presence.hall_here·hall_leave·hall_people`(판 10 `hall_presence`, 15초), `/api/hall/here`·`/api/hall/leave`, `src/static/js/hall-people.js`(idle·walk·chat, 쪽마다 최대 12명, 클릭은 아래 문으로 넘김), office.css `.hall-people`·`.hall-person` |
-| F26 | 이메일·비밀번호 찾기 | 완료 (메일 실발송 미확인) | 가입 이메일 필수(`accounts.clean_email`, 부분 UNIQUE), 내 정보 이메일 바꾸기(비밀번호 확인), `/forgot`·`/reset?token=`, `POST /api/password/forgot`(늘 같은 답, 메일은 백그라운드 스레드)·`/api/password/reset`, `src/mailer.py`(STARTTLS·465 SSL, 15초). 메일 설정(SMTP_*·PUBLIC_URL)이 없으면 찾기 화면은 '관리자에게 부탁하세요' |
+| F26 | 이메일·비밀번호 찾기 | 완료 — **찾기는 임시로 닫힘**(`mailer.RESET_BY_MAIL_OPEN = False`: 로그인 화면 링크 없음, `/forgot`·`/reset`·두 API 404 — `routes.common.require_reset_open`), 메일 실발송 미확인 | 가입 이메일 **선택**(`accounts._optional_email`, 빈칸이면 없음·내 정보에서 빈칸이면 지움, 부분 UNIQUE), 내 정보 이메일 바꾸기(비밀번호 확인), `/forgot`·`/reset?token=`, `POST /api/password/forgot`(늘 같은 답, 메일은 백그라운드 스레드)·`/api/password/reset`, `src/mailer.py`(STARTTLS·465 SSL, 15초). 메일 설정(SMTP_*·PUBLIC_URL)이 없으면 찾기 화면은 '관리자에게 부탁하세요' |
 | F27 | 쪽지 | 완료 | `src/notes.py`(같은 교실만·관리자 예외, 200자, 10분 30통, 지우기는 내 쪽지함만), `src/routes/notes_api.py`, 위 막대 편지 단추·`notes.js`(15초 폴링, 받은·보낸·쓰기) |
 | F28 | 새 일 알림 | 완료 | `projects.NEW_FOR_ME_SQL`·`mark_board_seen`(보드를 받을 때), `lobby.js` 문 위 `새 일 n` 쪽지 |
 | F29 | 메모판 블라인드 | 완료 | `office.html` `.memo-blind`·`#memo-blind-cord`, `memo-board.js` initBlind(localStorage `memo-blind:<id>`, 목록 inert) |
@@ -47,6 +47,7 @@
 | 구분 | 명령 | 결과 | 일시 |
 |---|---|---|---|
 | 게이트 (12-10, 1단계 전체) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수(SMTP·PUBLIC_URL 포함)·ruff·pylint 중복·unit·block 모두 PASS (코드 리뷰 반영 뒤 다시) | 2026-12-10 |
+| 게이트 (12-10, 찾기 닫기·이메일 선택) | `.claude/hooks/run-tests.sh TeamOffice/sprintBoard` | 환경변수·ruff·pylint 중복·unit 157·block 302 모두 PASS (code-reviewer 🔴 없음, 🟡 반영: 설계에 없는 공개 함수를 `accounts._optional_email` 로). 화면(Playwright, 1440·390px): 로그인에 찾기 링크 없음, `/forgot` 404 안내, 이메일 없이 가입 → 환영 화면, 내 정보 '등록한 이메일이 없어요', JS 오류 없음 | 2026-12-10 |
 | Unit / Block (12-10) | `.venv/bin/python -m pytest -q tests/unit` / `tests/block` | 156 passed / 300 passed (코드 리뷰 반영 뒤. 메일 보내기 시험을 unit → `tests/block/test_b19_mailer.py` 로 옮김) | 2026-12-10 |
 | 화면 (1단계) | 스크래치 ui_phase1.py·memo_move.py·memo_touch.py·memo_poll.py (Playwright headless Chromium, 임시 DB·포트 18765, 1440·390px) | 가입(이메일칸)·찾기 화면, 복도 `새 일 1` 쪽지, 쪽지 창(받은·쓰기)·읽음·뱃지, 공지 창·빨간 점, 교실 진행 표정·블라인드 내리기(목록 inert)·새로고침 뒤 기억, 가입 뒤 `/me?welcome=1`, 초대 링크: 손님→로그인 next→가입→환영→확인 화면→참여→교실, 참여자는 바로 교실. 메모 옮기기: 마우스·터치(CDP 길게 누르기) 끌기·새로고침 뒤 자리 유지, 누른 채 다른 사람이 보드를 바꿔도 따라옴(예전 코드는 안 따라옴을 같은 스크립트로 확인). JS 오류 없음 | 2026-12-10 |
 | 화면 (리뷰 반영 뒤 교실 회귀) | 스크래치 wander_check.py (임시 DB·포트 5907, 1440px) | 교실 돌아다니기 5명·걷기 보임·`#wander` 는 absolute·z-index 3 그대로, JS 오류 없음 | 2026-12-07 |
@@ -72,7 +73,7 @@
 수동 확인 못 한 것: 실제 휴대폰 터치 드래그(390px 화면은 헤드리스로만 봄), 두 브라우저 동시 반영(폴링 코드·버전 증가는 Block 시험으로만), Cloudflare 터널로 외부(LTE) 접속, 실제 Anthropic API 호출(가짜 client 로만 시험).
 
 ## 결정 사항·변경 이력
-- 2026-12-10: 사용자 요청 '이메일로 비밀번호 찾기는 우선 임시로 닫아줘' — FEATURES F26·DESIGN B19 에 `RESET_BY_MAIL_OPEN = False`(코드 상수) 로 닫기를 적고 재승인 대기. 닫으면: 로그인 화면 링크 숨김, `/forgot`·`/reset`·찾기·다시 정하기 API 404, 가입·내 정보 안내 글 바꿈. 사용자 결정(같은 날): 이메일은 필수에서 **선택**으로(가입에 없어도 됨, 내 정보에서 빈칸이면 지움)
+- 2026-12-10: 사용자 요청 '이메일로 비밀번호 찾기는 우선 임시로 닫아줘' — FEATURES F26·DESIGN B19 에 `RESET_BY_MAIL_OPEN = False`(코드 상수) 로 닫기를 적고 재승인(60a79d38f7400493) 뒤 구현. 다시 열려면 상수를 True 로 바꾸고 FEATURES F26 의 '임시로 닫는다' 문구를 고쳐 재승인 — 찾기 시험은 지금 상수를 True 로 바꿔 끼워(monkeypatch) 돌고 있어 열어도 그대로 쓸 수 있다. 닫으면: 로그인 화면 링크 숨김, `/forgot`·`/reset`·찾기·다시 정하기 API 404, 가입·내 정보 안내 글 바꿈. 사용자 결정(같은 날): 이메일은 필수에서 **선택**으로(가입에 없어도 됨, 내 정보에서 빈칸이면 지움)
 - 2026-12-10 코드 리뷰 반영(🔴 없음): (1) `/reset` 은 로그인된 채 메일 링크를 열어도 보이게(바꾸면 세션 끊김). (2) 쪽지 `before` 는 아스키 숫자·`notes.NEWEST`(2**62) 이하만 — '²'·아주 큰 수가 500 내던 것 400 으로. (3) 답장 단추는 보낸 사람이 지금 쪽지를 쓸 수 있는 사람(받는 사람 목록)일 때만 — 관리자·반을 떠난 사람에게 답장하면 403. (4) notes.js: 응답을 기다리는 사이 탭을 옮기면 늦은 응답을 버림, 쪽지 한 쪽 크기 상수 PAGE_SIZE. (5) 시각 글자 `db.iso()` 하나로(accounts·notices·notes). (6) mailer 를 설계(B19)에 맞춤: `send -> None`, `send_reset_mail(settings, to, token, display_name)` 을 라우트가 백그라운드에서 부름, STARTTLS 실패 때 연결 닫기, 블록 시험 `test_b19_mailer.py`(가짜 SMTP). (7) 재설정 토큰 길이 상한 `MAX_TOKEN_LEN`(128)을 비밀번호 상한과 따로. 사용자 판단으로 남긴 것: 가입·이메일 바꾸기의 '이미 다른 계정이 쓰는 이메일' 안내가 주소 등록 여부를 알려 줌, 틀린 초대 링크 GET 도 잠금 횟수에 들어감(남이 링크로 잠금을 걸 수 있음), 메모 위에서는 터치 스크롤이 안 됨(touch-action none), 완료 전에 급함을 올려 코인을 더 받을 수 있음, 이메일을 바꿔도 이미 보낸 재설정 링크는 30분 동안 유효
 - 2026-12-10: 오픈 리뷰 1단계 구현 (재승인 d60ac36063ea5df0 설계대로). 메모 옮기기 버그 원인: 메모를 누른 채(끌기 시작 전, 터치는 길게 누르기 0.28초 동안) 보드가 다시 그려지면(다른 사람의 변경·쓰는 중 신호로 판 버전이 바뀌어 3초 폴링이 보드를 다시 받음) 손에 든 메모 노드가 새 노드로 바뀌어 화면의 메모가 따라오지 않고, 놓으면 엉뚱한 자리로 옮겨졌다 — `render` 가 누르고 있는 동안(`moving`)은 새 보드를 `held` 에 두고 놓은 뒤 그리게 고침. 함께 `.memo { touch-action: none }`(브라우저가 터치 손짓을 스크롤로 가져가 pointercancel 로 끊는 것 막기). 메모 글자는 작은 포스트잇이 이미 12px 이라 '본문'인 크게 보기·쓰기 창을 16→14px 로. 쓰레기통 비우기(미정 21): 참여자에게도 단추를 보이되 꺼 두고 '담당자만 비울 수 있어요'. 초대 링크로 이미 참여한 사람은 확인 화면 없이 교실로. `mailer.reset_mail(to, link, display_name)` 은 설계대로 세 인자, 보내는 주소는 `send` 가 설정에서 붙인다. `notices.edit_notice` 는 설계대로 제목·본문 인자(ruff PLR0913·0917 noqa)
 - 2026-12-10: 로컬 모델 시험(`TeamOffice/localLlmFeasibility`)도 사용자 결정으로 보류. sprintBoard 1단계는 F32 를 뺀 설계의 재승인(`승인 TeamOffice/sprintBoard`)을 기다린다. 작업 중인 코드(판 11·이메일·비밀번호 찾기 도메인·mailer)와 이 기록 줄은 재승인 전 가드가 스테이징을 막아 커밋 전 상태로 둔다 — 재승인 뒤 1단계 전체와 함께 커밋

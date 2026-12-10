@@ -17,11 +17,14 @@ log = logging.getLogger(__name__)
 SMTP_SSL_PORT = 465
 SMTP_TIMEOUT_S = 15
 RESET_SUBJECT = "[TeamSchool] 비밀번호 다시 정하기"
+# 2026-12-10 사용자 결정: 메일로 비밀번호 찾기는 임시로 닫는다. 메일 설정을 넣어도 실수로 열리지
+# 않게 환경변수가 아닌 코드 상수로 둔다. 다시 열 때는 True 로 (설계 재승인).
+RESET_BY_MAIL_OPEN = False
 
 
 def mail_ready(settings: Settings) -> bool:
-    """메일 계정과 링크에 쓸 공개 주소가 모두 있어야 비밀번호 찾기 메일을 보낼 수 있다."""
-    return settings.smtp is not None and settings.public_url is not None
+    """기능이 열려 있고 메일 계정·링크에 쓸 공개 주소가 모두 있어야 찾기 메일을 보낸다."""
+    return RESET_BY_MAIL_OPEN and settings.smtp is not None and settings.public_url is not None
 
 
 def reset_link(public_url: str, token: str) -> str:

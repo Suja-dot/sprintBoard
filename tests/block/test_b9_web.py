@@ -28,19 +28,19 @@ def test_signup_logs_in(app):
         headers=HEADERS,
         json={"login_id": "newbie", "password": PASSWORD, "name": "새내기"},
     )
-    assert response.status_code == 400  # 이메일은 꼭 받는다 (F26)
-    response = client.post(
-        "/api/signup",
-        headers=HEADERS,
-        json={
-            "login_id": "newbie",
-            "password": PASSWORD,
-            "name": "새내기",
-            "email": " NewBie@Example.com ",
-        },
-    )
-    assert response.status_code == 201
-    assert client.get("/api/me").get_json()["user"]["name"] == "새내기"
+    assert response.status_code == 201  # 이메일은 선택 (2026-12-10)
+    me_now = client.get("/api/me").get_json()
+    assert me_now["user"]["name"] == "새내기" and me_now["email"] is None
+
+
+def test_signup_email_checked_when_given(app):
+    client = app.test_client()
+    signup = {"login_id": "mailer", "password": PASSWORD, "name": "메일"}
+    bad = client.post("/api/signup", headers=HEADERS, json={**signup, "email": "not-mail"})
+    assert bad.status_code == 400
+    good = client.post("/api/signup", headers=HEADERS, json={**signup, "email": " A@Example.com "})
+    assert good.status_code == 201
+    assert client.get("/api/me").get_json()["email"] == "a@example.com"
 
 
 def test_wrong_password_400(app):
@@ -775,6 +775,7 @@ def _mail_app(tmp_path, monkeypatch):
     smtp = SmtpSettings("smtp.example.com", 587, "bot", "pw", "bot@example.com")
     settings = replace(make_settings(tmp_path), smtp=smtp, public_url="https://school.example")
     sent = []
+    monkeypatch.setattr(mailer, "RESET_BY_MAIL_OPEN", True)
     monkeypatch.setattr(account_api, "run_in_background", lambda task: task())
     monkeypatch.setattr(mailer, "send", lambda _settings, message: sent.append(message))
     application = create_app(settings)
@@ -813,7 +814,24 @@ def test_forgot_gives_same_answer_and_mails_link(tmp_path, monkeypatch):
     assert again.status_code == 400
 
 
-def test_forgot_without_mail_settings_says_ask_admin(app):
+def test_reset_by_mail_closed_by_default(app):
+    """2026-12-10 사용자 결정: 메일로 비밀번호 찾기는 임시로 닫혀 있다."""
+    client = app.test_client()
+    assert "비밀번호를 잊었어요" not in client.get("/login").get_data(as_text=True)
+    assert client.get("/forgot").status_code == 404
+    assert client.get("/reset?token=x").status_code == 404
+    forgot = client.post("/api/password/forgot", headers=HEADERS, json={"email": "a@b.co"})
+    reset = client.post(
+        "/api/password/reset", headers=HEADERS, json={"token": "x", "password": "brand-new-pw"}
+    )
+    assert forgot.status_code == reset.status_code == 404
+    assert "관리자에게" in forgot.get_json()["error"]
+
+
+def test_forgot_without_mail_settings_says_ask_admin(app, monkeypatch):
+    from src import mailer
+
+    monkeypatch.setattr(mailer, "RESET_BY_MAIL_OPEN", True)
     client = app.test_client()
     response = client.post("/api/password/forgot", headers=HEADERS, json={"email": "a@b.co"})
     assert response.get_json() == {"ok": True, "mail": False}
@@ -836,6 +854,9 @@ def test_my_email_in_me_and_change(app):
         "/api/me/email", headers=HEADERS, json={"password": PASSWORD, "email": "M2@example.com"}
     )
     assert changed.get_json() == {"email": "m2@example.com"}
+    blank = {"password": PASSWORD, "email": " "}
+    cleared = client.put("/api/me/email", headers=HEADERS, json=blank)
+    assert cleared.get_json() == {"email": None}
 
 
 def _invite_code(app):

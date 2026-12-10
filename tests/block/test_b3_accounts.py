@@ -117,9 +117,12 @@ def test_change_display_name_keeps_login_id(conn):
 
 
 # --- 이메일·비밀번호 찾기 (F26) ------------------------------------------------------------------
-def test_signup_needs_unique_email(conn):
-    with pytest.raises(ValidationError):
-        accounts.signup(conn, "nomail", PASSWORD, "메일없음", "")
+def test_signup_email_optional_but_unique(conn):
+    nomail = accounts.signup(conn, "nomail", PASSWORD, "메일없음", "")
+    other = accounts.signup(conn, "nomail2", PASSWORD, "메일없음2", None)
+    assert accounts.email_of(conn, nomail.id) is None and accounts.email_of(conn, other.id) is None
+    with pytest.raises(ValidationError, match="모양"):
+        accounts.signup(conn, "badmail", PASSWORD, "틀린메일", "not-mail")
     accounts.signup(conn, "first", PASSWORD, "첫째", "Same@Example.com")
     with pytest.raises(ValidationError, match="이메일"):
         accounts.signup(conn, "second", PASSWORD, "둘째", "same@example.com")
@@ -136,6 +139,8 @@ def test_set_email_checks_password(conn, people):
     assert accounts.email_of(conn, member.id) == "new@example.com"
     with pytest.raises(ValidationError):
         accounts.set_email(conn, member.id, PASSWORD, "owner@example.com")
+    accounts.set_email(conn, member.id, PASSWORD, "  ")  # 빈칸이면 지운다
+    assert accounts.email_of(conn, member.id) is None
 
 
 def test_reset_request_unknown_or_inactive_gives_nothing(conn, people):
