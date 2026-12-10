@@ -85,7 +85,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치: `src/accounts.py`, `src/manage.py`(첫 관리자 만들기 CLI)
 - 공개 인터페이스:
   ```
-  signup(conn, login_id, password, display_name, email) -> User    # 아이디 4~20자 영숫자·_, 비밀번호 8자 이상, 이메일 필수·겹치면 ValidationError (2026-12-10)
+  signup(conn, login_id, password, display_name, email) -> User    # 아이디 4~20자 영숫자·_, 비밀번호 8자 이상, 이메일은 선택(빈칸이면 없음)·형식 틀리거나 겹치면 ValidationError (2026-12-10)
       # 인자 5개 그대로(ruff max-args 5 안)
   clean_email(text) -> str                       # 순수 함수: 앞뒤 공백 제거·소문자, 254자, `이름@도메인.끝` 모양만
   set_email(conn, user_id, password, email) -> User   # 내 정보에서 넣기·고치기, 지금 비밀번호 확인
@@ -310,7 +310,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   mail_ready(settings) -> bool                          # RESET_BY_MAIL_OPEN 이 False 면 설정과 상관없이 False
   RESET_BY_MAIL_OPEN: bool = False                      # 2026-12-10 사용자 결정: 비밀번호 찾기를 임시로 닫음
   ```
-- 닫혀 있을 때(`RESET_BY_MAIL_OPEN = False`): B9 는 `/forgot`·`/reset`·POST `/api/password/forgot`·`/api/password/reset` 을 404 로 돌리고, B10 로그인 화면은 `비밀번호를 잊었어요` 를 그리지 않는다. 이메일 받기·고치기(B3·`/api/me/email`)는 그대로. 환경변수 대신 코드 상수로 둔 이유: 비밀이 아니고 환경마다 다르지 않은 '기능을 열지 말지' 결정이라서, 그리고 메일 설정을 넣어도 실수로 열리지 않게
+- 닫혀 있을 때(`RESET_BY_MAIL_OPEN = False`): B9 는 `/forgot`·`/reset`·POST `/api/password/forgot`·`/api/password/reset` 을 404 로 돌리고, B10 로그인 화면은 `비밀번호를 잊었어요` 를 그리지 않는다. 이메일 받기·고치기(B3·`/api/me/email`)는 선택으로 그대로(빈칸이면 지움, `set_email` 이 빈 값을 NULL 로). 환경변수 대신 코드 상수로 둔 이유: 비밀이 아니고 환경마다 다르지 않은 '기능을 열지 말지' 결정이라서, 그리고 메일 설정을 넣어도 실수로 열리지 않게
 - 의존: B1
 
 ### B9. web
@@ -337,7 +337,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/p/<id>/sprints/<sid>/report[?ai=1]` | 스프린트 정리 보고서 페이지(A4 인쇄용, 서버에서 그림). ai=1 이면 LLM 총평 시도 — `Sec-Fetch-Site` 가 cross-site·same-site 면 무시(다른 사이트 링크로 호출 유도 방지) |
   | GET `/avatars/<user_id>.png` | 업로드 얼굴 (같은 프로젝트 멤버 또는 본인만) |
   | (2026-12-10) GET `/forgot` `/reset?token=` · POST `/api/password/forgot {email}` → 늘 같은 답 · POST `/api/password/reset {token, password}` | 비밀번호 찾기 (F26, 로그인 없이) |
-  | POST `/api/signup` 에 `email` (필수) · PUT `/api/me/email {password, email}` | 이메일 (F26) |
+  | POST `/api/signup` 에 `email` (선택) · PUT `/api/me/email {password, email}` | 이메일 (F26) |
   | GET `/api/notes?box=inbox\|sent&before=` · POST `/api/notes {to, body}` · POST `/api/notes/<id>/read` · DELETE `/api/notes/<id>` · GET `/api/notes/unread` → `{unread, notices}` · GET `/api/notes/recipients` | 쪽지 (F27). `unread` 폴링 응답에 공지 새 점(`notices: bool`)도 함께 |
   | GET `/api/notices` · POST `/api/admin/notices` · PATCH/DELETE `/api/admin/notices/<id>` | 공지사항 (F31) |
   | GET `/join/<code>` | 초대 링크 확인 화면 (F33). 로그인 안 했으면 `/login?next=/join/<code>` |
@@ -537,7 +537,7 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | 페이지 HTML 에 보드 뼈대·스크립트·토큰 CSS 가 실리고 `|safe` 없음(템플릿 검사). 드래그·애니메이션은 아래 수동 확인 |
 | Unit | 이메일·토큰 | `tests/unit/test_accounts_rules.py` | (더함) 이메일 형식·정규화, 토큰 만료 계산 |
 | Unit | 메일 | `tests/unit/test_mailer.py` | 재설정 메일 제목·받는 사람·링크·HTML 아님, 설정 빠지면 mail_ready False |
-| Block | B3 accounts | `tests/block/test_b3_accounts.py` | (더함) 가입 이메일 필수·겹침, set_email 비밀번호 확인, 재설정 요청·1시간 3번·없는 주소, 토큰으로 바꾸기·예전 세션 끊김·잠금 풀림·두 번 못 씀·만료, DB 에 토큰 원문 없음 |
+| Block | B3 accounts | `tests/block/test_b3_accounts.py` | (더함) 가입 이메일 선택(없어도 가입)·형식·겹침, set_email 빈 값이면 지움, set_email 비밀번호 확인, 재설정 요청·1시간 3번·없는 주소, 토큰으로 바꾸기·예전 세션 끊김·잠금 풀림·두 번 못 씀·만료, DB 에 토큰 원문 없음 |
 | Block | B6 board | `tests/block/test_b6_board.py` | (더함) 남이 대신 완료하면 completed_by = 담당자·이력 actor = 옮긴 사람, 담당자 없이 완료면 옮긴 사람 |
 | Block | B15 coins | `tests/block/test_b15_coins.py` | (바꿈) 우선순위 1·2·3 → 3·2·1개, 대신 완료하면 담당자에게, 판 11 전 기록 그대로 |
 | Block | B4 projects | `tests/block/test_b4_projects.py` | (더함) new_for_me: 남이 나를 담당 → 1, 보드 받으면 0, 내가 스스로 맡음·버림·완료는 0. invite_preview: 맞으면 이름·참여 안 됨, 틀리면 틀림 횟수 |
