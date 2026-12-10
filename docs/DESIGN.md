@@ -307,8 +307,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   ```
   reset_mail(to, link, display_name) -> EmailMessage    # 순수 함수: 제목 '[TeamSchool] 비밀번호 다시 정하기', 글 본문(HTML 아님), 30분 안내
   send(settings, message) -> None                       # smtplib STARTTLS(587)·SSL(465), 시간 제한 15초, 실패는 로그에 종류만
-  mail_ready(settings) -> bool
+  mail_ready(settings) -> bool                          # RESET_BY_MAIL_OPEN 이 False 면 설정과 상관없이 False
+  RESET_BY_MAIL_OPEN: bool = False                      # 2026-12-10 사용자 결정: 비밀번호 찾기를 임시로 닫음
   ```
+- 닫혀 있을 때(`RESET_BY_MAIL_OPEN = False`): B9 는 `/forgot`·`/reset`·POST `/api/password/forgot`·`/api/password/reset` 을 404 로 돌리고, B10 로그인 화면은 `비밀번호를 잊었어요` 를 그리지 않는다. 이메일 받기·고치기(B3·`/api/me/email`)는 그대로. 환경변수 대신 코드 상수로 둔 이유: 비밀이 아니고 환경마다 다르지 않은 '기능을 열지 말지' 결정이라서, 그리고 메일 설정을 넣어도 실수로 열리지 않게
 - 의존: B1
 
 ### B9. web
@@ -461,6 +463,7 @@ coin_ledger.amount            -- 완료 코인이 우선순위별 3·2·1 (칸�
 | 업로드 크기 초과·이미지 아님 | B9(MAX_CONTENT_LENGTH)·B8 | 413/400 |
 | LLM 호출 실패·형식 틀림·키 없음 | B7 | 규칙 파서로 대체, 응답 `fallback_reason` 으로 화면에 표시 (예외 삼키지 않고 로그에 종류만) |
 | 로그인 실패·잠금 | B3 | 같은 메시지(아이디 존재 여부 노출 안 함), 잠금은 남은 분 표시 |
+| 비밀번호 찾기 닫힘(`RESET_BY_MAIL_OPEN = False`, 2026-12-10) | B9·B19 | 찾기·다시 정하기 화면과 API 는 404, 로그인 화면에 링크 없음 |
 | 메일 서버 설정 없음·보내기 실패 | B19 | 화면은 늘 같은 안내(주소 등록 여부 노출 안 함), 설정이 없으면 찾기 화면에 '관리자에게 초기화를 부탁하세요', 실패는 로그에 종류만 |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
