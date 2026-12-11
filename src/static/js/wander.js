@@ -15,7 +15,8 @@
 import { el } from "./api.js";
 import { drawCharacter } from "./character.js";
 import { drawProp } from "./room-view.js";
-import { between, forEachReady, pathLength, placeAt, removeWalker, WALK_POSES, walkPath, weightedChoice } from "./walk.js";
+import { between, forEachReady, LANE_EPS_PX as EPS, pathLength, pick, placeAt, removeWalker, WALK_POSES, walkPath,
+  watchResize, weightedChoice } from "./walk.js";
 
 const TICK_MS = 800;
 const STAY_MS = { think: [9000, 16000], look: [7000, 12000], roam: [8000, 15000], chat: [14000, 22000],
@@ -31,7 +32,7 @@ const USES = {
   water_cooler: { seats: 1, at: "side", pose: "standing-side", mood: "drink", left: true, stay: [4000, 6000] },
   bookshelf: { seats: 1, at: "front", pose: "standing", stay: [2500, 4000], then: { pose: "reading", stay: [8000, 14000] } },
   big_plant: { seats: 1, at: "side", pose: "standing-side", mood: "water", left: true, stay: [5000, 8000] },
-  fireplace: { seats: 2, at: "front", pose: "warming", stay: [8000, 14000] },
+  fireplace: { seats: 1, at: "front", pose: "warming", stay: [8000, 14000] },
 };
 const MOOD_CLASSES = { think: "thinking", look: "looking", chat: "talking", cheer: "cheering", drink: "drinking",
   water: "watering", pet: "petting" };
@@ -46,7 +47,6 @@ const CHEER_MS = 3500;            // 할 일을 끝내고 만세하는 동안
 const WALK_SPEED_REM = 2.8;
 const MAX_TRIP_REM = 24;          // 바닥을 돌아다닐 때는 이 거리 안쪽 자리를 고른다 (멀리 가로지르지 않게)
 const MAX_WALK_S = 7;             // 보드 앞까지처럼 먼 길도 이 안에 닿게 걸음을 조금 재촉한다
-const RESIZE_SETTLE_MS = 200;
 const SPOT_TRIES = 8;
 const PERSONAL_SPACE_REM = 4.5;  // 서로 이만큼은 떨어져 선다
 const CROWDED_REM = 3;           // 이보다 붙어야 하면 붐비니 다른 데로 (좁은 화면)
@@ -54,10 +54,8 @@ const CHAT_GAP_REM = 2.2;        // 마주 보고 이야기할 때 둘 사이 �
 const LANE_TOP_REM = 3;          // 세로 통로에 멈춰 설 때 보드 앞 통로에서 이만큼은 내려온다
 const EXIT_SPEED_REM = 4.5;  // 나갈 때는 평소보다 조금 빠른 걸음으로
 const EXIT_MAX_S = 3.2;      // 아무리 멀어도 이 안에 나간다
-const EPS = 2;              // 통로 위에 있는지 볼 때의 오차(px)
 
 const spread = (range) => (range.x1 > range.x0 ? between(range.x0, range.x1) : (range.x0 + range.x1) / 2);
-const pick = (items) => items[Math.floor(Math.random() * items.length)];
 
 // 가장 덜 돌아가는 통로: from 에서 통로까지 + 통로에서 to 까지가 가장 짧은 것
 function nearestVia(values, from, to) {
@@ -306,7 +304,10 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
   function useSpot(walker, id, use, piece) {
     if (use.at === "front") return { target: piece.front };
     if (use.at === "side") return { target: piece.side };
-    const taken = [...people.values()].filter((other) => other !== walker && other.use === id).map((other) => other.x);
+    // 앉은 사람은 지금 자리, 걸어가는 중인 사람은 고른 자리(seatX)를 빼고 고른다
+    const taken = [...people.values()].filter((other) => other !== walker)
+      .map((other) => (other.use === id ? other.x : other.heading === id ? other.seatX : null))
+      .filter((x) => x !== null && x !== undefined);
     const seat = piece.seats.find((spot) => !taken.some((x) => Math.abs(x - spot.x) < 1)) || piece.seats[0];
     return { target: { x: seat.x, y: piece.walkY }, seat };
   }
@@ -317,9 +318,11 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     const [id, use] = pick(choices);
     const { target, seat } = useSpot(walker, id, use, geo.lounge.pieces.get(id));
     walker.heading = id;
+    walker.seatX = seat?.x ?? null;
     go(walker, "use", target, geo, { pose: use.pose, mood: use.mood || "", left: use.left, stay: use.stay, seat, use: id,
       then: use.then }).finally(() => {
       walker.heading = null;
+      walker.seatX = null;
     });
     return true;
   }
@@ -482,18 +485,9 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     await walk(walker, [{ x: door.x - geo.rem * 3, y: door.y }], speed);
   }
 
-  // 책상이 한 줄 늘거나 메모 쓰는 사람이 서는 정도로는 그대로 두고, 화면 폭이 바뀌거나 높이가 크게 달라질 때만
-  let resizeTimer = null;
-  let size = { width: layer.clientWidth, height: layer.clientHeight };
-  new ResizeObserver(() => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      const now = { width: layer.clientWidth, height: layer.clientHeight };
-      const moved = Math.abs(now.width - size.width) > 4 || Math.abs(now.height - size.height) > 48;
-      size = now;
-      if (moved && people.size) resettle();
-    }, RESIZE_SETTLE_MS);
-  }).observe(layer);
+  watchResize(layer, () => {
+    if (people.size) resettle();
+  });
   setInterval(tick, TICK_MS);
 
   // 화이트보드 앞에 누가 할 일을 쓰러 나오면, 그 자리에 서 있던 사람은 옆으로 몇 걸음 비켜 선다

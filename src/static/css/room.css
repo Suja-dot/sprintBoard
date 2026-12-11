@@ -347,6 +347,18 @@
   box-shadow: var(--pixel-outline);
 }
 
+/* 좁은 화면: 털색·넣어 두기 단추는 아래 줄로 내려 이름이 꺾이지 않게 */
+@media (max-width: 768px) {
+  .decor-item {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .decor-actions {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}
+
 .decor-item.stored {
   background: var(--paper);
 }

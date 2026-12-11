@@ -30,7 +30,8 @@ export function createLounge({ room, lounge }) {
   function piece(item) {
     const art = drawFurniture(item.item_id, { hamster: item.item_id === "hamster_cage" && hamsterInCage });
     const node = el("div", { class: `lounge-piece piece-${item.item_id}`, dataset: { piece: item.item_id } }, art);
-    if (using.has(item.item_id)) node.classList.add("in-use");
+    const watched = item.item_id === "tv" && using.has(TV_WITH);  // 다시 그려도 소파에 누가 있으면 TV 는 켜진 채
+    if (using.has(item.item_id) || watched) node.classList.add("in-use");
     return node;
   }
 

@@ -11,14 +11,19 @@ from datetime import date, datetime
 from src import coins, shop
 from src.db import iso, transaction
 from src.errors import Conflict, NotFound, PermissionDenied, ValidationError
-from src.projects import bump_version, can_manage, get_project, is_participant, require_member
+from src.projects import (
+    bump_version,
+    can_manage,
+    is_participant,
+    require_member,
+    require_participant,
+)
 from src.shop import Item
 
 ONLY_ONE = ("floor", "wall", "rug")  # 교실마다 하나만 놓인다
 MAX_PLACED = {"furniture": 8, "pet": 4}
 FULL_MSG = "하나를 넣어 두고 놓아 주세요."
 NOT_ROOM_ITEM_MSG = "교실 상품이 아니에요."
-NOT_PARTICIPANT_MSG = "참여한 교실만 꾸밀 수 있어요."
 CANNOT_CHANGE_MSG = "산 사람이나 담당자만 바꿀 수 있어요."
 NOT_IN_ROOM_MSG = "이 교실에 없는 물건이에요."
 _ORDER = {entry.id: index for index, entry in enumerate(shop.catalog())}  # 데이터 파일 순서
@@ -104,9 +109,7 @@ def buy_for_room(
 ) -> dict:
     """교실 하나를 골라 교실 상품을 산다. 사면 바로 놓이고, 가구·동물 수가 넘으면 넣어 둔 채로."""
     with transaction(conn):
-        get_project(conn, order.project_id)
-        if not is_participant(conn, user_id, order.project_id):
-            raise PermissionDenied(NOT_PARTICIPANT_MSG)
+        require_participant(conn, user_id, order.project_id)
         entry = _room_entry(order.item_id)
         variant = check_variant(entry, order.variant)
         if _row(conn, order.project_id, entry.id):
@@ -133,10 +136,6 @@ def buy_for_room(
     }
 
 
-def _variants_json(entry: Item) -> list[dict]:
-    return [{"id": choice_id, "label": label} for choice_id, label in entry.variants]
-
-
 def _item_json(conn: sqlite3.Connection, row: sqlite3.Row, viewer_id: int, manager: bool) -> dict:
     entry = shop.item(row["item_id"])
     buyer = conn.execute(
@@ -148,7 +147,7 @@ def _item_json(conn: sqlite3.Connection, row: sqlite3.Row, viewer_id: int, manag
         "label": entry.label,
         "season": entry.season,
         "variant": row["variant"],
-        "variants": _variants_json(entry),
+        "variants": shop.variants_json(entry),
         "placed": bool(row["placed"]),
         "bought_by": {"id": row["bought_by"], "name": buyer["display_name"] if buyer else ""},
         "bought_at": row["bought_at"],

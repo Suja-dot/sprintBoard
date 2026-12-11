@@ -10,7 +10,8 @@
 
 import { el } from "./api.js";
 import { drawPet, PET_OF_ITEM } from "./room-view.js";
-import { between, pathLength, placeAt, stepTo, walkPath, weightedChoice } from "./walk.js";
+import { between, LANE_EPS_PX, pathLength, pick, placeAt, stepTo, walkPath, watchResize, weightedChoice }
+  from "./walk.js";
 import { routeAll } from "./wander.js";
 
 const TICK_MS = 900;
@@ -28,9 +29,6 @@ const FOLLOW_GAP_REM = 2;    // 따라간 사람 옆 이만큼
 const TRIP_REM = 22;         // 걷기는 이 거리 안쪽 자리를 먼저 고른다
 const SPOT_TRIES = 6;
 const DESK_LIE_REM = 0.35;   // 책상 상판 윗선에서 이만큼 아래가 고양이 밑선 (노트북 위에 엎드림)
-const RESIZE_SETTLE_MS = 200;
-const EPS = 2;
-const pick = (items) => items[Math.floor(Math.random() * items.length)];
 
 // 동물마다 [행동, 무게, 조건(ctx)] — 조건이 없으면 늘 고를 수 있다
 const BEHAVIORS = {
@@ -184,7 +182,7 @@ export function createPets({ layer, places, lounge, desks, people, reduced }) {
     },
     async follow(pet, geo) {
       const person = pick(people());
-      const onWay = geo.corridors.some((y) => Math.abs(y - person.y) < EPS);
+      const onWay = geo.corridors.some((y) => Math.abs(y - person.y) < LANE_EPS_PX);
       if (!onWay) return;
       const x = Math.max(geo.floorX[0], person.x - geo.rem * FOLLOW_GAP_REM);
       if (await travel(pet, { x, y: person.y }, geo)) stay(pet, "wag", "short");
@@ -208,7 +206,7 @@ export function createPets({ layer, places, lounge, desks, people, reduced }) {
     const ctx = {
       has: (id) => Boolean(geo.lounge?.pieces.has(id)),
       desks,
-      people: () => people().filter((person) => geo.corridors.some((y) => Math.abs(y - person.y) < EPS)),
+      people: () => people().filter((person) => geo.corridors.some((y) => Math.abs(y - person.y) < LANE_EPS_PX)),
       other: (kind) => [...herd.values()].some((other) => other.kind === kind),
     };
     const choices = BEHAVIORS[pet.kind].filter(([, , allowed]) => !allowed || allowed(ctx));
@@ -314,7 +312,7 @@ export function createPets({ layer, places, lounge, desks, people, reduced }) {
     const ways = [...geo.corridors, ...(geo.lounge?.levels.map((level) => level.y) || [])];
     const now = performance.now();
     return [...herd.values()].filter((pet) => !pet.busy && !pet.ground && !pet.at && now >= pet.heldUntil
-      && ways.some((y) => Math.abs(y - pet.y) < EPS)).map((pet) => ({ key: pet.key, x: pet.x, y: pet.y }));
+      && ways.some((y) => Math.abs(y - pet.y) < LANE_EPS_PX)).map((pet) => ({ key: pet.key, x: pet.x, y: pet.y }));
   }
 
   function hold(key, ms) {
@@ -326,19 +324,11 @@ export function createPets({ layer, places, lounge, desks, people, reduced }) {
     setPose(pet, PETTED_POSE[pet.kind]);
   }
 
-  let size = { width: layer.clientWidth, height: layer.clientHeight };
-  let resizeTimer = null;
-  new ResizeObserver(() => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      const now = { width: layer.clientWidth, height: layer.clientHeight };
-      const moved = Math.abs(now.width - size.width) > 4 || Math.abs(now.height - size.height) > 48;
-      size = now;
-      if (!moved || !herd.size) return;
-      const geo = places();
-      herd.forEach((pet) => settle(pet, geo));
-    }, RESIZE_SETTLE_MS);
-  }).observe(layer);
+  watchResize(layer, () => {
+    if (!herd.size) return;
+    const geo = places();
+    herd.forEach((pet) => settle(pet, geo));
+  });
   setInterval(tick, TICK_MS);
 
   return { sync, restingOnFloor, hold };

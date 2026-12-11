@@ -2,6 +2,7 @@
 // 쉼터(lounge.js)·동물(pets.js)·교실 꾸미기 창(decor.js)·매점 미리보기(shop.js)가 같은 그림을 쓴다.
 // 그림 지도와 색은 room-art.js, 그리는 도우미는 character.js 의 것(CSSOM 으로만 크기를 넣는다)을 쓴다.
 
+import { el } from "./api.js";
 import { group, mapRects, pixelSvg } from "./character.js";
 import { COATS, FURNITURE, HAMSTER_MINI, PET_COLORS, PETS, PROPS, ROOM_COLORS } from "./room-art.js";
 
@@ -110,11 +111,18 @@ export function roomSection(item) {
 }
 
 // 털색 견본 단추의 색 칸 (CSSOM 으로 --coat)
-export function coatChip(itemId, variant) {
+function coatChip(itemId, variant) {
   const chip = document.createElement("span");
   chip.className = "coat-chip";
   chip.setAttribute("aria-hidden", "true");
   const color = COATS[PET_OF_ITEM[itemId]]?.[variant]?.F;
   if (color) chip.style.setProperty("--coat", color);
   return chip;
+}
+
+// 털색 하나를 고르는 단추 (매점 사기 창·꾸미기 창)
+export function coatButton(itemId, choice, { pressed, disabled = false, onclick }) {
+  return el("button", {
+    class: "coat-btn", type: "button", title: choice.label, "aria-pressed": String(pressed), disabled, onclick,
+  }, coatChip(itemId, choice.id), el("span", { class: "sr-only", text: choice.label }));
 }

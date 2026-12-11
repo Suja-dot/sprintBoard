@@ -1331,3 +1331,19 @@ def test_room_motion_respects_reduced_motion():
     pets_js = _read(JS_DIR / "pets.js")
     assert 'cage.mode = reduced() ? "sleep"' in pets_js
     assert "if (reduced()) {" in pets_js
+
+
+def test_room_scripts_share_helpers_and_refill_buy_dialog_after_marking():
+    """사람·동물 층은 walk.js 의 watchResize 하나로 다시 자리 잡고, 털색 단추는 room-view.js 하나로.
+    교실 상품을 산 뒤에는 산 교실을 먼저 표시하고 확인 창을 다시 채운다(같은 교실에 또 사기 막기).
+    """
+    for name in ("pets.js", "wander.js"):
+        code = _read(JS_DIR / name)
+        assert "watchResize(layer," in code and "new ResizeObserver" not in code, name
+    for name in ("decor.js", "shop-room.js"):
+        code = _read(JS_DIR / name)
+        assert "coatButton(" in code and 'class: "coat-btn"' not in code, name
+    shop_js = _read(JS_DIR / "shop.js")
+    buy = shop_js[shop_js.index("async function buy()") :]
+    buy = buy[: buy.index("\n}\n")]
+    assert buy.index("markRoomBought(item, shop.data, result)") < buy.index("fillBuy(item);")

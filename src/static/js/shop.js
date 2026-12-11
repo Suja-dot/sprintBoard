@@ -11,8 +11,9 @@ import { drawCharacter } from "./character.js";
 import { deskPreview } from "./desk-view.js";
 import { showSeasonSnow } from "./season.js";
 import { deskArt, wearArt } from "./shop-art.js";
-import { afterRoomBuy, fillRoomBuy, isRoomItem, ROOM_TAB, roomArt, roomBuyBody, roomShelf, whereTag }
-  from "./shop-room.js";
+import {
+  afterRoomBuy, fillRoomBuy, forgetRoomChoice, isRoomItem, markRoomBought, ROOM_TAB, roomArt, roomBuyBody, roomShelf, whereTag,
+} from "./shop-room.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
 const $ = byId;
@@ -226,6 +227,7 @@ function fillBuy(item) {
 
 function openBuy(item) {
   shop.picked = item;
+  forgetRoomChoice();
   $("buy-preview").replaceChildren(previewOf(item));
   fillBuy(item);
   $("buy-dialog").showModal();
@@ -242,8 +244,9 @@ async function buy() {
     shop.data.coins = result.coins;
     item.owned = !isRoomItem(item);  // 교실 상품은 다른 내 교실에도 또 살 수 있다
     setTopbarCoins(result.coins);
+    if (isRoomItem(item)) markRoomBought(item, shop.data, result);
     fillBuy(item);
-    $("buy-price").textContent = isRoomItem(item) ? afterRoomBuy(item, shop.data, result)
+    $("buy-price").textContent = isRoomItem(item) ? afterRoomBuy(result)
       : `${result.paid}코인에 샀어요!`;
     $(isRoomItem(item) ? "buy-visit" : "buy-try").focus();
     renderShelf();

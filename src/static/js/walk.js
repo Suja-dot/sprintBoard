@@ -90,6 +90,28 @@ export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
 // 사람(walker)은 { member, node, x, y, busy, leaving, gone, until, plan } 를 가진다.
 
 export const between = (min, max) => min + Math.random() * (max - min);
+export const pick = (items) => items[Math.floor(Math.random() * items.length)];
+export const LANE_EPS_PX = 2;  // 통로·줄 위에 있는지 볼 때의 오차(px)
+
+const RESIZE_SETTLE_MS = 200;
+const RESIZE_WIDTH_PX = 4;    // 화면 폭이 바뀌면 다시 자리 잡는다
+const RESIZE_HEIGHT_PX = 48;  // 책상 한 줄·메모 쓰는 사람 정도의 높이 변화는 그대로 둔다
+
+// 층 크기가 크게 바뀌면(잠깐 기다렸다가) onMoved() — 교실 사람·동물이 새 자리로 옮겨 서게
+export function watchResize(layer, onMoved) {
+  let timer = null;
+  let size = { width: layer.clientWidth, height: layer.clientHeight };
+  new ResizeObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const now = { width: layer.clientWidth, height: layer.clientHeight };
+      const moved = Math.abs(now.width - size.width) > RESIZE_WIDTH_PX
+        || Math.abs(now.height - size.height) > RESIZE_HEIGHT_PX;
+      size = now;
+      if (moved) onMoved();
+    }, RESIZE_SETTLE_MS);
+  }).observe(layer);
+}
 
 // choices: [[종류, 무게], ...] 에서 무게만큼의 확률로 하나
 export function weightedChoice(choices) {

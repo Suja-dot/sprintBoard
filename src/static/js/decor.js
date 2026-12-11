@@ -3,7 +3,7 @@
 // 산 사람과 담당자·관리자는 넣어 두기·꺼내 놓기, 털색 바꾸기를 한다(바뀌면 보드를 다시 받는다). 사기는 매점에서.
 
 import { api, byId, el, formatTime, showError, toast } from "./api.js";
-import { coatChip, drawRoomItem, ROOM_SECTIONS, roomSection } from "./room-view.js";
+import { coatButton, drawRoomItem, ROOM_SECTIONS, roomSection } from "./room-view.js";
 
 const $ = byId;
 
@@ -21,7 +21,7 @@ export function initDecor({ projectId, onChanged }) {
       await api(`/api/projects/${projectId}/room/${encodeURIComponent(item.item_id)}`, { method: "PATCH", body });
       toast(message);
       await load();
-      onChanged();
+      await onChanged();
     } catch (error) {
       showError($("decor-error"), error);
     }
@@ -30,11 +30,10 @@ export function initDecor({ projectId, onChanged }) {
   function coatButtons(item) {
     if (!item.variants.length) return null;
     return el("div", { class: "coat-row", role: "group", "aria-label": `${item.label} 털색` },
-      ...item.variants.map((choice) => el("button", {
-        class: "coat-btn", type: "button", "aria-pressed": String(choice.id === item.variant),
-        disabled: !item.can_manage, title: choice.label,
+      ...item.variants.map((choice) => coatButton(item.item_id, choice, {
+        pressed: choice.id === item.variant, disabled: !item.can_manage,
         onclick: () => change(item, { variant: choice.id }, `털색을 ${choice.label}(으)로 바꿨어요.`),
-      }, coatChip(item.item_id, choice.id), el("span", { class: "sr-only", text: choice.label }))));
+      })));
   }
 
   function placeButton(item) {

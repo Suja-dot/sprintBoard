@@ -206,8 +206,13 @@ def _item_view(entry: Item, sales: dict[str, int], owned: set[str]) -> dict:
         "sale_price": sale_price(entry.price, percent) if percent else None,
         "season": entry.season,
         "owned": entry.id in owned,
-        "variants": [{"id": choice_id, "label": label} for choice_id, label in entry.variants],
+        "variants": variants_json(entry),
     }
+
+
+def variants_json(entry: Item) -> list[dict]:
+    """털색 고르기 목록 (진열대·교실 물건 응답이 같이 쓴다)."""
+    return [{"id": choice_id, "label": label} for choice_id, label in entry.variants]
 
 
 def _season_view(day: date) -> dict | None:
