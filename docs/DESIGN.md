@@ -287,6 +287,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
       # HallPerson {id, name, character(photo_url 은 같은 방 사람·관리자에게만), since}
   ```
 - 오래된 줄은 `hall_here` 때 함께 지운다(따로 청소 작업 없음).
+- (2026-12-11 4차, F54) `HallPerson` 에 `pets: [{item_id, variant}]`(그 사람의 동물, 산 순서) 를 더한다(B20 `my_pets`). `/api/me` 의 `pets` 로 내 동물을 안다.
 - 의존: B2, B4(shares_project), B8(캐릭터)
 
 ### B17. notes (2026-12-10, F27)
@@ -496,15 +497,16 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 매점(F40): 진열대 탭 `교실` 을 더한다(여섯 째, 칸 안을 애완동물·가구·바닥과 벽·장식 소제목으로 나눔). 카드에 `n곳에 있음`(내 교실 중). 확인 창에 교실 고르기(내 교실, 이미 있는 교실은 꺼짐 '이미 있어요', 교실이 없으면 '교실에 먼저 참여해요' 로 사기 꺼짐), 털색 견본, 미리보기(동물·가구 그림). 사면 `교실에 가 보기`(`/p/<id>`).
   - 움직임 줄이기: 동물 정지, 가구 움직임 멈춘 한 장, 사람 가구 쓰기 없음. CSP 때문에 자리·크기는 CSSOM 으로만 넣는다(2단계와 같음).
 - (2026-12-11 4차 피드백)
-  - 눈(F45, `season.js`): `showSeasonSnow(container, season)` 은 그대로 두고, 복도는 `lobby.js` 가 창문 유리(`.hall-window .win-glass`)마다 눈 층을 넣는다(창 안에서만 보이게 유리가 `overflow: hidden`). 매점 `shop.js` 는 눈을 부르지 않는다.
+  - 눈 대신 장식(F45, `season.js`): 눈 층(`snowLayer`·`.snow`·`.snowflake`·`snow-fall`)을 지우고 `seasonDecor(scene: "hall"|"shop", container, season)` 으로 바꾼다. 장식 그림은 `room-art.js` 처럼 픽셀 지도(`season-art.js`: 전구 줄 2프레임, 양말, 산타 오림, 루돌프 오림, 트리 2프레임, 가랜드). 복도: 창문(`.hall-window`)마다 위·양옆 테두리를 따라 전구 줄, 교실 문(`li.classroom`) 사이 벽마다 양말 하나(문 수만큼 번갈아 색), 한 쪽 복도에 산타·루돌프 오림을 하나씩(문·창문과 겹치지 않는 벽 빈자리, 쪽마다 번갈아). 매점: 가게 오른쪽 바닥에 트리, 차양 아래 가랜드. 장식은 `pointer-events: none`·aria-hidden. 시즌이 아니면 아무것도 넣지 않는다(시즌 정의의 id 로 장식 묶음을 고르므로 다른 시즌은 그림만 더하면 됨).
   - 블라인드(F46, `memo-board.js`·`board.css`): 줄 단추 높이를 메모판의 약 1/3(`height: 33%`, 최소 4.5rem)으로, 손잡이 색은 천 색 토큰(`--paper` 계열, 내려온 상태도 같은 계열의 진한 색). 천은 픽셀 SVG `blind-doodle.svg`(크레파스 낙서: 해·꽃·하트·집·별·구불 선, 테두리가 1~2칸씩 어긋난 거친 선)를 살 무늬 위에 `background` 로 겹친다. 끌기: 손잡이에 Pointer Events — 누른 채 아래로 움직인 거리 `dy` 로 `--drop`(0~1, 순수 함수 `blindDrop(dy, sheetHeight, wasDown)`)을 CSSOM 으로 넣어 천 높이를 바로 따라오게 하고(`transition` 끔), 놓으면 `settleBlind(drop)`(0.5 넘으면 내림) 결과로 `show(down)`. 4px 넘게 움직이지 않았으면 지금처럼 클릭(토글). 내려온 상태에서 끌면 손잡이만 따라 내려왔다 놓을 때 올라감(실제 당김 블라인드처럼).
   - 청소부(F47, `janitor.js` 새 파일): `janitorDue(oldBoard, newBoard)` — 같은 스프린트이고 `trash_emptied_at` 이 null·예전 값에서 더 새 값으로 바뀌었을 때만 true(첫 그리기·스프린트 바꿈은 false). 그리기는 `.people-layer` 에 청소부(`character.js` 의 사람 그리기에 고정 모습: 두건·앞치마 옷 그림을 `NPC_LOOKS.janitor` 로, 옷장 상품 아님)를 올려 `walk.js` 로 나가기 화살표 자리 → 쓰레기통 앞 → (쓰레기통 `.trash-dumping`: 뚜껑 열림·종이 뭉치가 봉투로 1초) → 봉투 멘 자세(`carrying` 을 봉투 그림으로)로 화살표 자리까지 걷고 사라진다. 진행 중에 다시 오면 처음부터 하지 않고 지금 것을 끝까지. 움직임 줄이기면 건너뜀.
-  - 보고서(F48, `report.html`·`report.css`·`report.js`): `함께한 사람` 칸은 얼굴 32px 격자(이름은 title·aria-label), 오른쪽에 `.grade-stamp`(빨간 이중 테두리 원 대신 각진 도트 도장, 글자 `A+` 등 크게, `rotate(-8deg)`, 화면에서 처음 한 번 `stamp` 키프레임 — 커졌다 쿵, 인쇄·움직임 줄이기는 멈춘 모습), 진행 중이면 도장 아래 작은 `중간`.
+  - 보고서(F48, 2026-12-11 사용자 결정: 스프린트에 도장 하나, `report.html`·`report.css`·`report.js`): `함께한 사람` 칸은 얼굴 32px 격자(이름은 title·aria-label), 오른쪽에 `.grade-stamp`(빨간 이중 테두리 원 대신 각진 도트 도장, 글자 `A+` 등 크게, `rotate(-8deg)`, 화면에서 처음 한 번 `stamp` 키프레임 — 커졌다 쿵, 인쇄·움직임 줄이기는 멈춘 모습), 진행 중이면 도장 아래 작은 `중간`.
   - 복합기 메뉴(F49, `office.js`): `#printer` 를 누르면 `#copier-menu`(`role="menu"`, `회의록 스캔`·`스프린트 정리 뽑기` 두 `menuitem`, 복합기 위 말풍선, 화살표키·Esc·바깥 누르기). `회의록 스캔`은 복합기 위 종이가 스캐너 칸으로 빨려 드는 `steps(4)` 뒤 지금 `openMinutes()`, `스프린트 정리 뽑기`는 지금 프린터 동작. 지난 스프린트면 `회의록 스캔` 꺼짐(aria-disabled). 머리줄 `#open-minutes` 는 지운다.
   - `관리`(F50): `office.html` 머리줄 단추와 `manage.html` 제목 글자.
   - 복도(F51): 문(`.classroom-door`) 높이와 `bottom` 을 바닥 선(`--hall-floor`)에 맞춰 고치고, `#hall-page` 요소와 `lobby.js` 의 쪽 번호 쓰기를 지우며, `.stairs-down-arrow` 의 `rotate(-90deg)` 를 뺀다(그림은 원래 왼쪽 화살표).
   - 매점 가게(F52, `shop.html`·`office.css`·`shop-art.js`): `shop-front.svg` 진열장의 색 네모 줄을 상품 픽셀 그림 줄(과자 봉지·음료 병·컵라면·우유갑·사탕 병·삼각김밥, `shop-art.js` 의 `SNACKS` 지도로 그림)로 바꾸고, 가게 앞에 `.shop-counter`(가판대 그림)와 그 뒤 `.shop-keeper`(`NPC_LOOKS.shopkeeper`: 뽀글 머리·두건·앞치마, 2프레임 고개 까딱·가끔 손 흔들기). 사기 성공 때 `.shop-keeper` 에 '고마워요!' 말풍선 2초.
   - 진열대(F53, `shop.html`·`shop.js`·`shop-art.js`·`office.css`): 설명 글 `<p>` 를 지움. 탭 단추는 글자 대신 16×16 픽셀 아이콘(`TAB_ICONS`) + `aria-label`·`title`, 최소 44px. 탭은 `옷·모자·이펙트·자국·책상·애완동물·교실` 일곱. 걸음 자국 카드·확인 창 미리보기: 작은 캐릭터를 카드 안에서 `walk.js` 로 왼→오 걷게 하고 지금 자국 찍기(`stepTo` 의 자국)를 그대로 써서 되풀이(카드가 화면에 보일 때만 — `IntersectionObserver`), 움직임 줄이기면 자국 다섯 개가 찍힌 멈춘 그림. 카드 클래스 `.on-sale`(빨간 픽셀 테두리)·`.seasonal`(초록 테두리 + 금색 안쪽 선), 둘 다면 둘 다 붙어 빨간 바깥·초록 안쪽.
+  - 따라다니기(F54, `pet-follow.js` 새 파일): 복도·매점에서 주인 캐릭터 뒤를 따라가는 작은 행렬 — 주인이 걸으면 동물마다 한 칸(약 1.5rem)씩 뒤에서 주인의 지나간 길을 따라 걷고(`walk.js` 의 `walkPath`), 주인이 서면 옆에 자리 잡고 그 동물의 쉬는 자세(앉기·식빵·꼬리 흔들기, 앵무새는 주인 머리 옆), 주인이 계단으로 내려가거나 교실 문으로 들어가면 같이 사라진다. 복도의 다른 사람 동물도 `hall-people.js` 가 그 사람에게 같은 행렬을 붙인다(한 쪽 8마리 상한, 내 동물 먼저 그다음 사람마다 돌아가며 — B21 `round_robin` 과 같은 규칙을 JS 에 작게). 움직임 줄이기면 주인 옆에 앉은 모습으로 순간 이동. 그림은 `room-art.js` 동물 그림을 그대로.
   - 애완동물(F54): 매점 `애완동물` 탭(확인 창에 털색 견본 — 교실 고르기 없음), 꾸미기 `me.html` 에 `애완동물` 탭(내 동물 그림·털색 견본, 저장하면 `PATCH /api/me/pets/<id>`). 교실 꾸미기 창(`decor.js`)에서 동물 칸을 뺀다. `pets.js` 는 `decor` 대신 보드 응답 `pets` 로 동물을 만들고, 동물마다 `ownerId` 를 받아 주인 행동을 더한다: 강아지 `follow-owner`(주인이 돌아다니는 중일 때 무게 큼), 고양이 `owner-desk`(주인이 일하는 중일 때 그 책상), 앵무새 `shoulder`(주인 캐릭터 머리 옆 자리에 앉아 있다가 가끔 날아 한 바퀴). 주인이 없는(내보내진) 동물은 오지 않는다(서버가 참여자 것만 보냄).
   - 둘째 묶음(F55): 그림을 `look-art.js`(옷·모자·이펙트·자국)·`office.js` 책상 그림 표(모니터·피규어·마실 것·먹을 것·`lamp`)·`room-art.js`(토끼·앵무새·게임기·사물함·지구본·양말 걸이)·`room.css`(러그·바닥재·벽지)에 더한다. 게임기 쓰기는 `wander.js` 의 가구 표에 `{seats: 2, pose: "lounging", 화면 깜박}` 으로, 둘이 함께일 때만 고른다. 불꽃 이펙트는 그 사람의 진행중 일이 3개 넘을 때만 그린다(보드 응답 members 의 `doing_count`).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
@@ -644,7 +646,7 @@ inventory.variant TEXT        -- F54 동물 털색 (동물 말고는 NULL). room
 | F42 교실 가구와 모션 | B21(decor), B10 |
 | F43 바닥·벽지·러그 | B21, B10 |
 | F44 크리스마스 교실 장식 | B20(시즌), B21, B10 |
-| F45 실내 눈 없앰 | B10 |
+| F45 눈 대신 크리스마스 장식 | B10 |
 | F46 블라인드 다듬기 | B10 |
 | F47 청소부 | B6(trash_emptied_at), B10 |
 | F48 보고서 얼굴·성적 도장 | B12, B10 |
@@ -653,7 +655,7 @@ inventory.variant TEXT        -- F54 동물 털색 (동물 말고는 NULL). room
 | F51 복도 다듬기 | B10 |
 | F52 매점 가게 | B10 |
 | F53 진열대 다듬기 | B10 |
-| F54 애완동물은 내 것 | B20, B21, B2(판 14), B6, B9, B10 |
+| F54 애완동물은 내 것 | B20, B21, B13(복도 사람의 pets), B2(판 14), B6, B9, B10 |
 | F55 상품 둘째 묶음 | B20(데이터), B8(lamp 칸), B10 |
 
 ## 7. 테스트 계획
@@ -717,9 +719,10 @@ inventory.variant TEXT        -- F54 동물 털색 (동물 말고는 NULL). room
 | Block | B21 room | `tests/block/test_b21_room.py` | (바꿈) 동물 관련 시험은 pets_in_room 으로: 참여자 것만(내보낸 사람 X)·8 상한·돌아가며, decor·room_items 에 동물 없음, 동물을 사면 내 교실들 버전 오름 |
 | Block | B6 board | `tests/block/test_b6_board.py` | (더함) trash_emptied_at: 비우기 전 null, 비운 뒤 그 시각, 다른 스프린트와 섞이지 않음 |
 | Block | B12 report | `tests/block/test_b12_report.py` | (바꿈) members 에 character·done_count 없음, grade |
+| Block | B13 presence | `tests/block/test_b13_presence.py` | (더함) 복도 사람마다 pets(그 사람이 가진 동물·털색), 동물이 없으면 빈 목록 |
 | Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 13 → 14: inventory.variant, 교실 동물 줄이 산 사람 inventory 로·room_items 에서 빠짐, 같은 사람 두 교실 같은 동물은 하나, 가구 줄 그대로 |
 | Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop/buy` 동물 variant, PATCH `/api/me/pets/<id>` 로그인·CSRF·상태 코드, `/api/me` 의 pets, 보드 응답 pets·trash_emptied_at |
-| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `#open-minutes`·`담당자 관리` 없음·`#copier-menu`, lobby.html 에 `#hall-page` 없음, shop.html 진열대 설명 글 없음·탭 aria-label 일곱, shop.css `.on-sale`·`.seasonal`, janitor.js·memo-board.js 끌기·자국 미리보기·도장의 reduced-motion, 새 상품 id·NPC 모습이 그림 표에 모두 있음, shop.js 가 눈을 부르지 않음 |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `#open-minutes`·`담당자 관리` 없음·`#copier-menu`, lobby.html 에 `#hall-page` 없음, shop.html 진열대 설명 글 없음·탭 aria-label 일곱, shop.css `.on-sale`·`.seasonal`, janitor.js·memo-board.js 끌기·자국 미리보기·도장의 reduced-motion, 새 상품 id·NPC 모습이 그림 표에 모두 있음, 눈 층 코드·CSS 없음·시즌 장식 요소와 reduced-motion, pet-follow.js reduced-motion |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
