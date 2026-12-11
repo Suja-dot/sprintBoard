@@ -80,6 +80,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   transaction(conn) -> ContextManager  # BEGIN IMMEDIATE … COMMIT/ROLLBACK
   ```
 - 의존: 없음
+- (2026-12-11 4차) `SCHEMA_VERSION = 14`: `inventory.variant TEXT` 칸을 더하고(`ALTER TABLE`), `room_items` 의 동물 줄을 `INSERT OR IGNORE INTO inventory(user_id=bought_by, item_id, variant, price_paid, bought_at)` 로 옮긴 뒤 지운다(같은 사람·같은 동물이 둘이면 먼저 산 것). 한 트랜잭션.
 
 ### B3. accounts
 - 책임: 사용자 가입·로그인 검증·비밀번호 변경·관리자 사용자 관리·로그인 실패 잠금
@@ -185,6 +186,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   ```
 - 모든 변경은 한 트랜잭션에서 ① tasks 갱신(version+1) ② task_history 한 줄 ③ projects.board_version+1
 - 의존: B2, B4(require_member), B5(is_editable)
+- (2026-12-11 4차, F47) 보드 응답에 `trash_emptied_at`: 그 스프린트 일 중 `MAX(purged_at)`(없으면 null). `empty_trash` 는 지금도 `bump_version` 하므로 다른 화면은 폴링으로 받는다.
 
 ### B7. minutes
 - 책임: 회의록 글에서 할 일 후보 뽑기(규칙·LLM), 회의록 원문 저장과 일괄 등록
@@ -267,6 +269,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 분류 낱말: 한글은 낱말 안에서, 영문은 단어 경계(`\b`)로 찾는다
 - LLM 총평 프롬프트는 할 일 제목·결과를 `<sprint_facts>` 데이터로만 다루라고 적는다(지시처럼 보이는 글 무시)
 - 의존: B2, B4(require_member), B5(get_sprint·list_sprints·dday_label), B6(task 조회 `board.sprint_tasks`, 셈 기준 `board_rules.is_counted`·`progress`), B7 의 LLM 호출·실패 처리(`minutes.service.run_llm`, `llm_parser.response_json`), (선택) anthropic
+
+- (2026-12-11 4차, F48) 함께한 사람은 얼굴과 성적 도장으로 바꾼다.
+  - `members.items` 를 `[{id, name, character}]`(최대 10명 + more, 완료한 일이 있는 사람 먼저 — 순서만, 수는 내보내지 않음)로, `done_count`·`stars` 는 뺀다.
+  - `grade_of(percent: int, total: int) -> str | None` (순수): total 0 이면 None, 아니면 95↑ `A+` · 85↑ `A` · 70↑ `B` · 55↑ `C` · 40↑ `D` · 그 밑 `F` (완료율은 `stats_compare` 의 완료율과 같은 값). `SprintReport.grade`.
+  - 얼굴은 report.html 이 `members` 를 `data-` JSON 으로 싣고 `report.js` 가 `miniAvatar` 로 그린다(인라인 스크립트 없음).
 
 ### B13. presence
 - 책임: 교실 안 '쓰는 중'(메모판·할 일 쓰기 창, 45초) 표시와 **복도에 지금 있는 사람**(F25)
@@ -353,6 +360,14 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
     `buy` 는 `charge` + `inventory` 줄로 바꾸고, 교실 칸 상품이면 400 '교실 상품은 교실을 골라 사요'.
   - `shelf` 는 그대로(교실 상품도 진열·할인에 함께 들어간다). 교실 상품의 '가짐'은 B21 이 붙인다.
 
+- (2026-12-11 4차, F54·F55) 애완동물을 내 것으로, 둘째 묶음.
+  - 칸: `PET_SLOTS = ("pet",)` 를 따로 두고 `ROOM_SLOTS = ("furniture", "floor", "wall", "rug")` 에서 뺀다. `DESK_SLOTS` 에 `lamp`(스탠드·탁상 화분)를 더한다. `VARIANT_SLOTS = ("pet",)` 그대로.
+  - `@dataclass(frozen=True) class Order: item_id: str; variant: str | None = None`
+  - `buy(conn, user_id, order: Order, day, now) -> dict` — 바뀜(예전 `item_id` 인자 대신 `Order`). 동물이면 털색 검사(`room.check_variant` 를 `shop.check_variant` 로 옮겨 둘이 같이 씀)하고 `inventory.variant` 에 적는다. 교실 칸 상품이면 지금처럼 400.
+  - `set_pet_variant(conn, user_id, item_id, variant) -> dict` — 내 동물만(없으면 404 '아직 가지고 있지 않아요'), 털색 검사.
+  - `my_pets(conn, user_id) -> list[{item_id, variant}]` (산 순서) — `/api/me` 에 싣는다.
+  - `shelf` 의 동물 `owned` 는 inventory 로(교실 것처럼 `in_rooms` 로 붙이지 않음).
+
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
 - 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
 - 위치: `src/room.py`
@@ -374,6 +389,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 넣어 두기·꺼내기·털색: 산 사람 또는 `can_manage`(담당자·관리자)만, 아니면 403. 보기는 `require_member`(관리자 포함). 꺼낼 때 `to_put_away` 로 같은 ONLY_ONE 칸을 넣어 두고, 수를 넘으면 400 '하나를 넣어 두고 놓아 주세요'. 바뀌면 `bump_version`.
 - 교실을 없애면 `room_items` 도 지운다(`projects._DELETE_STATEMENTS` 에 한 줄). 산 사람 계정이 꺼져도 줄은 남는다.
 - 의존: B2, B4(`require_participant`·`require_member`·`can_manage`·`bump_version`), B20(`item`·`charge`·`catalog`)
+- (2026-12-11 4차, F54) 애완동물이 빠진다.
+  - `MAX_PLACED = {"furniture": 8}`, `buy_for_room` 에 동물을 보내면 400(`NOT_ROOM_ITEM_MSG`), `decor_of`·`room_items` 에 동물 없음.
+  - `pets_in_room(conn, project_id) -> list[{owner_id, item_id, variant}]` — 승인된 참여자들의 `inventory` 동물을 사람(참여 순)마다 산 순서로 줄 세운 뒤 **돌아가며 하나씩** 골라 `MAX_ROOM_PETS = 8` 마리까지. 순수 부분 `round_robin(groups, limit)` 은 따로 시험한다.
+  - 보드 응답(B6 `board_view`)이 `decor` 옆에 `pets` 로 싣는다. 동물을 사거나 털색을 바꾸면 내가 참여한 모든 교실의 `bump_version`(다른 사람 화면에 3초 안에).
 
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
@@ -408,6 +427,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | (2026-12-10 3단계) POST `/api/shop/buy {item_id, project_id?, variant?}` — 교실 칸 상품이면 `project_id` 필수(B21), 아니면 지금처럼(B20). GET `/api/shop` 에 `rooms`·`in_rooms`(B21 `shelf_rooms`) | 교실 상품 사기 (F40) |
   | GET `/api/projects/<id>/room` → `room_items` · PATCH `/api/projects/<id>/room/<item_id> {placed?, variant?}` | 교실 꾸미기 창 (F40) |
   | 보드 응답에 `decor: [{item_id, slot, variant}]` | 교실에 놓인 것 (F41~F44) |
+  | (2026-12-11 4차) POST `/api/shop/buy {item_id, variant?}` — 동물은 `variant` 필수, `project_id` 는 교실 칸(가구·바닥·벽·러그)만 · PATCH `/api/me/pets/<item_id> {variant}` · GET `/api/me` 에 `pets` | 애완동물 사기·털색 (F54) |
+  | 보드 응답에 `pets: [{owner_id, item_id, variant}]`·`trash_emptied_at` | 따라온 동물·청소부 (F54·F47) |
   | `/login`·`/signup` 의 `next` | 같은 사이트 경로(`/` 로 시작, `//`·`\\` 아님)만 따른다. 가입 뒤에는 `/me?welcome=1&next=…` (F2) |
 - CSRF: 상태를 바꾸는 `/api/*` 는 `Content-Type: application/json`(업로드는 multipart) **과** `X-Requested-With: sprintboard` 헤더가 없으면 403. 세션 쿠키 SameSite=Lax·HttpOnly, Secure 는 설정값.
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
@@ -474,6 +495,18 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 교실 꾸미기 창(F40, `decor.js`): 머리줄 `담당자 관리` 옆 `교실 꾸미기` 단추 → `_dialog.html` 형식 창. 칸별(애완동물·가구·바닥과 벽·장식) 목록: 그림·이름·`산 사람 · 날짜`·놓임/넣어 둠, 권한 있으면 `넣어 두기`/`꺼내 놓기`, 털색 견본 단추. 아래에 `매점에서 더 보기`(`/shop?tab=room`).
   - 매점(F40): 진열대 탭 `교실` 을 더한다(여섯 째, 칸 안을 애완동물·가구·바닥과 벽·장식 소제목으로 나눔). 카드에 `n곳에 있음`(내 교실 중). 확인 창에 교실 고르기(내 교실, 이미 있는 교실은 꺼짐 '이미 있어요', 교실이 없으면 '교실에 먼저 참여해요' 로 사기 꺼짐), 털색 견본, 미리보기(동물·가구 그림). 사면 `교실에 가 보기`(`/p/<id>`).
   - 움직임 줄이기: 동물 정지, 가구 움직임 멈춘 한 장, 사람 가구 쓰기 없음. CSP 때문에 자리·크기는 CSSOM 으로만 넣는다(2단계와 같음).
+- (2026-12-11 4차 피드백)
+  - 눈(F45, `season.js`): `showSeasonSnow(container, season)` 은 그대로 두고, 복도는 `lobby.js` 가 창문 유리(`.hall-window .win-glass`)마다 눈 층을 넣는다(창 안에서만 보이게 유리가 `overflow: hidden`). 매점 `shop.js` 는 눈을 부르지 않는다.
+  - 블라인드(F46, `memo-board.js`·`board.css`): 줄 단추 높이를 메모판의 약 1/3(`height: 33%`, 최소 4.5rem)으로, 손잡이 색은 천 색 토큰(`--paper` 계열, 내려온 상태도 같은 계열의 진한 색). 천은 픽셀 SVG `blind-doodle.svg`(크레파스 낙서: 해·꽃·하트·집·별·구불 선, 테두리가 1~2칸씩 어긋난 거친 선)를 살 무늬 위에 `background` 로 겹친다. 끌기: 손잡이에 Pointer Events — 누른 채 아래로 움직인 거리 `dy` 로 `--drop`(0~1, 순수 함수 `blindDrop(dy, sheetHeight, wasDown)`)을 CSSOM 으로 넣어 천 높이를 바로 따라오게 하고(`transition` 끔), 놓으면 `settleBlind(drop)`(0.5 넘으면 내림) 결과로 `show(down)`. 4px 넘게 움직이지 않았으면 지금처럼 클릭(토글). 내려온 상태에서 끌면 손잡이만 따라 내려왔다 놓을 때 올라감(실제 당김 블라인드처럼).
+  - 청소부(F47, `janitor.js` 새 파일): `janitorDue(oldBoard, newBoard)` — 같은 스프린트이고 `trash_emptied_at` 이 null·예전 값에서 더 새 값으로 바뀌었을 때만 true(첫 그리기·스프린트 바꿈은 false). 그리기는 `.people-layer` 에 청소부(`character.js` 의 사람 그리기에 고정 모습: 두건·앞치마 옷 그림을 `NPC_LOOKS.janitor` 로, 옷장 상품 아님)를 올려 `walk.js` 로 나가기 화살표 자리 → 쓰레기통 앞 → (쓰레기통 `.trash-dumping`: 뚜껑 열림·종이 뭉치가 봉투로 1초) → 봉투 멘 자세(`carrying` 을 봉투 그림으로)로 화살표 자리까지 걷고 사라진다. 진행 중에 다시 오면 처음부터 하지 않고 지금 것을 끝까지. 움직임 줄이기면 건너뜀.
+  - 보고서(F48, `report.html`·`report.css`·`report.js`): `함께한 사람` 칸은 얼굴 32px 격자(이름은 title·aria-label), 오른쪽에 `.grade-stamp`(빨간 이중 테두리 원 대신 각진 도트 도장, 글자 `A+` 등 크게, `rotate(-8deg)`, 화면에서 처음 한 번 `stamp` 키프레임 — 커졌다 쿵, 인쇄·움직임 줄이기는 멈춘 모습), 진행 중이면 도장 아래 작은 `중간`.
+  - 복합기 메뉴(F49, `office.js`): `#printer` 를 누르면 `#copier-menu`(`role="menu"`, `회의록 스캔`·`스프린트 정리 뽑기` 두 `menuitem`, 복합기 위 말풍선, 화살표키·Esc·바깥 누르기). `회의록 스캔`은 복합기 위 종이가 스캐너 칸으로 빨려 드는 `steps(4)` 뒤 지금 `openMinutes()`, `스프린트 정리 뽑기`는 지금 프린터 동작. 지난 스프린트면 `회의록 스캔` 꺼짐(aria-disabled). 머리줄 `#open-minutes` 는 지운다.
+  - `관리`(F50): `office.html` 머리줄 단추와 `manage.html` 제목 글자.
+  - 복도(F51): 문(`.classroom-door`) 높이와 `bottom` 을 바닥 선(`--hall-floor`)에 맞춰 고치고, `#hall-page` 요소와 `lobby.js` 의 쪽 번호 쓰기를 지우며, `.stairs-down-arrow` 의 `rotate(-90deg)` 를 뺀다(그림은 원래 왼쪽 화살표).
+  - 매점 가게(F52, `shop.html`·`office.css`·`shop-art.js`): `shop-front.svg` 진열장의 색 네모 줄을 상품 픽셀 그림 줄(과자 봉지·음료 병·컵라면·우유갑·사탕 병·삼각김밥, `shop-art.js` 의 `SNACKS` 지도로 그림)로 바꾸고, 가게 앞에 `.shop-counter`(가판대 그림)와 그 뒤 `.shop-keeper`(`NPC_LOOKS.shopkeeper`: 뽀글 머리·두건·앞치마, 2프레임 고개 까딱·가끔 손 흔들기). 사기 성공 때 `.shop-keeper` 에 '고마워요!' 말풍선 2초.
+  - 진열대(F53, `shop.html`·`shop.js`·`shop-art.js`·`office.css`): 설명 글 `<p>` 를 지움. 탭 단추는 글자 대신 16×16 픽셀 아이콘(`TAB_ICONS`) + `aria-label`·`title`, 최소 44px. 탭은 `옷·모자·이펙트·자국·책상·애완동물·교실` 일곱. 걸음 자국 카드·확인 창 미리보기: 작은 캐릭터를 카드 안에서 `walk.js` 로 왼→오 걷게 하고 지금 자국 찍기(`stepTo` 의 자국)를 그대로 써서 되풀이(카드가 화면에 보일 때만 — `IntersectionObserver`), 움직임 줄이기면 자국 다섯 개가 찍힌 멈춘 그림. 카드 클래스 `.on-sale`(빨간 픽셀 테두리)·`.seasonal`(초록 테두리 + 금색 안쪽 선), 둘 다면 둘 다 붙어 빨간 바깥·초록 안쪽.
+  - 애완동물(F54): 매점 `애완동물` 탭(확인 창에 털색 견본 — 교실 고르기 없음), 꾸미기 `me.html` 에 `애완동물` 탭(내 동물 그림·털색 견본, 저장하면 `PATCH /api/me/pets/<id>`). 교실 꾸미기 창(`decor.js`)에서 동물 칸을 뺀다. `pets.js` 는 `decor` 대신 보드 응답 `pets` 로 동물을 만들고, 동물마다 `ownerId` 를 받아 주인 행동을 더한다: 강아지 `follow-owner`(주인이 돌아다니는 중일 때 무게 큼), 고양이 `owner-desk`(주인이 일하는 중일 때 그 책상), 앵무새 `shoulder`(주인 캐릭터 머리 옆 자리에 앉아 있다가 가끔 날아 한 바퀴). 주인이 없는(내보내진) 동물은 오지 않는다(서버가 참여자 것만 보냄).
+  - 둘째 묶음(F55): 그림을 `look-art.js`(옷·모자·이펙트·자국)·`office.js` 책상 그림 표(모니터·피규어·마실 것·먹을 것·`lamp`)·`room-art.js`(토끼·앵무새·게임기·사물함·지구본·양말 걸이)·`room.css`(러그·바닥재·벽지)에 더한다. 게임기 쓰기는 `wander.js` 의 가구 표에 `{seats: 2, pose: "lounging", 화면 깜박}` 으로, 둘이 함께일 때만 고른다. 불꽃 이펙트는 그 사람의 진행중 일이 3개 넘을 때만 그린다(보드 응답 members 의 `doing_count`).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -527,6 +560,8 @@ coin_ledger.reason 'task_done'|'purchase', coin_ledger.item_id TEXT   -- 사면 
 -- 판 13 (2026-12-10, 3단계)
 room_items(project_id→projects ON DELETE CASCADE, item_id TEXT, variant TEXT, bought_by→users, price_paid,
            bought_at, placed 0|1, PK(project_id, item_id))   -- F40 교실 공용 치장. 교실 상품 사기도 장부에는 purchase 줄
+-- 판 14 (2026-12-11, 4차)
+inventory.variant TEXT        -- F54 동물 털색 (동물 말고는 NULL). room_items 의 동물 줄은 산 사람의 inventory 로 옮기고 지운다
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
 - 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
@@ -561,6 +596,7 @@ room_items(project_id→projects ON DELETE CASCADE, item_id TEXT, variant TEXT, 
 | 상품·시즌 데이터 파일 형식 틀림 | B20 시작 시 | SystemExit + 틀린 줄 |
 | 교실 상품 사기: 그 교실 참여자 아님·교실 안 고름·털색 틀림·그 교실에 이미 있음 (3단계) | B21 | 403·400·400·409, 확인 창 안에 안내, 코인은 안 빠짐 |
 | 넣어 두기·꺼내기 권한 없음, 가구 8·동물 4 넘게 꺼내기 | B21 | 403 '산 사람이나 담당자만 바꿀 수 있어요' / 400 '하나를 넣어 두고 놓아 주세요' |
+| 동물 사기·털색: 털색 없음·틀림, 안 가진 동물 털색 바꾸기, 동물을 교실 칸으로 사기 (4차) | B20·B21 | 400·404·400, 확인 창·꾸미기 칸 안에 안내 |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
 ## 6. 기능 ↔ 블록 매핑
@@ -608,6 +644,17 @@ room_items(project_id→projects ON DELETE CASCADE, item_id TEXT, variant TEXT, 
 | F42 교실 가구와 모션 | B21(decor), B10 |
 | F43 바닥·벽지·러그 | B21, B10 |
 | F44 크리스마스 교실 장식 | B20(시즌), B21, B10 |
+| F45 실내 눈 없앰 | B10 |
+| F46 블라인드 다듬기 | B10 |
+| F47 청소부 | B6(trash_emptied_at), B10 |
+| F48 보고서 얼굴·성적 도장 | B12, B10 |
+| F49 복합기 메뉴 | B10 |
+| F50 `관리` | B10 |
+| F51 복도 다듬기 | B10 |
+| F52 매점 가게 | B10 |
+| F53 진열대 다듬기 | B10 |
+| F54 애완동물은 내 것 | B20, B21, B2(판 14), B6, B9, B10 |
+| F55 상품 둘째 묶음 | B20(데이터), B8(lamp 칸), B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -665,6 +712,14 @@ room_items(project_id→projects ON DELETE CASCADE, item_id TEXT, variant TEXT, 
 | Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 12 → 13: room_items 표, 다른 표·줄 그대로 |
 | Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop/buy` 의 project_id·variant, `/api/projects/<id>/room` GET·PATCH 로그인·CSRF·권한·상태 코드, 보드 응답 decor |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) 교실 칸 모든 상품·털색이 room-art.js 그림 표에 있음, 픽셀 지도 너비, pets.js·wander.js·lounge.js 의 reduced-motion 처리, office.html 에 `#lounge`·`#pets`·`교실 꾸미기` 단추·창, room.css 에 바닥재·벽지·러그 클래스 모두, shop.js 의 `교실` 탭, CSSOM 으로만 style |
+| Unit | 성적·동물 고르기 (4차) | `tests/unit/test_report_rules.py`·`tests/unit/test_room_rules.py` | grade_of 경계(95·94.9·85·70·55·40·39.9·일 0개 None), round_robin(사람마다 돌아가며·8 상한·빈 사람 건너뜀), shop.check_variant 옮긴 뒤 같은 동작 |
+| Block | B20 shop | `tests/block/test_b20_shop.py` | (더함) 동물 사기 털색 필수·틀림 400·이미 가짐 409·inventory.variant, set_pet_variant 본인 것만(안 가짐 404), my_pets, 동물을 교실 칸 사기로 400, lamp 칸 상품 |
+| Block | B21 room | `tests/block/test_b21_room.py` | (바꿈) 동물 관련 시험은 pets_in_room 으로: 참여자 것만(내보낸 사람 X)·8 상한·돌아가며, decor·room_items 에 동물 없음, 동물을 사면 내 교실들 버전 오름 |
+| Block | B6 board | `tests/block/test_b6_board.py` | (더함) trash_emptied_at: 비우기 전 null, 비운 뒤 그 시각, 다른 스프린트와 섞이지 않음 |
+| Block | B12 report | `tests/block/test_b12_report.py` | (바꿈) members 에 character·done_count 없음, grade |
+| Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 13 → 14: inventory.variant, 교실 동물 줄이 산 사람 inventory 로·room_items 에서 빠짐, 같은 사람 두 교실 같은 동물은 하나, 가구 줄 그대로 |
+| Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop/buy` 동물 variant, PATCH `/api/me/pets/<id>` 로그인·CSRF·상태 코드, `/api/me` 의 pets, 보드 응답 pets·trash_emptied_at |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `#open-minutes`·`담당자 관리` 없음·`#copier-menu`, lobby.html 에 `#hall-page` 없음, shop.html 진열대 설명 글 없음·탭 aria-label 일곱, shop.css `.on-sale`·`.seasonal`, janitor.js·memo-board.js 끌기·자국 미리보기·도장의 reduced-motion, 새 상품 id·NPC 모습이 그림 표에 모두 있음, shop.js 가 눈을 부르지 않음 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
@@ -697,6 +752,9 @@ room_items(project_id→projects ON DELETE CASCADE, item_id TEXT, variant TEXT, 
 - **가구 자리를 끌어서 정하기** (F42): 자리 저장·겹침 검사·좁은 화면 다시 맞추기가 필요하다. 쉼터 띠에 정해진 순서로 세운다 (미정 35).
 - **동물 자리를 서버로 맞추기**: 사람 돌아다니기와 같은 까닭(폴링 3초로는 끊겨 보임)으로 화면마다 따로 정한다 (미정 38).
 - **교실 벽에 창문 자리를 새로 내기** (ASSETS 창문 풍경): 화이트보드·메모판 배치를 바꿔야 해 이번에 뺀다 (미정 37).
+- **애완동물을 '지금 교실을 보고 있는 사람' 것만 그리기** (F54): 사람이 접속해 있을 때만 동물이 보여 실제로 따라다니는 느낌은 강하지만, 교실 화면은 접속과 상관없이 모든 참여자를 그리므로 동물만 들쭉날쭉해진다. 캐릭터처럼 늘 그린다 (미정 42).
+- **청소부를 서버 사건으로 보내기** (F47): 폴링 구조에서 `trash_emptied_at` 비교로 같은 정보를 얻는다(F22 와 같은 까닭).
+- **성적 도장을 사람마다** (F48): 미정 41.
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
