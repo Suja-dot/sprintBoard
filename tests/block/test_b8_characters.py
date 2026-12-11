@@ -62,7 +62,7 @@ def test_bought_items_can_be_worn_and_placed(conn, people):
     user_id = people["member"].id
     give_coins(conn, user_id, RICH)
     for item_id in ("crown", "hoodie", "sparkle", "footprints", "monitor_two", "coffee"):
-        shop.buy(conn, user_id, item_id, OUTSIDE_SEASON, NOW)
+        shop.buy(conn, user_id, shop.Order(item_id), OUTSIDE_SEASON, NOW)
     look = {
         **HUMAN_LOOK,
         "hat": "crown",
@@ -90,7 +90,7 @@ def test_season_item_bought_in_season_is_still_worn_after_it(conn, people):
     # F39: 시즌이 지나 진열에서 빠져도 이미 산 것은 입을 수 있다
     user_id = people["member"].id
     give_coins(conn, user_id, RICH)
-    shop.buy(conn, user_id, "santa_hat", date(2026, 12, 24), NOW)
+    shop.buy(conn, user_id, shop.Order("santa_hat"), date(2026, 12, 24), NOW)
     assert "santa_hat" not in {entry.id for entry in shop.on_shelf(OUTSIDE_SEASON)}
     worn = characters.save_look(conn, user_id, {**HUMAN_LOOK, "hat": "santa_hat"})["look"]
     assert worn["hat"] == "santa_hat"

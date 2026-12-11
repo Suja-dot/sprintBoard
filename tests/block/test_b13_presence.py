@@ -5,12 +5,12 @@ from datetime import timedelta
 
 import pytest
 
-from src import accounts, board, characters, memos, presence
+from src import accounts, board, characters, memos, presence, shop
 from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
 from src.models import MemoDraft, TaskDraft, UserChanges
 from tests.block.conftest import HEADERS, ids, login
-from tests.conftest import image_bytes
+from tests.conftest import give_coins, image_bytes
 
 PIN = "1234"
 
@@ -184,7 +184,37 @@ def test_hall_api_login_csrf_and_leave(app):
     assert first.status_code == 200 and first.get_json() == {"people": []}
     seen = owner.post("/api/hall/here", headers=HEADERS, json={}).get_json()["people"]
     assert [person["id"] for person in seen] == [ids(app)["member"]]
-    assert set(seen[0]) == {"id", "name", "character", "since"}
+    assert set(seen[0]) == {"id", "name", "character", "since", "browsing", "pets"}
     assert member.post("/api/hall/leave", headers=HEADERS, json={}).status_code == 200
     assert owner.post("/api/hall/here", headers=HEADERS, json={}).get_json()["people"] == []
     assert member.post("/api/hall/leave", json={}).status_code == 403
+
+
+def test_shop_and_hall_people_are_apart_and_browsing_is_shared(app):
+    member = login(app.test_client(), "member")
+    owner = login(app.test_client(), "owner")
+    shop_here = {"place": "shop", "browsing": True}
+    assert member.post("/api/hall/here", headers=HEADERS, json=shop_here).status_code == 200
+    in_hall = owner.post("/api/hall/here", headers=HEADERS, json={}).get_json()["people"]
+    assert in_hall == []  # 매점에 있는 사람은 복도에 그리지 않는다
+    in_shop = owner.post("/api/hall/here", headers=HEADERS, json={"place": "shop"}).get_json()
+    assert [(person["id"], person["browsing"]) for person in in_shop["people"]] == [
+        (ids(app)["member"], True)
+    ]
+    wrong = member.post("/api/hall/here", headers=HEADERS, json={"place": "roof"})
+    assert wrong.status_code == 400
+
+
+def test_moving_to_the_shop_walks_in_anew_with_my_pets(conn, people):
+    now = utc_now()
+    give_coins(conn, people["member"].id, 100)
+    shop.buy(conn, people["member"].id, shop.Order("cat", "black"), now.date(), now)
+    presence.hall_here(conn, people["member"].id, now)
+    later = now + timedelta(seconds=5)
+    presence.hall_here(conn, people["member"].id, later, presence.Here("shop", browsing=False))
+    seen = presence.hall_people(conn, people["owner"].id, later, presence.PLACE_SHOP)
+    assert seen[0]["since"] == later.isoformat(timespec="seconds")  # 장소가 바뀌면 새로 들어온다
+    assert seen[0]["pets"] == [{"item_id": "cat", "variant": "black"}]
+    assert presence.hall_people(conn, people["owner"].id, later) == []
+    with pytest.raises(ValidationError):
+        presence.hall_here(conn, people["member"].id, later, presence.Here("roof"))

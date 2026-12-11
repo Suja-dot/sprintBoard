@@ -1,19 +1,21 @@
-// 내 캐릭터 꾸미기 (F34·F37·F38). 탭 셋:
+// 내 캐릭터 꾸미기 (F34·F37·F38·4차 F54). 탭 넷:
 //   바탕   — 빠른 시작 8, 사람(머리 모양·눈·안경) 또는 동물(종·눈·안경·무늬), 색 셋, 사진 얼굴
 //   옷장   — 옷·모자·소품·주변 이펙트·걸음 자국 중 가진 것(무료 + 매점에서 산 것)
 //   내 책상 — 책상 색·모니터·피규어·마실 것·먹을 것·장식 중 가진 것
+//   애완동물 — 내 동물과 털색 견본. 견본을 누르면 바로 바뀐다(PATCH /api/me/pets/<id> {variant})
 // 바탕·옷장은 '캐릭터 저장'(PUT /api/me/character {look}), 책상은 '책상 저장'(PUT /api/me/desk {desk}).
 // 비밀번호 바꾸기는 내 정보(/account, 위 막대의 내 이름)에서 한다.
 
 import { api, byId, el, initTopbar, nextTabKey, setTopbarFace, showError, toast } from "./api.js";
 import { drawCharacter, HUMAN, NONE } from "./character.js";
 import { deskPreview } from "./desk-view.js";
+import { coatButton, drawRoomItem } from "./room-view.js";
 import { deskArt, wearArt } from "./shop-art.js";
 
 const $ = byId;
 const COLOR_FIELDS = ["skin", "hair", "outfit"];
 const PREVIEW_POSES = [["front", "앞모습"], ["standing-side", "옆모습"], ["standing", "뒷모습"]];
-const TABS = ["base", "wardrobe", "desk"];
+const TABS = ["base", "wardrobe", "desk", "pets"];
 const LABELS = {
   base: { human: "사람", cat: "고양이", dog: "강아지", bear: "곰", rabbit: "토끼", hamster: "햄스터", penguin: "펭귄",
     fox: "여우", panda: "판다" },
@@ -26,10 +28,10 @@ const LABELS = {
 };
 const WEAR_SLOTS = [["outfit", "옷"], ["hat", "모자·소품"], ["effect", "주변 이펙트"], ["trail", "걸음 자국"]];
 const DESK_TITLES = { desk_color: "책상 색", monitor: "모니터", figure: "피규어", drink: "마실 것", food: "먹을 것",
-  deco: "장식" };
-const DESK_ORDER = ["color", "monitor", "figure", "drink", "food", "deco"];  // 책상 칸 (서버 응답의 키 순서와 상관없이)
+  deco: "장식", lamp: "스탠드·화분" };
+const DESK_ORDER = ["color", "monitor", "figure", "drink", "food", "lamp", "deco"];  // 책상 칸 (서버 응답의 키 순서와 상관없이)
 
-const state = { catalog: null, character: null, look: null, desk: null, owned: new Set() };
+const state = { catalog: null, character: null, look: null, desk: null, owned: new Set(), pets: [] };
 
 const BASE_KEYS = ["base", "hair", "eyes", "glasses", "pattern", "colors"];
 
@@ -135,6 +137,40 @@ function renderDesk() {
   $("desk-preview").replaceChildren(deskPreview(lookCharacter(state.look), state.desk));
 }
 
+// --- 애완동물 (4차 F54) ----------------------------------------------------------------------------
+const catalogItem = (itemId) => state.catalog.items.find((entry) => entry.id === itemId);
+
+async function recolor(pet, choice) {
+  $("char-error").textContent = "";
+  try {
+    const changed = await api(`/api/me/pets/${encodeURIComponent(pet.item_id)}`, { method: "PATCH",
+      body: { variant: choice.id } });
+    state.pets = state.pets.map((one) => (one.item_id === changed.item_id ? { ...one, variant: changed.variant } : one));
+    renderPets();
+    toast(`털색을 ${choice.label}(으)로 바꿨어요.`);
+  } catch (error) {
+    showError($("char-error"), error);
+  }
+}
+
+function petRow(pet) {
+  const entry = catalogItem(pet.item_id) || { label: pet.item_id, variants: [] };
+  const coats = entry.variants.length
+    ? el("div", { class: "coat-row", role: "group", "aria-label": `${entry.label} 털색` },
+      ...entry.variants.map((choice) => coatButton(pet.item_id, choice, { pressed: choice.id === pet.variant,
+        onclick: () => recolor(pet, choice) })))
+    : el("span", { class: "hint", text: "털색을 고를 수 없어요" });
+  return el("li", { class: "pet-choice" }, el("span", { class: "pet-choice-art" },
+    drawRoomItem(pet.item_id, "pet", pet.variant)), el("strong", { text: entry.label }), coats);
+}
+
+function renderPets() {
+  $("pet-choices").replaceChildren(...(state.pets.length ? state.pets.map(petRow)
+    : [el("li", { class: "hint", text: "아직 애완동물이 없어요. 매점의 애완동물 칸에서 데려와요." })]));
+  $("pet-preview").replaceChildren(drawCharacter(lookCharacter(state.look), "front", "나와 애완동물 미리보기"),
+    ...state.pets.map((pet) => el("span", { class: "pet-choice-art" }, drawRoomItem(pet.item_id, "pet", pet.variant))));
+}
+
 // --- 미리보기·탭 -----------------------------------------------------------------------------------
 function renderPreview() {
   const character = lookCharacter(state.look);
@@ -153,12 +189,15 @@ function showTab(name) {
     $(`panel-${key}`).hidden = key !== tab;
   }
   const desk = tab === "desk";
-  $("char-preview").hidden = desk;
+  const pets = tab === "pets";  // 털색은 누르면 바로 저장되어 저장 단추가 없다
+  $("char-preview").hidden = desk || pets;
   $("desk-preview").hidden = !desk;
-  $("char-save").hidden = desk;
+  $("pet-preview").hidden = !pets;
+  $("char-save").hidden = desk || pets;
   $("desk-save").hidden = !desk;
   $("char-error").textContent = "";
   if (desk) renderDesk();
+  if (pets) renderPets();
 }
 
 // 탭 목록: 왼쪽·오른쪽 화살표로 옮겨 다닌다
@@ -257,6 +296,7 @@ async function init() {
   state.catalog = data.look_catalog;
   state.owned = new Set(data.owned);
   state.desk = data.character.desk;
+  state.pets = data.pets || [];
   fill(data.character);
   renderQuick();
   wire();

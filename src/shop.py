@@ -19,12 +19,15 @@ DATA_DIR = Path(__file__).with_name("data")
 ITEMS_FILE = DATA_DIR / "shop_items.json"
 SEASONS_FILE = DATA_DIR / "seasons.json"
 WEAR_SLOTS = ("outfit", "hat", "effect", "trail")
-DESK_SLOTS = ("desk_color", "monitor", "figure", "drink", "food", "deco")
+DESK_SLOTS = ("desk_color", "monitor", "figure", "drink", "food", "deco", "lamp")
+# 4차(F54): 애완동물은 내 것 — 캐릭터 치장처럼 사고, 내가 가는 교실·복도·매점에 따라온다
+PET_SLOTS = ("pet",)
 # 3단계(F40): 교실 공용 치장. 사는 법·가짐은 B21 room 이 맡는다
-ROOM_SLOTS = ("pet", "furniture", "floor", "wall", "rug")
+ROOM_SLOTS = ("furniture", "floor", "wall", "rug")
 VARIANT_SLOTS = ("pet",)  # 털색(variants)을 고르는 칸
-SLOTS = WEAR_SLOTS + DESK_SLOTS + ROOM_SLOTS
+SLOTS = WEAR_SLOTS + DESK_SLOTS + PET_SLOTS + ROOM_SLOTS
 ROOM_ONLY_MSG = "교실 상품은 교실을 골라 사요."
+NOT_OWNED_MSG = "아직 가지고 있지 않아요."
 SALE_PERCENTS = (20, 30, 40)
 MIN_SALES = 2  # 하루 할인 상품 수는 MIN_SALES~MAX_SALES
 MAX_SALES = 3
@@ -40,6 +43,14 @@ class Item:
     price: int
     season: str | None
     variants: tuple[tuple[str, str], ...] = ()  # (id, 이름) — 고양이·강아지 털색
+
+
+@dataclass(frozen=True)
+class Order:
+    """사기 주문: 상품과 (동물이면) 털색."""
+
+    item_id: str
+    variant: str | None = None
 
 
 @dataclass(frozen=True)
@@ -248,18 +259,74 @@ def charge(conn: sqlite3.Connection, user_id: int, entry: Item, day: date, now: 
     return price
 
 
-def buy(conn: sqlite3.Connection, user_id: int, item_id: str, day: date, now: datetime) -> dict:
-    """내 상품(옷·책상)을 산다. 한 트랜잭션에서 확인해 두 번 눌러도 한 번만 빠진다."""
-    entry = item(item_id)
+def check_variant(entry: Item, variant: object) -> str | None:
+    """털색이 있는 상품은 그중 하나여야 하고, 없는 상품에는 값이 오면 안 된다."""
+    choices = [choice_id for choice_id, _ in entry.variants]
+    if not choices:
+        if variant is not None:
+            raise ValidationError("털색을 고를 수 없는 상품이에요.")
+        return None
+    if variant not in choices:
+        raise ValidationError("털색을 골라 주세요.")
+    return str(variant)
+
+
+def _bump_my_rooms(conn: sqlite3.Connection, user_id: int) -> None:
+    """내 동물은 내 교실마다 그려지므로 바뀌면 그 교실 보드들을 새로 받게 한다.
+
+    projects 가 accounts·characters 를 거쳐 shop 을 다시 부르지 않게 함수 안에서 불러온다.
+    """
+    from src.projects import bump_rooms_of
+
+    bump_rooms_of(conn, user_id)
+
+
+def buy(conn: sqlite3.Connection, user_id: int, order: Order, day: date, now: datetime) -> dict:
+    """내 상품(옷·책상·애완동물)을 산다. 한 트랜잭션에서 확인해 두 번 눌러도 한 번만 빠진다."""
+    entry = item(order.item_id)
     if entry.slot in ROOM_SLOTS:
         raise ValidationError(ROOM_ONLY_MSG)
     with transaction(conn):
         _require_on_shelf(entry, day)  # 시즌이 끝난 상품은 이미 가졌어도 '살 수 없음'이 먼저
         if entry.id in owned_items(conn, user_id):
             raise Conflict("이미 가지고 있어요.")
+        variant = check_variant(entry, order.variant)
         price = charge(conn, user_id, entry, day, now)
         conn.execute(
-            "INSERT INTO inventory (user_id, item_id, price_paid, bought_at) VALUES (?, ?, ?, ?)",
-            (user_id, entry.id, price, iso(now)),
+            "INSERT INTO inventory (user_id, item_id, variant, price_paid, bought_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (user_id, entry.id, variant, price, iso(now)),
         )
+        if entry.slot in PET_SLOTS:
+            _bump_my_rooms(conn, user_id)
     return {"coins": coins.coins_of(conn, user_id), "item_id": entry.id, "paid": price}
+
+
+def my_pets(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """내 애완동물 [{item_id, variant}], 산 순서 (교실·복도·매점에서 나를 따라온다)."""
+    rows = conn.execute(
+        "SELECT item_id, variant FROM inventory WHERE user_id = ? ORDER BY bought_at, item_id",
+        (user_id,),
+    ).fetchall()
+    return [
+        {"item_id": row["item_id"], "variant": row["variant"]}
+        for row in rows
+        if row["item_id"] in _BY_ID and _BY_ID[row["item_id"]].slot in PET_SLOTS
+    ]
+
+
+def set_pet_variant(conn: sqlite3.Connection, user_id: int, item_id: str, variant: object) -> dict:
+    """내 동물의 털색을 바꾼다. 안 가진 동물이면 404."""
+    entry = item(item_id)
+    if entry.slot not in PET_SLOTS:
+        raise ValidationError("애완동물이 아니에요.")
+    chosen = check_variant(entry, variant)
+    with transaction(conn):
+        if entry.id not in owned_items(conn, user_id):
+            raise NotFound(NOT_OWNED_MSG)
+        conn.execute(
+            "UPDATE inventory SET variant = ? WHERE user_id = ? AND item_id = ?",
+            (chosen, user_id, entry.id),
+        )
+        _bump_my_rooms(conn, user_id)
+    return {"item_id": entry.id, "variant": chosen}

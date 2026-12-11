@@ -1,7 +1,7 @@
 /* 교실 장면 (8비트 도트): 벽(화이트보드·메모판), 보드 앞 통로(나가는 화살표·할 일 쓰는 사람·복합기·쓰레기통), 바닥(컴퓨터 책상).
    쉬는 사람들은 보드 앞 통로와 바닥 위에 겹친 층(.wander)에서 돌아다닌다 */
 
-/* 방 이름·스프린트는 화이트보드 제목으로 옮겼다. 머리줄에는 진행률과 회의록·담당자 관리만 */
+/* 방 이름·스프린트는 화이트보드 제목으로 옮겼다. 머리줄에는 진행률과 교실 꾸미기·관리만 (회의록은 복합기 메뉴, F49) */
 .office-head {
   display: flex;
   align-items: center;
@@ -347,6 +347,30 @@ body:has(.note.dragging) .wander .person {
 .wander .person.leaving {
   opacity: 0;
   transition: opacity 0.5s steps(3);
+}
+
+/* 주인 어깨의 앵무새 (4차 F54, pets.js): 사람 층(.wander)에 올라가 주인보다 한 칸 앞(--z)에 앉는다 */
+.wander > .pet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
+  line-height: 0;
+  pointer-events: none;
+}
+
+/* 청소부 (4차 F47): 누를 수 없는 지나가는 사람. 다 담은 봉투는 등(나갈 때 오른쪽) 어깨에 멘다 */
+.wander .person.janitor {
+  pointer-events: none;
+}
+
+/* .person > .char 의 4rem 보다 앞서게 (봉투 그림도 char 클래스) */
+.janitor > .janitor-bag {
+  position: absolute;
+  top: 30%;
+  right: -0.75rem;
+  width: 1.5rem;
+  height: auto;
 }
 
 /* 쓰는 중 말풍선: 펜 든 손(뒷모습의 오른쪽) 위에서 점 세 개가 하나씩 찍혔다 지워진다 */
@@ -958,6 +982,90 @@ body:has(.note.dragging) .wander .person {
   }
 }
 
+/* 복합기 메뉴 (4차 F49): 복합기 위 도트 말풍선. 꼬리는 아래 가운데 */
+.copier-menu {
+  position: absolute;
+  z-index: 20;
+  right: calc(4rem + var(--space-4));
+  bottom: 6.25rem;
+  display: grid;
+  min-width: 10em;
+  padding: var(--space-1);
+  background: var(--paper);
+  box-shadow: var(--pixel-outline);
+}
+
+.copier-menu[hidden] {
+  display: none;
+}
+
+.copier-menu::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 2rem;
+  width: 0.75rem;
+  height: 0.5rem;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.copier-item {
+  min-height: var(--tap);
+  padding: 0.5em 0.9em;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.copier-item:hover,
+.copier-item:focus-visible {
+  background: var(--cream);
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: calc(var(--px) * -2);
+}
+
+.copier-item[aria-disabled="true"] {
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+/* 회의록 스캔: 복합기 위(스캐너 덮개) 종이 한 장이 안으로 빨려 든다 */
+.scan-paper {
+  position: absolute;
+  top: calc(var(--px) * -2);
+  left: calc(100% * 4 / 18);
+  width: 2rem;
+  height: 0.4rem;
+  background: var(--white);
+  box-shadow: 0 0 0 var(--px) var(--ink);
+  opacity: 0;
+}
+
+.copier.scanning .scan-paper {
+  animation: scan-in 0.8s steps(4) forwards;
+}
+
+@keyframes scan-in {
+  from {
+    opacity: 1;
+    transform: translateY(-1.5rem);
+  }
+
+  70% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(0.5rem, 0);
+  }
+}
+
 @media (max-width: 1024px) {
   .wall {
     grid-template-columns: minmax(0, 1fr);
@@ -1104,11 +1212,14 @@ body:has(.note.dragging) .wander .person {
 /* 교실 한 칸: 왼쪽에 미닫이 문, 벽을 조금 두고 오른쪽에 교실 창문. 문과 창문은 한 교실로 붙여 두고,
    창문과 다음 교실 문 사이에는 벽을 넉넉히 둔다 (칸 양쪽 여백 + 남는 너비) */
 .classroom {
+  --door-lift: calc(var(--px) * 4);  /* 문틀(그림자 4칸) 아래 끝이 바닥 선에 닿게 문을 올린다 (F51) */
+
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: flex-end;
   gap: 2.25rem;
-  padding: 0 1.25rem var(--hall-floor);
+  padding: 0 1.25rem calc(var(--hall-floor) + var(--door-lift));
 }
 
 /* 교실 창문: 문 유리창과 같은 높이에서 시작하는 나무틀 미닫이 창 두 짝(가운데 창살)과 아래 창턱.
@@ -1122,6 +1233,7 @@ body:has(.note.dragging) .wander .person {
   flex: 0 1 var(--window-basis);
   flex-direction: column;
   min-width: var(--window-width);
+  position: relative;
   margin-bottom: 4rem;  /* 유리 위쪽이 문 유리창 위쪽(문 위에서 0.75rem)과 맞게 */
 }
 
@@ -1359,7 +1471,7 @@ body:has(.note.dragging) .wander .person {
   height: auto;
 }
 
-/* 난간 위 벽의 초록 화살표: 나가는 화살표 그림을 아래로 돌린 것 */
+/* 난간 위 벽의 초록 화살표: 나가는 화살표 그림 그대로(왼쪽, 계단이 내려가는 쪽) */
 .stairs-down-arrow {
   --arrow: 2.25rem;
 
@@ -1368,41 +1480,16 @@ body:has(.note.dragging) .wander .person {
   right: calc(var(--landing) + 2.5 * var(--stair-run) - var(--arrow) / 2);
   width: var(--arrow);
   height: auto;
-  transform: rotate(-90deg);
 }
 
 .hall-stairs:hover .stairs-down-arrow,
 .hall-stairs:focus-visible .stairs-down-arrow {
-  animation: arrow-nudge-down 0.6s steps(1) infinite;
+  animation: arrow-nudge 0.6s steps(1) infinite;
 }
 
 .hall-stairs:focus-visible {
   outline: var(--px) dashed var(--accent-deep);
   outline-offset: calc(var(--px) * -3);
-}
-
-@keyframes arrow-nudge-down {
-  0% {
-    transform: rotate(-90deg);
-  }
-
-  50% {
-    transform: rotate(-90deg) translateX(calc(var(--px) * -2));
-  }
-}
-
-/* 몇 번째 복도인지: 오른쪽 위 벽에 붙은 작은 표지 (1 / 3) */
-.hall-page {
-  position: absolute;
-  z-index: 2;
-  top: var(--space-3);
-  right: var(--space-4);
-  padding: 0 0.5em;
-  background: var(--white);
-  font-family: var(--font-title);
-  font-size: var(--fs-1);
-  line-height: 1.6;
-  box-shadow: var(--pixel-outline);
 }
 
 .classroom-door {
@@ -1797,22 +1884,42 @@ a.classroom-door:focus-visible .door-slide {
   overflow: hidden;
 }
 
-/* 안쪽: 크림색 벽에 나무 선반 셋, 선반마다 알록달록한 상품 */
+/* 안쪽: 크림색 벽에 나무 선반 셋 (윗면 27.6%·58.9%·92%), 선반마다 과자·음료·컵라면·우유·사탕·삼각김밥 그림 줄 (F52) */
 .shop-inside {
   position: absolute;
   inset: 0;
-  --goods: repeating-linear-gradient(90deg, var(--accent) 0 6%, transparent 6% 10%, var(--mint) 10% 16%,
-      transparent 16% 20%, var(--lemon) 20% 26%, transparent 26% 30%, var(--sky) 30% 36%, transparent 36% 40%,
-      var(--lavender) 40% 46%, transparent 46% 50%);
-
   background:
     linear-gradient(var(--wood) 0 0) 0 30% / 100% 8% no-repeat,
     linear-gradient(var(--wood) 0 0) 0 64% / 100% 8% no-repeat,
     linear-gradient(var(--wood) 0 0) 0 100% / 100% 8% no-repeat,
-    var(--goods) 0 12% / 100% 16% no-repeat,
-    var(--goods) 30% 48% / 100% 16% no-repeat,
-    var(--goods) 60% 84% / 100% 16% no-repeat,
     var(--cream);
+}
+
+.snack-row {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  height: 24%;
+}
+
+.snack-row:nth-child(1) {
+  bottom: 72.4%;
+}
+
+.snack-row:nth-child(2) {
+  bottom: 41.1%;
+}
+
+.snack-row:nth-child(3) {
+  bottom: 8%;
+}
+
+.shop-goods {
+  width: 9%;
+  height: auto;
 }
 
 /* 셔터: 그림의 셔터 줄(밝음·중간·어두움)을 그대로. 열리면 위로 말려 올라가 한 줄만 남는다 */
@@ -1835,6 +1942,231 @@ a.classroom-door:focus-visible .door-slide {
   color: var(--danger);
   font-size: var(--fs-2);
   transform: translateX(-50%) rotate(4deg);
+}
+
+/* 가게 앞 가판대 (F52): 셔터 칸 오른쪽 앞 바닥에 서고, 매점 아주머니는 그 뒤에서 가슴 위만 보인다.
+   고개 까딱(앞모습 머리가 한 칸 내려갔다 올라옴)과 가끔 손 흔들기(만세 모습으로 잠깐 바꿈)는 두 장을 CSS 로 번갈아 */
+.shop-stand {
+  position: absolute;
+  right: 4%;
+  bottom: -1rem;
+  z-index: 1;
+  width: 30%;
+  pointer-events: none;
+}
+
+.shop-counter {
+  position: relative;
+  z-index: 1;
+  line-height: 0;
+}
+
+.shop-counter-art {
+  width: 100%;
+  height: auto;
+}
+
+.shop-keeper {
+  position: absolute;
+  bottom: 62%;
+  left: 50%;
+  display: grid;
+  width: 46%;
+  transform: translateX(-50%);
+}
+
+.shop-keeper > .char {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+}
+
+.shop-keeper .char-front .char-head {
+  animation: keeper-nod 1.6s steps(1) infinite;
+}
+
+.shop-keeper .char-cheer {
+  visibility: hidden;
+  animation: keeper-wave 9s steps(1) infinite;
+}
+
+.shop-keeper .char-front {
+  animation: keeper-wave-off 9s steps(1) infinite;
+}
+
+@keyframes keeper-nod {
+  50% {
+    transform: translateY(var(--px));
+  }
+}
+
+@keyframes keeper-wave {
+  82% {
+    visibility: visible;
+  }
+
+  96% {
+    visibility: hidden;
+  }
+}
+
+@keyframes keeper-wave-off {
+  82% {
+    visibility: hidden;
+  }
+
+  96% {
+    visibility: visible;
+  }
+}
+
+/* 사고 나면 아주머니 머리 위에 '고마워요!' 말풍선 2초 */
+.keeper-bubble {
+  position: absolute;
+  bottom: calc(100% + 2.5rem);
+  left: 50%;
+  z-index: 2;
+  padding: 0.2em 0.6em;
+  background: var(--white);
+  font-family: var(--font-title);
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  box-shadow: var(--pixel-outline);
+  transform: translateX(-50%);
+}
+
+.keeper-bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: calc(var(--px) * 2);
+  height: calc(var(--px) * 2);
+  background: var(--ink);
+}
+
+/* 시즌 장식 (F45): 누를 수 없고 화면 읽기 도구도 읽지 않는다. 칸 하나 = --deco-cell */
+.season-decor {
+  --deco-cell: 0.25rem;
+
+  pointer-events: none;
+}
+
+.season-art {
+  width: calc(var(--cells) * var(--deco-cell));
+  height: auto;
+  overflow: visible;
+}
+
+/* 창문 전구 줄: 유리 위쪽 테두리와 양옆 테두리를 따라 (전선이 창틀 쪽) */
+.hall-window > .window-lights {
+  position: absolute;
+  inset: calc(var(--px) * -5) calc(var(--px) * -6) auto;
+  z-index: 1;
+  height: calc(var(--glass-height) + var(--px) * 5);
+}
+
+.xmas-lights.lights-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.xmas-lights.lights-left,
+.xmas-lights.lights-right {
+  position: absolute;
+  top: calc(var(--px) * 4);
+  width: auto;
+  height: calc(100% - var(--px) * 4);
+}
+
+.xmas-lights.lights-left {
+  left: 0;
+}
+
+.xmas-lights.lights-right {
+  right: 0;
+  transform: scaleX(-1);
+}
+
+/* 교실 문 사이 벽의 양말: 그 교실 칸 오른쪽 끝(다음 교실과의 사이) 벽 높이에 */
+.xmas-stocking {
+  position: absolute;
+  top: 32%;
+  right: 0;
+  transform: translateX(50%) rotate(-6deg);
+}
+
+/* 산타·루돌프 오림: 창턱 아래 벽(굽도리 위)에 흰 테두리 종이처럼. 창문 위 벽은 오림이 들어가기에 좁다 */
+.xmas-cutout {
+  --deco-cell: 0.17rem;
+
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  line-height: 0;
+  filter: drop-shadow(var(--px) 0 0 var(--white)) drop-shadow(calc(var(--px) * -1) 0 0 var(--white))
+    drop-shadow(0 var(--px) 0 var(--white)) drop-shadow(0 calc(var(--px) * -1) 0 var(--white))
+    drop-shadow(var(--px) var(--px) 0 rgb(59 47 58 / 25%));
+  transform: translateX(-50%) rotate(-4deg);
+}
+
+.cutout-rudolph {
+  transform: translateX(-50%) rotate(5deg);
+}
+
+/* 눈사람: 복도 첫 쪽 계단 옆(첫 교실 앞 바닥), 매점 트리 옆 */
+.xmas-snowman .room-art {
+  --room-cell: var(--deco-cell);
+}
+
+.xmas-snowman.by-stairs {
+  --deco-cell: 0.2rem;
+
+  position: absolute;
+  bottom: calc(var(--hall-floor) - 1rem);
+  left: calc(100% + 0.25rem);
+  line-height: 0;
+}
+
+/* 매점: 가게 오른쪽 바닥에 트리와 눈사람, 차양 아래 가랜드 */
+.shop-xmas {
+  position: absolute;
+  bottom: calc(var(--hall-floor) - 1.25rem);
+  left: calc(50% + var(--front-width) / 2 + 0.75rem);
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  line-height: 0;
+}
+
+.shop-xmas .room-art {
+  --room-cell: 0.25rem;
+}
+
+.shop-xmas .by-tree .room-art {
+  --room-cell: 0.2rem;
+}
+
+.xmas-garland {
+  position: absolute;
+  top: 41%;
+  left: 6%;
+  width: 88%;
+  line-height: 0;
+}
+
+.xmas-garland .garland-art {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-keeper .char-front .char-head,
+  .shop-keeper .char-front,
+  .shop-keeper .char-cheer {
+    animation: none;
+  }
 }
 
 /* 진열대 (F35): 칸 탭 아래 상품 카드 */
@@ -1865,6 +2197,41 @@ a.classroom-door:focus-visible .door-slide {
   white-space: nowrap;
 }
 
+/* 탭 단추는 16×16 픽셀 아이콘 (F53): 이름은 aria-label·title, 누르는 칸은 44px 이상 */
+.shop-shelf .shelf-tab {
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0.25em 0.6em;
+}
+
+.tab-icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+/* 좁은 화면: 일곱 탭이 한 줄에 다 들어가게 (각 44px 이상) */
+@media (max-width: 768px) {
+  .shop-shelf {
+    padding-inline: var(--space-3);
+  }
+
+  .shop-shelf .mode-tabs {
+    gap: 0;
+  }
+
+  .shop-shelf .shelf-tab {
+    flex: 1 1 0;
+    padding: 0.25em 0.2em;
+  }
+
+  .tab-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}
+
 .shelf-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
@@ -1872,20 +2239,82 @@ a.classroom-door:focus-visible .door-slide {
 }
 
 .shelf-card {
+  /* 픽셀 테두리 두 겹(안쪽 --edge, 바깥 --edge-out)과 안쪽 선(--edge-in). 할인·시즌이면 색이 바뀐다 (F53) */
+  --edge: var(--ink);
+  --edge-out: transparent;
+  --edge-in: transparent;
+
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
   min-height: var(--tap);
-  margin: var(--px);
+  margin: calc(var(--px) * 2);
   padding: 0.6em 0.5em;
   border: none;
   background: var(--white);
   font: inherit;
   font-size: var(--fs-2);
   cursor: pointer;
-  box-shadow: var(--pixel-outline);
+  box-shadow:
+    0 calc(var(--px) * -1) 0 0 var(--edge),
+    0 var(--px) 0 0 var(--edge),
+    calc(var(--px) * -1) 0 0 0 var(--edge),
+    var(--px) 0 0 0 var(--edge),
+    0 calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--edge-out),
+    0 calc(var(--px) * 2) 0 calc(var(--px) * -1) var(--edge-out),
+    calc(var(--px) * -2) 0 0 calc(var(--px) * -1) var(--edge-out),
+    calc(var(--px) * 2) 0 0 calc(var(--px) * -1) var(--edge-out),
+    inset 0 0 0 var(--px) var(--edge-in);
+}
+
+.shelf-card.on-sale {
+  --edge: var(--sale-red);
+  --edge-out: var(--sale-red);
+}
+
+.shelf-card.seasonal {
+  --edge: var(--season-green);
+  --edge-out: var(--season-green);
+  --edge-in: var(--season-gold);
+}
+
+.shelf-card.on-sale.seasonal {
+  --edge-out: var(--sale-red);
+}
+
+/* 걸음 자국 미리보기 (F53): 작은 캐릭터가 칸 안을 왼→오로 걸으며 자국을 찍는다. 움직임 줄이기면 멈춘 그림 */
+.trail-stage {
+  position: relative;
+  display: block;
+  width: 7em;
+  height: 4.5em;
+  overflow: hidden;
+}
+
+.trail-walker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  line-height: 0;
+}
+
+.shelf-art .trail-walker > svg.char,
+.buy-preview .trail-walker > svg.char {
+  width: 2.2em;
+}
+
+.trail-still {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.3em;
+}
+
+.shelf-art .trail-still > svg.char,
+.buy-preview .trail-still > svg.char {
+  width: 2.2em;
 }
 
 .shelf-card:hover,
@@ -1987,40 +2416,6 @@ a.classroom-door:focus-visible .door-slide {
   display: none;
 }
 
-/* 시즌 눈 (F39): 매점·복도에 작은 눈송이. 움직임 줄이기면 그 자리에 멈춘다 */
-.snow {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.snowflake {
-  position: absolute;
-  width: calc(var(--px) * 2);
-  height: calc(var(--px) * 2);
-  background: var(--white);
-  box-shadow: 0 0 0 calc(var(--px) / 2) var(--sky);
-  animation: snow-fall 8s steps(40) infinite;
-}
-
-@keyframes snow-fall {
-  from {
-    top: -4%;
-  }
-
-  to {
-    top: 104%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .snowflake {
-    animation: none;
-  }
-}
-
 @media (max-width: 768px) {
   /* 좁은 화면: 교실 한 칸 옆에 복도 첫머리 계단까지 들어가도록 복도를 화면 가장자리 가까이까지 쓴다 */
   .page.lobby {
@@ -2038,7 +2433,7 @@ a.classroom-door:focus-visible .door-slide {
 
   .classroom {
     gap: 1.25rem;
-    padding: 0 0.5rem var(--hall-floor);
+    padding: 0 0.5rem calc(var(--hall-floor) + var(--door-lift));
   }
 
   .classroom-door {
@@ -2092,6 +2487,33 @@ a.classroom-door:focus-visible .door-slide {
 
   .shop-sign {
     font-size: var(--fs-3);
+  }
+
+  /* 좁은 화면: 장식을 작게, 매점 트리와 눈사람은 가게 왼쪽(계단과 가게 사이)으로 */
+  .season-decor {
+    --deco-cell: 0.17rem;
+  }
+
+  .xmas-cutout {
+    --deco-cell: 0.12rem;
+  }
+
+  .xmas-snowman.by-stairs {
+    --deco-cell: 0.14rem;
+  }
+
+  .shop-xmas {
+    left: auto;
+    right: calc(var(--front-width) + 1rem);
+    gap: 0.25rem;
+  }
+
+  .shop-xmas .room-art {
+    --room-cell: 0.13rem;
+  }
+
+  .shop-xmas .by-tree .room-art {
+    --room-cell: 0.1rem;
   }
 
   .buy-body {
@@ -2165,4 +2587,91 @@ a.classroom-door:focus-visible .door-slide {
 
 .danger-zone h2 {
   color: var(--danger);
+}
+
+/* --- 4차 F54·F56: 애완동물 따라다니기(pet-follow.js)·매점에 함께 있기(shop-people.js) ----------------- */
+/* 따라다니는 동물: 사람 층에 사람과 같은 기준(발밑 가운데)으로 서고, 복도 캐릭터(3rem) 크기에 맞춰 작게.
+   주인을 따라가는 걸음은 transition 이 칸 단위로 끊어 옮긴다 (움직임 줄이기는 base.css 가 transition 을 끈다) */
+.people-layer > .follow-pet {
+  --room-cell: 0.1875rem;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
+  line-height: 0;
+  pointer-events: none;
+  transition: transform 0.25s steps(2), opacity 0.35s steps(3);
+}
+
+/* 주인이 계단·문으로 사라지는 중이면 같이 흐려진다 */
+.follow-pet.pet-away {
+  opacity: 0;
+}
+
+/* 매점 테이블·의자: 사람과 같은 층에서 발밑 y 로 앞뒤가 정해진다 (의자는 앉은 사람 뒤, 테이블은 앞) */
+.shop-people > .shop-piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
+  line-height: 0;
+  pointer-events: none;
+}
+
+.shop-table-art,
+.shop-chair-art {
+  width: calc(var(--cells) * var(--shop-cell, 0.1875rem));
+  height: auto;
+}
+
+/* 매점의 다른 사람들: 계단을 오르내릴 때 '나'처럼 흐려졌다 나타난다 */
+.shop-person {
+  transition: opacity 0.35s steps(3);
+}
+
+.shop-person.stairs-out {
+  opacity: 0;
+  transition-duration: 1s;
+  transition-timing-function: steps(5);
+}
+
+/* 나도 테이블에서 이야기할 때 말풍선 점 */
+.hall-me.talking .talk-bubble {
+  display: block;
+}
+
+/* 매점 자세: 앉아서·서서 먹기는 손이 두 자리로, 진열대 앞에서는 고개를 갸웃, 앉아 이야기할 때는 끄덕 */
+.char-eating .char-frame-a,
+.char-eating-side .char-frame-a {
+  animation: frame-a 0.9s steps(1) infinite;
+}
+
+.char-eating .char-frame-b,
+.char-eating-side .char-frame-b {
+  animation: frame-b 0.9s steps(1) infinite;
+}
+
+.char-tilt .char-head {
+  animation: head-tilt 1.8s steps(1) infinite;
+}
+
+.talking .char-sitting-side .char-head {
+  animation: head-nod 0.8s steps(1) infinite;
+}
+
+.talk-1 .char-sitting-side .char-head {
+  animation-delay: -0.4s;
+}
+
+@keyframes head-tilt {
+  0%,
+  45% {
+    transform: translateX(calc(var(--px) * -1));
+  }
+
+  50%,
+  95% {
+    transform: translate(var(--px), var(--px));
+  }
 }

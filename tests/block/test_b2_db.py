@@ -137,7 +137,7 @@ def test_version_6_desk_layout_column_is_dropped(tmp_path):
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "desk_layout" not in columns
     assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 13
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
     conn.close()
 
 
@@ -198,7 +198,7 @@ def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
         (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
         (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
     ]
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 13
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
     conn.execute("PRAGMA user_version = 8")
     init_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
@@ -303,7 +303,7 @@ def test_version_11_gains_shop_and_looks(tmp_path):
     tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"inventory", "idx_coin_ledger_user", "idx_coin_ledger_task_done"} <= tables
     assert "coin_ledger_v11" not in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 13
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
     conn.close()
 
 
@@ -361,5 +361,48 @@ def test_version_12_gains_room_items(tmp_path):
             "INSERT INTO room_items (project_id, item_id, bought_by, price_paid, bought_at)"
             " VALUES (1, 'sofa', 1, 40, 'now')"
         )
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 13
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
+    conn.close()
+
+
+def _v13_with_room_pets(path):
+    """판 13 DB: 교실로 산 동물(같은 사람이 두 교실에 같은 고양이)과 가구가 있다."""
+    conn = connect(path)
+    init_schema(conn)
+    conn.executescript(
+        "ALTER TABLE inventory DROP COLUMN variant;"
+        # CHECK 가 붙은 칸은 DROP COLUMN 이 안 돼 판 13 모양으로 다시 만든다
+        "DROP TABLE hall_presence;"
+        "CREATE TABLE hall_presence (user_id INTEGER PRIMARY KEY REFERENCES users(id),"
+        " entered_at TEXT NOT NULL, seen_at TEXT NOT NULL);"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now'), ('b', 'h', '나', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at)"
+        " VALUES ('방1', 'classroom', 1, 'now'), ('방2', 'classroom', 1, 'now');"
+        "INSERT INTO room_items (project_id, item_id, variant, bought_by, price_paid, bought_at)"
+        " VALUES (1, 'cat', 'black', 1, 60, '2026-12-01'),"
+        " (2, 'cat', 'cheese', 1, 60, '2026-12-02'),"
+        " (1, 'hamster', NULL, 2, 40, '2026-12-03'), (1, 'sofa', NULL, 2, 40, '2026-12-03');"
+        "INSERT INTO hall_presence (user_id, entered_at, seen_at) VALUES (1, 'now', 'now');"
+        "PRAGMA user_version = 13;"
+    )
+    return conn
+
+
+def test_version_13_moves_room_pets_to_their_buyers(tmp_path):
+    # 판 14 (4차 F54·F56): 동물은 산 사람 것, 털색·장소 칸이 생긴다
+    conn = _v13_with_room_pets(tmp_path / "v13.db")
+    init_schema(conn)
+    owned = conn.execute(
+        "SELECT user_id, item_id, variant, price_paid FROM inventory ORDER BY user_id, item_id"
+    ).fetchall()
+    # 같은 사람이 두 교실에 산 고양이는 먼저 산 것 하나만
+    assert [tuple(row) for row in owned] == [(1, "cat", "black", 60), (2, "hamster", None, 40)]
+    left = [row["item_id"] for row in conn.execute("SELECT item_id FROM room_items")]
+    assert left == ["sofa"]  # 가구는 그대로 교실 것
+    hall = conn.execute("SELECT place, browsing FROM hall_presence").fetchone()
+    assert (hall["place"], hall["browsing"]) == ("hall", 0)
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE hall_presence SET place = 'roof'")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
     conn.close()

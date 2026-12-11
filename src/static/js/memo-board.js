@@ -6,6 +6,7 @@
 // 메모 위에서는 브라우저가 화면 스크롤로 손짓을 가져가지 않게(touch-action: none) 해 터치 끌기가 끊기지 않는다.
 
 import { api, askConfirm, byId, el, formatTime, showError, toast } from "./api.js";
+import { remPx } from "./walk.js";
 import { writingSignal } from "./writing.js";
 
 const $ = byId;
@@ -62,11 +63,30 @@ function setPlace(node, place) {
   node.style.setProperty("--y", String(place.y));
 }
 
+// --- 블라인드 끌기 (4차 F46): 손잡이를 누른 채 아래로 당기면 천이 손가락을 따라 내려온다 ----------
+const PULL_START_PX = 4;  // 이보다 적게 움직이면 끌기가 아니라 누르기(내리기·올리기)
+const SETTLE_AT = 0.5;    // 반 넘게 당기고 놓으면 끝까지 내려간다
+
+// 당긴 거리 dy(px)로 천이 내려온 정도(0~1). 내려와 있던 블라인드는 당기는 동안 천이 그대로다
+// (실제 당김 블라인드처럼 손잡이만 따라 내려왔다가 놓으면 올라간다)
+export function blindDrop(dy, sheetHeight, wasDown) {
+  if (wasDown) return 1;
+  if (!(sheetHeight > 0)) return 0;
+  return clamp01(dy / sheetHeight);
+}
+
+// 놓았을 때 내려간 채로 둘지
+export function settleBlind(drop) {
+  return drop > SETTLE_AT;
+}
+
 // 메모판 블라인드 (F29): 내 화면에서만, 교실마다 이 브라우저에 기억한다. 가린 동안 메모 목록은 누를 수도 읽을 수도
 // 없게(inert) 하고, 메모 쓰기 뭉치는 그대로 쓸 수 있다
 function initBlind(projectId) {
   const key = `memo-blind:${projectId}`;
   const cord = $("memo-blind-cord");
+  const board = $("memo-board");
+  const sheet = board.querySelector(".blind-sheet");
   const remembered = () => {
     try {
       return window.localStorage.getItem(key) === "down";
@@ -83,17 +103,65 @@ function initBlind(projectId) {
     }
   };
   function show(down) {
-    $("memo-board").classList.toggle("blind-down", down);
+    board.classList.toggle("blind-down", down);
     cord.setAttribute("aria-pressed", down ? "true" : "false");
     cord.setAttribute("aria-label", down ? "메모판 블라인드 올리기" : "메모판 블라인드 내리기");
     const list = $("memo-list");
     list.inert = down;
     list.setAttribute("aria-hidden", down ? "true" : "false");
   }
-  cord.addEventListener("click", () => {
-    const down = !$("memo-board").classList.contains("blind-down");
+  const set = (down) => {
     remember(down);
     show(down);
+  };
+  let pull = null;  // { id, startY, wasDown, moved, drop }
+  let justPulled = false;
+  const reset = () => {
+    board.classList.remove("blind-pulling");
+    sheet.style.removeProperty("--drop");
+    cord.style.removeProperty("--pull");
+  };
+  cord.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    pull = { id: event.pointerId, startY: event.clientY, wasDown: board.classList.contains("blind-down"),
+      moved: false, drop: 0 };
+    cord.setPointerCapture(event.pointerId);
+  });
+  cord.addEventListener("pointermove", (event) => {
+    if (!pull || event.pointerId !== pull.id) return;
+    const dy = Math.max(0, event.clientY - pull.startY);
+    if (!pull.moved && dy <= PULL_START_PX) return;
+    pull.moved = true;
+    pull.drop = blindDrop(dy, board.clientHeight, pull.wasDown);
+    board.classList.add("blind-pulling");
+    sheet.style.setProperty("--drop", String(pull.drop));
+    cord.style.setProperty("--pull", `${Math.min(dy, board.clientHeight) / remPx()}rem`);
+  });
+  const release = (event) => {
+    if (!pull || event.pointerId !== pull.id) return;
+    const { moved, wasDown, drop } = pull;
+    pull = null;
+    if (!moved) return;  // 누르기는 click 이 맡는다
+    justPulled = true;  // 바로 뒤따르는 click 하나만 건너뛴다
+    setTimeout(() => {
+      justPulled = false;
+    }, 0);
+    reset();
+    set(wasDown ? false : settleBlind(drop));
+  };
+  cord.addEventListener("pointerup", release);
+  cord.addEventListener("pointercancel", (event) => {
+    if (pull && event.pointerId === pull.id) {
+      pull = null;
+      reset();
+    }
+  });
+  cord.addEventListener("click", () => {
+    if (justPulled) {  // 끌고 놓은 뒤 따라오는 click 은 이미 처리했다
+      justPulled = false;
+      return;
+    }
+    set(!board.classList.contains("blind-down"));
   });
   show(remembered());
 }

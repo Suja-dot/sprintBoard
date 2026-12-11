@@ -65,7 +65,10 @@
   --chalk: #3e7a57;
   --danger: #d8577a;
   --good: #2f8a5f;
-  --star: #e8a400;
+  /* 매점 카드 테두리 (4차 F53): 할인은 빨강, 시즌은 초록과 금색 안쪽 선 */
+  --sale-red: #e2483d;
+  --season-green: #2f8f57;
+  --season-gold: #e8b923;
   --board-ink: #3c5a80;
   --board-ink-soft: #5a6f86;
   --pin-blue: #4f8fd6;
@@ -120,6 +123,13 @@
   --rug-green: #b9e5b0;
   --rug-green-dark: #84c878;
   --rug-star: #ffe27a;
+  /* 4차(F55): 파스텔 타일 바닥·구름 벽지·보라 하트 러그 */
+  --floor-pastel-pink: #ffe0e8;
+  --floor-pastel-mint: #dcf5ea;
+  --floor-pastel-sky: #dcebff;
+  --floor-pastel-dark: #c9bfd6;
+  --wall-cloud: #bfe3ff;
+  --rug-heart: #e3d3fb;
 
   /* 픽셀 한 칸. 테두리·그림자는 이 칸 단위로 계단처럼 그린다. */
   --px: 3px;

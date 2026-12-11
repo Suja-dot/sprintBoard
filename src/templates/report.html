@@ -106,12 +106,21 @@
       </section>
       <section class="sheet-section">
         <h2>함께한 사람</h2>
-        <ul class="members">
-          {% for member in report.members['items'] %}
-          <li><span>{{ member.name }}</span><span class="stars">{{ '★' * member.stars }}</span><span class="num">{{ member.done_count }}</span></li>
-          {% endfor %}
-          {% if report.members.more %}<li class="more">외 {{ report.members.more }}명</li>{% endif %}
-        </ul>
+        {# 4차(F48): 얼굴만 늘어놓고, 스프린트 성적 도장은 하나. 얼굴은 report.js 가 data-character 로 그린다 #}
+        <div class="members-row">
+          <ul class="members">
+            {% for face in report.members['items'] %}
+            <li class="member-face" role="img" aria-label="{{ face.name }}" title="{{ face.name }}" data-character='{{ face.character|tojson }}'></li>
+            {% endfor %}
+            {% if report.members.more %}<li class="more">외 {{ report.members.more }}명</li>{% endif %}
+          </ul>
+          {% if report.grade %}
+          <div class="grade-stamp" role="img" aria-label="스프린트 성적 {{ report.grade }}{% if sprint.in_progress %} (중간){% endif %}">
+            <span class="grade-mark" aria-hidden="true">{{ report.grade }}</span>
+            {% if sprint.in_progress %}<span class="grade-mid" aria-hidden="true">중간</span>{% endif %}
+          </div>
+          {% endif %}
+        </div>
       </section>
     </div>
 

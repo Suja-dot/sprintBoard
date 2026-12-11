@@ -196,10 +196,12 @@ def test_empty_trash_is_for_managers_and_keeps_report_counts(conn, people, sprin
         board.discard_task(conn, people["member"].id, task["id"], None, task["version"])
     with pytest.raises(PermissionDenied):
         board.empty_trash(conn, people["member"].id, sprint["id"])
-    before = board.get_board(conn, people["member"].id, sprint["id"], TODAY)["version"]
+    first = board.get_board(conn, people["member"].id, sprint["id"], TODAY)
+    assert first["trash_emptied_at"] is None
     assert board.empty_trash(conn, people["owner"].id, sprint["id"]) == 2
     view = board.get_board(conn, people["member"].id, sprint["id"], TODAY)
-    assert view["version"] > before
+    assert view["version"] > first["version"]
+    assert view["trash_emptied_at"] is not None  # 청소부가 이 값이 바뀌면 걸어 온다 (F47)
     assert view["trash_count"] == 0
     assert board.list_trash(conn, people["member"].id, sprint["id"]) == []
     purged = conn.execute("SELECT id FROM tasks WHERE purged_at IS NOT NULL").fetchall()

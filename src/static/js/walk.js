@@ -33,12 +33,25 @@ export function placeAt(node, x, y) {
   node.style.setProperty("--z", String(Math.round(y)));
 }
 
+// 잔상(4차 F55): 걷는 캐릭터 그림을 그대로 베껴 반투명하게 남긴다 (크기는 지금 그려진 너비로)
+const GHOST_TRAIL = "afterimage";
+
+function addGhost(mark, node) {
+  const svg = node.querySelector(":scope > svg.char");
+  if (!svg) return;
+  const ghost = svg.cloneNode(true);
+  ghost.removeAttribute("aria-label");
+  mark.style.width = `${svg.getBoundingClientRect().width}px`;
+  mark.append(ghost);
+}
+
 function dropMark(node, kind, x, y) {
   const marks = trailMarks.get(node) || [];
   const mark = document.createElement("span");
   mark.className = `trail-mark trail-${kind}`;
   mark.setAttribute("aria-hidden", "true");
   mark.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  if (kind === GHOST_TRAIL) addGhost(mark, node);
   node.before(mark);
   marks.push(mark);
   if (marks.length > TRAIL_MAX) marks.shift().remove();
@@ -90,6 +103,7 @@ export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
 // 사람(walker)은 { member, node, x, y, busy, leaving, gone, until, plan } 를 가진다.
 
 export const between = (min, max) => min + Math.random() * (max - min);
+export const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 export const pick = (items) => items[Math.floor(Math.random() * items.length)];
 export const LANE_EPS_PX = 2;  // 통로·줄 위에 있는지 볼 때의 오차(px)
 

@@ -1,6 +1,7 @@
-// 매점 교실 칸 (2026-12-10 3단계, F40): 교실 상품(애완동물·가구·바닥과 벽·장식)은 내가 참여한 교실 하나를 골라
+// 매점 교실 칸 (2026-12-10 3단계, F40): 교실 상품(가구·바닥과 벽·장식)은 내가 참여한 교실 하나를 골라
 // 내 코인으로 산다 — 그 교실 공용이 된다. 카드에는 내 교실 중 몇 곳에 있는지, 확인 창에는 교실 고르기(이미 있는
-// 교실은 꺼짐)와 털색 견본, 사면 '교실에 가 보기'.
+// 교실은 꺼짐), 사면 '교실에 가 보기'.
+// 애완동물(4차 F54)은 내 것이라 교실을 고르지 않고 털색 견본만 (같은 확인 창의 털색 줄을 함께 쓴다).
 
 import { byId, el } from "./api.js";
 import { coatButton, drawRoomItem, ROOM_SECTIONS, roomSection } from "./room-view.js";
@@ -8,10 +9,12 @@ import { coatButton, drawRoomItem, ROOM_SECTIONS, roomSection } from "./room-vie
 const $ = byId;
 export const ROOM_TAB = "room";
 // 서버 shop.ROOM_SLOTS 와 같다 (Block 시험이 맞춰 본다)
-export const ROOM_SLOTS = new Set(["pet", "furniture", "floor", "wall", "rug"]);
+export const ROOM_SLOTS = new Set(["furniture", "floor", "wall", "rug"]);  // 동물은 4차(F54)부터 내 것
+export const PET_SLOT = "pet";
 const chosen = { itemId: null, variant: null };
 
 export const isRoomItem = (item) => ROOM_SLOTS.has(item.slot);
+export const isPet = (item) => item.slot === PET_SLOT;
 
 export function roomArt(item, variant = item.variants[0]?.id ?? null) {
   return drawRoomItem(item.id, item.slot, variant);
@@ -31,7 +34,7 @@ export function roomShelf(items, card) {
 }
 
 function renderCoats(item, onVariant) {
-  $("buy-coats").hidden = !item.variants.length;
+  $("buy-coats").hidden = !item.variants.length || Boolean(item.owned);  // 가진 동물의 털색은 꾸미기에서 바꾼다
   $("buy-coats").replaceChildren(...item.variants.map((choice) => coatButton(item.id, choice, {
     pressed: choice.id === chosen.variant,
     onclick: () => {
@@ -42,11 +45,21 @@ function renderCoats(item, onVariant) {
   })));
 }
 
-// 확인 창의 교실 고르기·털색 (교실 상품일 때만). 살 수 없으면 그 까닭을, 살 수 있으면 null
+// 털색이 있는 상품(동물)의 털색 줄. 산 뒤 다시 채울 때는 고른 털색을 그대로 둔다
+function fillCoats(item, onVariant) {
+  if (chosen.itemId !== item.id) {
+    chosen.itemId = item.id;
+    chosen.variant = item.variants[0]?.id ?? null;
+  }
+  renderCoats(item, onVariant);
+}
+
+// 확인 창의 교실 고르기(교실 상품일 때만)·털색. 살 수 없으면 그 까닭을, 살 수 있으면 null
 export function fillRoomBuy(item, data, onVariant) {
   const forRoom = isRoomItem(item);
   $("buy-room").hidden = !forRoom;
   $("buy-visit").hidden = true;
+  fillCoats(item, onVariant);
   if (!forRoom) return null;
   const taken = new Set(data.in_rooms[item.id] || []);
   $("buy-room-select").replaceChildren(...data.rooms.map((room) => el("option", {
@@ -57,17 +70,14 @@ export function fillRoomBuy(item, data, onVariant) {
   const shown = free ?? data.rooms[0];
   if (shown) $("buy-room-select").value = String(shown.id);
   $("buy-room-select").disabled = !free;
-  if (chosen.itemId !== item.id) {  // 산 뒤 다시 채울 때는 고른 털색을 그대로 둔다
-    chosen.itemId = item.id;
-    chosen.variant = item.variants[0]?.id ?? null;
-  }
-  renderCoats(item, onVariant);
   if (!data.rooms.length) return "교실에 먼저 참여해요.";
   return free ? null : "내 교실마다 이미 있어요.";
 }
 
-export function roomBuyBody(item) {
-  return { item_id: item.id, project_id: Number($("buy-room-select").value), variant: chosen.variant };
+// 사기 요청 몸: 교실 상품은 고른 교실, 동물은 고른 털색, 나머지는 상품만
+export function buyBody(item) {
+  if (isRoomItem(item)) return { item_id: item.id, project_id: Number($("buy-room-select").value) };
+  return isPet(item) ? { item_id: item.id, variant: chosen.variant } : { item_id: item.id };
 }
 
 // 확인 창을 새로 열 때: 털색은 첫 것부터

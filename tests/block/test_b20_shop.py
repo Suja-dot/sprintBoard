@@ -37,7 +37,7 @@ def test_buy_takes_coins_and_records(conn, people):
     user_id = people["member"].id
     entry = _full_price_item(SUMMER_DAY)
     give_coins(conn, user_id, entry.price + 5)
-    result = shop.buy(conn, user_id, entry.id, SUMMER_DAY, NOW)
+    result = shop.buy(conn, user_id, shop.Order(entry.id), SUMMER_DAY, NOW)
     assert result == {"coins": 5, "item_id": entry.id, "paid": entry.price}
     assert coins.coins_of(conn, user_id) == 5
     assert shop.owned_items(conn, user_id) == {entry.id}
@@ -51,9 +51,9 @@ def test_second_buy_is_conflict_and_charges_once(conn, people):
     user_id = people["member"].id
     entry = _full_price_item(SUMMER_DAY)
     give_coins(conn, user_id, entry.price * 3)
-    shop.buy(conn, user_id, entry.id, SUMMER_DAY, NOW)
+    shop.buy(conn, user_id, shop.Order(entry.id), SUMMER_DAY, NOW)
     with pytest.raises(Conflict):
-        shop.buy(conn, user_id, entry.id, SUMMER_DAY, NOW)
+        shop.buy(conn, user_id, shop.Order(entry.id), SUMMER_DAY, NOW)
     assert coins.coins_of(conn, user_id) == entry.price * 2
 
 
@@ -62,7 +62,7 @@ def test_not_enough_coins_says_how_many_more(conn, people):
     entry = _full_price_item(SUMMER_DAY)
     give_coins(conn, user_id, entry.price - 1)
     with pytest.raises(ValidationError, match="1개 더"):
-        shop.buy(conn, user_id, entry.id, SUMMER_DAY, NOW)
+        shop.buy(conn, user_id, shop.Order(entry.id), SUMMER_DAY, NOW)
     assert shop.owned_items(conn, user_id) == set()
     assert coins.coins_of(conn, user_id) == entry.price - 1
 
@@ -71,10 +71,10 @@ def test_unknown_and_off_season_items(conn, people):
     user_id = people["member"].id
     give_coins(conn, user_id, 500)
     with pytest.raises(NotFound):
-        shop.buy(conn, user_id, "cape", SUMMER_DAY, NOW)
+        shop.buy(conn, user_id, shop.Order("cape"), SUMMER_DAY, NOW)
     with pytest.raises(ValidationError, match="지금은"):
-        shop.buy(conn, user_id, "santa_hat", SUMMER_DAY, NOW)
-    shop.buy(conn, user_id, "santa_hat", CHRISTMAS_DAY, NOW)
+        shop.buy(conn, user_id, shop.Order("santa_hat"), SUMMER_DAY, NOW)
+    shop.buy(conn, user_id, shop.Order("santa_hat"), CHRISTMAS_DAY, NOW)
     assert "santa_hat" in shop.owned_items(conn, user_id)
 
 
@@ -83,7 +83,7 @@ def test_sale_day_price_is_paid(conn, people):
     day, item_id, percent = _personal_sale()
     price = shop.sale_price(shop.item(item_id).price, percent)
     give_coins(conn, user_id, price)
-    assert shop.buy(conn, user_id, item_id, day, NOW)["paid"] == price
+    assert shop.buy(conn, user_id, shop.Order(item_id), day, NOW)["paid"] == price
     assert coins.coins_of(conn, user_id) == 0
 
 
@@ -91,7 +91,7 @@ def test_shelf_marks_owned_sales_and_season(conn, people):
     user_id = people["member"].id
     entry = _full_price_item(CHRISTMAS_DAY)
     give_coins(conn, user_id, entry.price)
-    shop.buy(conn, user_id, entry.id, CHRISTMAS_DAY, NOW)
+    shop.buy(conn, user_id, shop.Order(entry.id), CHRISTMAS_DAY, NOW)
     shelf = shop.shelf(conn, user_id, CHRISTMAS_DAY)
     assert shelf["coins"] == 0 and shelf["season"] == {"id": "christmas", "label": "크리스마스"}
     by_id = {view["id"]: view for view in shelf["items"]}
@@ -108,7 +108,7 @@ def test_room_item_cannot_be_bought_for_me(conn, people):
     user_id = people["member"].id
     give_coins(conn, user_id, 500)
     with pytest.raises(ValidationError, match="교실을 골라"):
-        shop.buy(conn, user_id, "sofa", SUMMER_DAY, NOW)
+        shop.buy(conn, user_id, shop.Order("sofa"), SUMMER_DAY, NOW)
     assert coins.coins_of(conn, user_id) == 500 and shop.owned_items(conn, user_id) == set()
 
 
@@ -135,7 +135,7 @@ def _no_sale_day(entry):
     )
 
 
-def test_room_item_variants_are_on_the_shelf(conn, people):
+def test_pet_variants_are_on_the_shelf(conn, people):
     shelf = shop.shelf(conn, people["member"].id, SUMMER_DAY)
     by_id = {view["id"]: view for view in shelf["items"]}
     assert [choice["id"] for choice in by_id["cat"]["variants"]] == [
@@ -145,3 +145,38 @@ def test_room_item_variants_are_on_the_shelf(conn, people):
         "black",
     ]
     assert by_id["hoodie"]["variants"] == [] and by_id["sofa"]["slot"] == "furniture"
+
+
+def test_pet_is_mine_with_a_fur_colour(conn, people):
+    """4차(F54): 애완동물은 옷처럼 내가 사고, 털색과 함께 갖는다."""
+    user_id = people["member"].id
+    give_coins(conn, user_id, 500)
+    with pytest.raises(ValidationError, match="털색"):
+        shop.buy(conn, user_id, shop.Order("cat"), SUMMER_DAY, NOW)
+    with pytest.raises(ValidationError, match="털색"):
+        shop.buy(conn, user_id, shop.Order("hoodie", "black"), SUMMER_DAY, NOW)
+    assert coins.coins_of(conn, user_id) == 500  # 털색을 먼저 본다
+    shop.buy(conn, user_id, shop.Order("cat", "black"), SUMMER_DAY, NOW)
+    shop.buy(conn, user_id, shop.Order("hamster"), SUMMER_DAY, NOW + timedelta(seconds=1))
+    shop.buy(conn, user_id, shop.Order("hoodie"), SUMMER_DAY, NOW + timedelta(seconds=2))
+    assert shop.my_pets(conn, user_id) == [
+        {"item_id": "cat", "variant": "black"},
+        {"item_id": "hamster", "variant": None},
+    ]
+
+
+def test_set_pet_variant_only_for_my_pet(conn, people):
+    user_id = people["member"].id
+    give_coins(conn, user_id, 500)
+    with pytest.raises(NotFound):
+        shop.set_pet_variant(conn, user_id, "dog", "white")
+    shop.buy(conn, user_id, shop.Order("dog", "white"), SUMMER_DAY, NOW)
+    assert shop.set_pet_variant(conn, user_id, "dog", "brown") == {
+        "item_id": "dog",
+        "variant": "brown",
+    }
+    assert shop.my_pets(conn, user_id) == [{"item_id": "dog", "variant": "brown"}]
+    with pytest.raises(ValidationError, match="털색"):
+        shop.set_pet_variant(conn, user_id, "dog", "pink")
+    with pytest.raises(ValidationError, match="애완동물이 아니"):
+        shop.set_pet_variant(conn, user_id, "hoodie", None)

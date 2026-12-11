@@ -529,6 +529,10 @@ def _board_payload(
         "trash_count": sum(
             1 for task in all_tasks if task["discarded_at"] and not task["purged_at"]
         ),
+        # 4차(F47): 마지막으로 쓰레기통을 비운 때. 화면은 이 값이 새로 바뀌면 청소부를 부른다
+        "trash_emptied_at": max(
+            (task["purged_at"] for task in all_tasks if task["purged_at"]), default=None
+        ),
     }
 
 

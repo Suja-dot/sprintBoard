@@ -313,15 +313,15 @@ def test_lobby_and_admin_drop_extra_text_and_new_room_form(app):
 
 
 def test_character_page_is_tidy_three_steps():
-    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 탭 바탕·옷장·내 책상(2단계). 바탕 탭은
-    빠른 시작 · 1 사람 또는 동물 · 2 색 · 3 사진 얼굴. 비밀번호 칸은 없다.
+    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 탭 바탕·옷장·내 책상(2단계)·애완동물(4차 F54).
+    바탕 탭은 빠른 시작 · 1 사람 또는 동물 · 2 색 · 3 사진 얼굴. 비밀번호 칸은 없다.
     """
     me_html = (SRC / "templates" / "me.html").read_text(encoding="utf-8")
     me_js = (SRC / "static" / "js" / "me.js").read_text(encoding="utf-8")
     for title in ("빠른 시작", "사람 또는 동물", ">색<", "사진 얼굴"):
         assert title in me_html, title
     tabs = re.findall(r'role="tab" id="tab-(\w+)"', me_html)
-    assert tabs == ["base", "wardrobe", "desk"]
+    assert tabs == ["base", "wardrobe", "desk", "pets"]
     for tab in tabs:
         assert f'id="panel-{tab}" role="tabpanel"' in me_html
     assert 'id="char-save"' in me_html and 'id="desk-save"' in me_html
@@ -402,8 +402,9 @@ def test_lobby_pages_with_arrows_and_only_my_doors(app):
     복도에는 내 교실 문만 있어 모두 불이 켜져 있다 (2026-12-07: 불 꺼진 교실·자물쇠·'승인 대기'
     쪽지·참여 요청 창은 없앴다)."""
     html = login(app.test_client(), "member").get("/").get_data(as_text=True)
-    for piece in ('id="hall-track"', 'id="hall-prev"', 'id="hall-next"', 'id="hall-page"'):
+    for piece in ('id="hall-track"', 'id="hall-prev"', 'id="hall-next"'):
         assert piece in html, piece
+    assert 'id="hall-page"' not in html  # 4차(F51): 쪽 번호 표지는 없앴다
     lobby_js = (SRC / "static" / "js" / "lobby.js").read_text(encoding="utf-8")
     for piece in (
         "async function turnPage(step)",
@@ -855,17 +856,24 @@ def test_lobby_join_button_dialog_and_empty_note(app):
         'api("/api/join", { method: "POST", body: { code: $("join-code").value } })',
         "walkIn(roomId);",
         '$("hall-empty").hidden = hall.rooms.length > 0;',
-        'sendOnLeave("/api/hall/leave", {})',
-        'api("/api/hall/here", { method: "POST", body: {} })',
-        "if (document.hidden || hallState.leaving || hallState.beat) return;",
-        "if (hallState.beat) await hallState.beat;",
-        "hallState.leaving = true;",
-        "setInterval(hallBeat, HALL_BEAT_MS);",
-        'window.addEventListener("pagehide", leaveHall);',
+        "presence.leaveThen(href);",
+        "presence.stop();",
+        "presence.start();",
         "crowd.show(hall.page, count);",
         "crowd.resettle();",
     ):
         assert piece in lobby_js, piece
+    # 복도 신호·나가기는 매점과 함께 쓰는 presence-loop.js 로 옮겼다 (4차 F56)
+    loop_js = (SRC / "static" / "js" / "presence-loop.js").read_text(encoding="utf-8")
+    for piece in (
+        'sendOnLeave("/api/hall/leave", {})',
+        'api("/api/hall/here", { method: "POST", body: body() })',
+        "if (document.hidden || state.leaving || state.beat) return;",
+        "if (state.beat) await state.beat;",
+        "setInterval(beat, BEAT_MS);",
+        'window.addEventListener("pagehide", leave);',
+    ):
+        assert piece in loop_js, piece
     office_css = (CSS_DIR / "office.css").read_text(encoding="utf-8")
     actions_css = office_css[office_css.index(".lobby-actions {") :]
     assert "gap: var(--space-2)" in actions_css[: actions_css.index("}")]
@@ -1073,8 +1081,8 @@ def test_every_shop_item_has_art():
     }
     desk_items = _table(art, "export const DESK_ITEMS")
     for item in shop.catalog():
-        if item.slot in shop.ROOM_SLOTS:
-            continue  # 교실 상품은 test_every_room_item_has_art
+        if item.slot in shop.ROOM_SLOTS or item.slot in shop.PET_SLOTS:
+            continue  # 교실 상품·애완동물(room-art.js)은 test_every_room_item_has_art
         if item.slot == "trail":
             assert f".trail-{item.id} {{" in character_css, item.id
         elif item.slot == "desk_color":
@@ -1119,21 +1127,18 @@ def test_pixel_maps_keep_their_width():
     pictures += re.findall(
         r"^\s+\w+: \[(.*?)\],$", _table(desk_part, "export const DESK_ITEMS"), re.M
     )
-    assert len(pictures) == 3 + 9
+    assert len(pictures) == 5 + 18  # 모니터 5, 책상 물건 18 (4차 F55 까지)
     for picture in pictures:
         widths = {len(row) for row in re.findall(r'"([^"]+)"', picture)}
         assert len(widths) == 1, picture
 
 
-def test_effects_trails_and_snow_respect_reduced_motion():
-    """이펙트는 멈춘 한 장, 걸음 자국은 안 그림, 눈은 멈춘 눈 (F37·F39)."""
+def test_effects_and_trails_respect_reduced_motion():
+    """이펙트는 멈춘 한 장, 걸음 자국은 안 그림 (F37). 눈은 4차(F45)에 없앴다(round4 시험)."""
     character_css = _read(CSS_DIR / "character.css")
-    office_css = _read(CSS_DIR / "office.css")
     reduced = character_css[character_css.rindex("@media (prefers-reduced-motion: reduce)") :]
     assert ".char-effect.fx-frame-b" in reduced and ".trail-mark {" in reduced
     assert ".char-effect.fx-frame-b {\n  opacity: 0;" in character_css  # 기본은 첫 프레임만
-    snow = office_css[office_css.index(".snowflake {") :]
-    assert "@media (prefers-reduced-motion: reduce) {\n  .snowflake {\n    animation: none;" in snow
     walk_js = _read(JS_DIR / "walk.js")
     assert "if (!kind || reducedMotion.matches) return () => {};" in walk_js
     assert "const TRAIL_MAX = 8;" in walk_js and "const TRAIL_LIFE_MS = 600;" in walk_js
@@ -1164,7 +1169,7 @@ def test_desk_items_and_new_work_moods():
 
 
 def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
-    """매점(F35·F36·F39): 셔터·진열대·사기 확인 창, 할인 쪽지, 시즌 리스와 눈."""
+    """매점(F35·F36·F39): 셔터·진열대·사기 확인 창, 할인 쪽지, 시즌 리스와 장식(4차 F45)."""
     page = login(app.test_client(), "member").get("/shop").get_data(as_text=True)
     for piece in (
         'id="shop-shelf"',
@@ -1180,24 +1185,17 @@ def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
     shop_js = _read(JS_DIR / "shop.js")
     tabs = shop_js[shop_js.index("const SHELF_TABS") : shop_js.index("const DESK_TAB")]
     labels = re.findall(r'\[(?:"\w+"|ROOM_TAB), "([^"]+)"\]', tabs)
-    assert labels == [
-        "옷",
-        "모자·소품",
-        "주변 이펙트",
-        "걸음 자국",
-        "내 책상",
-        "교실",
-    ]
+    labels += re.findall(r'\[PET_SLOT, "([^"]+)"\]', tabs)
+    assert sorted(labels) == sorted(["옷", "모자", "이펙트", "자국", "책상", "애완동물", "교실"])
     for piece in (
-        "const body = isRoomItem(item) ? roomBuyBody(item) : { item_id: item.id };",
-        'api("/api/shop/buy", { method: "POST", body })',
+        'const body = buyBody(item)',
         "setTopbarCoins(result.coins)",
         "`${-left}코인 더 필요해요.`",
-        'showSeasonSnow($("shop-hall"), season)',
+        'seasonDecor("shop", $("shop-hall"), season)',
         '$("shop-front").classList.add("open")',
     ):
         assert piece in shop_js, piece
-    assert 'seasonSnow($("hallway"))' in _read(JS_DIR / "lobby.js")
+    assert 'seasonDecor("hall", $("doors"), season, hall.page)' in _read(JS_DIR / "lobby.js")
     assert 'shape-rendering="crispEdges"' in _read(SRC / "static" / "img" / "wreath.svg")
 
 
@@ -1247,7 +1245,7 @@ def _coat_table(art: str, kind: str) -> str:
 
 
 def test_every_room_item_has_art():
-    """교실 상품(F40~F44): 동물·가구는 room-art.js 그림, 바닥·벽·러그는 room.css, 털색은 COATS."""
+    """교실 상품·동물(F40~F44·F54): 동물·가구는 room-art.js, 바닥·벽·러그는 room.css, 털색 COATS."""
     from src import shop
 
     art = _read(ROOM_ART)
@@ -1256,8 +1254,8 @@ def test_every_room_item_has_art():
     pets, furniture = _table(art, "export const PETS"), _table(art, "export const FURNITURE")
     pet_of = dict(re.findall(r'(\w+): "(\w+)"', _table(view + "\n};", "export const PET_OF_ITEM")))
     for item in shop.catalog():
-        if item.slot not in shop.ROOM_SLOTS:
-            continue
+        if item.slot not in shop.ROOM_SLOTS and item.slot not in shop.PET_SLOTS:
+            continue  # 애완동물은 4차(F54)부터 내 것이지만 그림은 그대로 room-art.js
         css_class = item.id.replace("_", "-")
         if item.slot in ("floor", "wall"):
             assert f":is(.room, .room-swatch).{css_class} {{" in room_css, item.id
@@ -1317,7 +1315,12 @@ def test_office_has_lounge_pets_and_decor_dialog(app):
     for piece in ('id="buy-room-select"', 'id="buy-coats"', 'id="buy-visit"'):
         assert piece in shop_page, piece
     office_js = _read(JS_DIR / "office.js")
-    for piece in ("lounge.render(data.decor)", "pets.sync(data.decor)", "initDecor({"):
+    # 4차(F54): 동물은 보드 응답의 pets 로, 어항·케이지 속 햄스터는 쉼터가 함께 그린다
+    for piece in (
+        "lounge.render(withPetFurniture(data.decor, data.pets))",
+        "pets.sync(data.pets)",
+        "initDecor({",
+    ):
         assert piece in office_js, piece
 
 
@@ -1340,9 +1343,10 @@ def test_room_scripts_share_helpers_and_refill_buy_dialog_after_marking():
     for name in ("pets.js", "wander.js"):
         code = _read(JS_DIR / name)
         assert "watchResize(layer," in code and "new ResizeObserver" not in code, name
-    for name in ("decor.js", "shop-room.js"):
-        code = _read(JS_DIR / name)
-        assert "coatButton(" in code and 'class: "coat-btn"' not in code, name
+    shop_room = _read(JS_DIR / "shop-room.js")
+    assert "coatButton(" in shop_room and 'class: "coat-btn"' not in shop_room
+    # 4차(F54): 동물이 교실 물건에서 빠져 꾸미기 창에는 털색 단추가 없다
+    assert "coatButton(" not in _read(JS_DIR / "decor.js")
     shop_js = _read(JS_DIR / "shop.js")
     buy = shop_js[shop_js.index("async function buy()") :]
     buy = buy[: buy.index("\n}\n")]

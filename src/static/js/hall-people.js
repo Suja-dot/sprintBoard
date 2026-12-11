@@ -11,10 +11,12 @@
 // 캐릭터는 문·계단·화살표·단추를 가리지 않는다: 누르면(마우스·터치) 바로 아래의 문·단추를 대신 누르고,
 // 아래에 누를 것이 없을 때만 이름 보기(올리기·초점·터치, F23 과 같은 말풍선)에 쓴다. 내 캐릭터('나')는 lobby.js 가 따로 움직인다.
 // 걷기·무작위 고르기·한꺼번에 걷는 사람 줄이기는 교실(wander.js)과 같은 walk.js 공용 도우미를 쓴다.
+// 4차(F54): 사람마다 그 사람의 애완동물(HallPerson.pets)이 따라다닌다(pet-follow.js, 한 쪽 8마리, 내 동물 먼저).
+// 매점(shop-people.js)도 사람 노드·터치 처리를 여기 것으로 쓴다.
 
 import { el } from "./api.js";
 import { drawCharacter, nameBubble } from "./character.js";
-import { between, forEachReady, pathLength, placeAt, removeWalker, WALK_POSES, walkPath, weightedChoice }
+import { between, clamp, forEachReady, pathLength, placeAt, removeWalker, WALK_POSES, walkPath, weightedChoice }
   from "./walk.js";
 
 const TICK_MS = 800;
@@ -43,9 +45,8 @@ const POSE_LABELS = {
   "walking-back": (member) => `${member.name}, 복도를 걷는 중`,
 };
 
-const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-
-function sameLook(a, b) {
+// 이름·모습이 바뀌었는지 (바뀌면 다시 그린다). 매점(shop-people.js)도 함께 쓴다
+export function sameLook(a, b) {
   return a.name === b.name && JSON.stringify(a.character) === JSON.stringify(b.character);
 }
 
@@ -65,7 +66,7 @@ function passClick(event) {
 
 // 터치로 캐릭터를 누르면: 아래에 문·단추가 있으면 그것을 누르고(좁은 화면에서 사람이 문을 막지 않게),
 // 없으면 이름을 켜고 끈다. 다른 곳을 누르면 켜 둔 이름은 숨긴다
-function wireTouch(layer) {
+export function wireTouch(layer) {
   document.addEventListener("pointerdown", (event) => {
     lastPointer = event.pointerType;
   }, true);
@@ -81,11 +82,22 @@ function wireTouch(layer) {
   });
 }
 
+// 다른 사람 한 명의 노드: 캐릭터·이름 말풍선(F23)·이야기 말풍선. 누르면 아래의 문·단추를 대신 누른다
+export function personNode(member, label, className = "") {
+  const node = el("div", { class: `person hall-person ${className}`.trim(), tabindex: "0",
+    dataset: { memberId: member.id } },
+  drawCharacter(member.character, "front", label), nameBubble(member),
+  el("span", { class: "talk-bubble", "aria-hidden": "true" }));
+  node.addEventListener("click", passClick);
+  return node;
+}
+
 // geometry(): 지금 복도에서 잰 자리(layer 기준 px).
 //   { rem, x0, x1: 서는 바닥의 왼쪽·오른쪽 끝, y0, y1: 바닥 띠의 위·아래(발밑),
 //     ways: { left: [...], right: [...] } 복도 밖에서 바닥까지 들어오는 길 (첫 점은 화면 밖, 끝 점은 바닥) }
 // reduced(): 움직임 줄이기 설정인지
-export function createHallPeople({ layer, geometry, reduced }) {
+// follow: pet-follow.js (동물 따라다니기), mine(): 내 캐릭터 {key, node, pets} (내 동물이 먼저 자리를 받는다)
+export function createHallPeople({ layer, geometry, reduced, follow = null, mine = () => null }) {
   const people = new Map();     // 지금 쪽에 보이는 사람: id → walker
   const pageOfPerson = new Map();  // id → 몇째 쪽 복도에 있는지 (한 번 정하면 쪽 수가 바뀔 때까지 그대로)
   let roster = [];
@@ -212,11 +224,7 @@ export function createHallPeople({ layer, geometry, reduced }) {
   }
 
   function makeNode(member) {
-    const node = el("div", { class: "person hall-person", tabindex: "0", dataset: { memberId: member.id } },
-      drawCharacter(member.character, "front", POSE_LABELS.front(member)), nameBubble(member),
-      el("span", { class: "talk-bubble", "aria-hidden": "true" }));
-    node.addEventListener("click", passClick);
-    return node;
+    return personNode(member, POSE_LABELS.front(member));
   }
 
   // 새로 보이는 사람. comeIn 이면 가까운 복도 끝(또는 계단)에서 걸어 들어온다
@@ -268,6 +276,7 @@ export function createHallPeople({ layer, geometry, reduced }) {
   }
 
   function update(walker, member) {
+    walker.member.pets = member.pets;  // 동물은 모습과 따로 맞춘다 (syncPets)
     if (sameLook(walker.member, member)) return;
     walker.member = member;
     walker.redraw = true;
@@ -298,6 +307,14 @@ export function createHallPeople({ layer, geometry, reduced }) {
       if (walker) update(walker, member);
       else add(member, geo, animate);
     }
+    syncPets();
+  }
+
+  // 화면의 동물을 지금 보이는 사람들(나 먼저, 걸어 나가는 사람도 사라질 때까지)에 맞춘다
+  function syncPets() {
+    if (!follow) return;
+    follow.sync([mine(), ...[...people.values()].map((walker) => ({ key: walker.member.id, node: walker.node,
+      pets: walker.member.pets || [] }))]);
   }
 
   // 서버가 준 '지금 복도에 있는 사람들'(들어온 순서). 처음 받을 때는 걸어오지 않고 이미 서 있다
@@ -336,5 +353,5 @@ export function createHallPeople({ layer, geometry, reduced }) {
 
   wireTouch(layer);
   setInterval(tick, TICK_MS);
-  return { sync, show, resettle };
+  return { sync, show, resettle, syncPets };
 }

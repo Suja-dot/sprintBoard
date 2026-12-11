@@ -79,8 +79,9 @@ export function drawProp(kind) {
   return svg;
 }
 
-// 교실 상품 id → 동물 종 (금붕어는 쉼터에 놓이는 어항이라 가구처럼 그린다)
-export const PET_OF_ITEM = { cat: "cat", dog: "dog", hamster: "hamster", pet_reindeer: "reindeer" };
+// 애완동물 상품 id → 동물 종 (금붕어는 어항이라 가구처럼 그린다). 4차(F54)부터 동물은 사람 것이다
+export const PET_OF_ITEM = { cat: "cat", dog: "dog", hamster: "hamster", pet_reindeer: "reindeer", rabbit: "rabbit",
+  parrot: "parrot" };
 const SURFACE_SLOTS = new Set(["floor", "wall", "rug"]);
 
 // 바닥재·벽지·러그의 CSS 클래스 (room.css): 상품 id 의 _ 를 - 로 (floor_wood → floor-wood)
@@ -101,11 +102,10 @@ export function drawRoomItem(itemId, slot, variant = null) {
   return drawFurniture(itemId);
 }
 
-// 매점 교실 칸·교실 꾸미기 창의 소제목 (F40): 애완동물·가구·바닥과 벽·장식(크리스마스 가구)
-export const ROOM_SECTIONS = [["pet", "애완동물"], ["furniture", "가구"], ["surface", "바닥과 벽"], ["deco", "장식"]];
+// 매점 교실 칸·교실 꾸미기 창의 소제목 (F40): 가구·바닥과 벽·장식(크리스마스 가구). 애완동물은 4차(F54)부터 따로
+export const ROOM_SECTIONS = [["furniture", "가구"], ["surface", "바닥과 벽"], ["deco", "장식"]];
 
 export function roomSection(item) {
-  if (item.slot === "pet") return "pet";
   if (SURFACE_SLOTS.has(item.slot)) return "surface";
   return item.season ? "deco" : "furniture";
 }

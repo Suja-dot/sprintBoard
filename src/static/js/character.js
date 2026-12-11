@@ -23,6 +23,7 @@ import {
   ART_COLORS, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE, HAIR_EXTRA, HATS_EXTRA,
   HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM, layer,
 } from "./look-art.js";
+import { NPC_HATS, NPC_OUTFITS } from "./npc.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const GRID_W = 16;
@@ -207,7 +208,8 @@ Object.entries(HAIR_SIDE).forEach(([name, pieces]) => {
   HAIR[name].side = pieces;
 });
 const HAIRS = { ...HAIR, ...HAIR_EXTRA };
-const HATS = { ...ACCESSORY, ...HATS_EXTRA };
+const HATS = { ...ACCESSORY, ...HATS_EXTRA, ...NPC_HATS };  // NPC 두건은 npc.js
+const OUTFITS = { ...OUTFIT_RULES, ...NPC_OUTFITS };
 const hairPieces = (name, part) => HAIRS[name]?.[part] || [];
 
 const EARS_SIDE = {
@@ -441,6 +443,19 @@ const BOOK_OPEN = layer(14, ["..OOOOOOOOOOOO..", ".OSWWWWOOWWWWSO.", ".OSWWWWOOW
 const WARM_HANDS_A = layer(13, [".OSO........OSO.", ".OCO........OCO."]);
 const WARM_HANDS_B = layer(12, [".OSO........OSO.", ".OCO........OCO."]);
 const LEGS_B = layer(19, ["....OPPOOPPO....", "....OOOOOPPO....", ".........OOOO..."]);
+// 4차(F56) 매점: 의자에 옆으로 앉기(무릎이 앞으로, 정강이는 아래로), 탁자에 팔 올리기, 앉아서·서서 먹기
+const BODY_SIDE_SEATED = layer(12, BODY_SIDE.rows.slice(0, 6));
+const LEGS_SIDE_SEATED = layer(18, ["...OPPPPPPPPPPO.", "...OOOOOOOOOPPO.", "...........OPPO.", "...........OOOOO"]);
+const SIDE_ARM_REST = layer(13, ["......OCCO......", "......OCCO......", ".......OCCCCO...", "........OOOSSO.."]);
+const SIDE_BITE_UP = layer(9, ["...........OOO..", "..........OuuuO.", "..........OSSO..", ".........OCO....",
+  "........OCO.....", ".......OCO......"]);
+const SIDE_BITE_DOWN = layer(13, ["......OCCO......", ".......OCCO.....", "........OSSO....", "........OuuuO...",
+  "........OOOOO..."]);
+// 서서 먹기: 오른손을 뺀 몸(메모 쓰기와 같은 몸)에 책상 먹기 팔을 두 자리로
+const SHOP_FRAMES = {
+  "eating-side": [[SIDE_BITE_UP], [SIDE_BITE_DOWN]],
+  eating: [[layer(6, BITE_ROWS)], [layer(7, BITE_ROWS.slice(0, -1))]],
+};
 
 const photoCache = new Map();
 
@@ -504,7 +519,7 @@ function paintMask(grid, piece) {
 
 // 옷: 몸의 옷 칸(C)을 옷마다의 규칙으로 다시 칠한다
 function dressGrid(grid, look, view) {
-  const rule = OUTFIT_RULES[look.outfit];
+  const rule = OUTFITS[look.outfit];
   if (!rule) return;
   grid.forEach((row, y) => row.forEach((cell, x) => {
     if (cell !== "C") return;
@@ -540,7 +555,7 @@ function sideHeadGrid(look) {
   paintFace(grid, look, "side");
   paintAll(grid, hairPieces(look.hair, "side"));
   paint(grid, ears.front);
-  paint(grid, ACCESSORY_SIDE[look.hat] || HATS_EXTRA[look.hat]?.side);
+  paint(grid, ACCESSORY_SIDE[look.hat] || HATS[look.hat]?.side);
   return grid;
 }
 
@@ -671,6 +686,9 @@ const BODY_POSES = {
   sipping: [[BODY_STANDING, CUP_RAISED]],
   reading: [[BODY_STANDING, BOOK_OPEN]],
   warming: [[BODY_STANDING], [WARM_HANDS_A], [WARM_HANDS_B]],
+  "sitting-side": [[BODY_SIDE_SEATED, LEGS_SIDE_SEATED, SIDE_ARM_REST]],
+  "eating-side": [[BODY_SIDE_SEATED, LEGS_SIDE_SEATED]],
+  eating: [[BODY_WRITING]],
 };
 
 // 자세마다 [몸, 프레임 a, 프레임 b]. 프레임이 없으면 몸 한 장
@@ -696,6 +714,7 @@ function workArms(art) {
 function frontParts(art, pose) {
   if (pose === "working") return workArms(art);
   if (pose === "cheer") return frameLayers(art, [CHEER_HANDS_A], [CHEER_HANDS_B]);
+  if (SHOP_FRAMES[pose]) return frameLayers(art, ...SHOP_FRAMES[pose]);
   if (pose !== "writing") return [];
   return frameLayers(art, [WRITE_ARM_A], [WRITE_ARM_B]);
 }
@@ -724,15 +743,17 @@ function effectParts(art, pose) {
   const effect = EFFECTS[art.look.effect];
   if (!effect || pose === "face" || MOVING_POSES.has(pose)) return [];
   if (effect.workingOnly && !WORKING_POSES.has(pose)) return [];
-  return ["a", "b"].map((key) => group(`char-effect fx-frame-${key}`, effect[key].map(([x, y]) => {
+  // 불꽃처럼 바쁠 때만 보이는 이펙트는 표시만 해 두고 CSS(.on-fire)가 고른다
+  const busy = effect.busyOnly ? " fx-busy-only" : "";
+  return ["a", "b"].map((key) => group(`char-effect fx-frame-${key}${busy}`, effect[key].map(([x, y]) => {
     const sprite = group("fx-sprite", mapRects(effect.sprite, art.colors));
     sprite.setAttribute("transform", `translate(${x} ${y})`);
     return sprite;
   })));
 }
 
-const BACK_POSES = new Set(["standing", "writing", "walking-back", "warming"]);
-const SIDE_POSES = new Set(["walking-side", "carrying-side", "standing-side"]);
+const BACK_POSES = new Set(["standing", "writing", "walking-back", "warming", "tilt"]);
+const SIDE_POSES = new Set(["walking-side", "carrying-side", "standing-side", "sitting-side", "eating-side"]);
 
 function viewOf(pose) {
   if (SIDE_POSES.has(pose)) return "side";

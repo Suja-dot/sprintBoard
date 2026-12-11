@@ -4,10 +4,10 @@ from datetime import date
 
 import pytest
 
-from src import board, report, sprints
+from src import board, characters, projects, report, sprints
 from src.errors import PermissionDenied
 from src.models import MoveRequest, SprintPlan, TaskDraft
-from tests.conftest import TODAY, add_member, make_user
+from tests.conftest import TODAY, add_member, image_bytes, make_user
 
 
 def add(conn, user, sprint_id, title):
@@ -49,9 +49,11 @@ def test_report_compares_with_previous_sprint(conn, people, two_sprints):
     assert groups == {"fix": ["결제 버그 수정"], "improve": ["검색 성능 개선"]}
     unfinished = [task["title"] for task in built["unfinished"]["items"]]
     assert sorted(unfinished) == ["남은 일 넘기기", "새 화면 만들기"]
-    members = {member["name"]: member["done_count"] for member in built["members"]["items"]}
-    assert members == {"참여": 1, "담당": 1}
+    members = built["members"]["items"]
+    assert {member["name"] for member in members} == {"참여", "담당"}
+    assert all(set(member) == {"id", "name", "character"} for member in members)  # 얼굴만 (F48)
     assert built["sprint"]["in_progress"] is True
+    assert built["grade"] == report.grade_of(stats["percent"]["now"], 4)
 
 
 def test_past_sprint_report_excludes_carried_originals(conn, people, two_sprints):
@@ -77,8 +79,8 @@ def test_same_name_members_are_counted_separately(conn, people, room, sprint):
     add_member(conn, people["owner"].id, room["id"], twin.id)
     finish(conn, people["member"], add(conn, people["member"], sprint["id"], "일 하나"))
     built = report.build_report(conn, people["member"].id, sprint["id"], TODAY)
-    same_name = [m["done_count"] for m in built["members"]["items"] if m["name"] == "참여"]
-    assert sorted(same_name) == [0, 1]
+    same_name = [m["id"] for m in built["members"]["items"] if m["name"] == "참여"]
+    assert same_name == [people["member"].id, twin.id]  # 완료한 사람부터, id 로 따로
 
 
 def test_long_text_is_shortened_for_one_page(conn, people, sprint):
@@ -93,3 +95,15 @@ def test_long_text_is_shortened_for_one_page(conn, people, sprint):
 def test_outsider_cannot_build_report(conn, people, sprint):
     with pytest.raises(PermissionDenied):
         report.build_report(conn, people["outsider"].id, sprint["id"], TODAY)
+
+
+def test_report_faces_hide_photo_of_someone_who_left(conn, people, room, sprint):
+    """F48: 얼굴 사진은 복도·쪽지와 같이 같은 교실 사람·관리자만 (떠난 완료자는 그린 모습만)."""
+    leaver = make_user(conn, "leaver", "떠난이")
+    add_member(conn, people["owner"].id, room["id"], leaver.id)
+    finish(conn, leaver, add(conn, leaver, sprint["id"], "남긴 일"))
+    characters.save_upload(conn, leaver.id, image_bytes())
+    projects.remove_member(conn, people["owner"].id, room["id"], leaver.id)
+    built = report.build_report(conn, people["member"].id, sprint["id"], TODAY)
+    face = next(m["character"] for m in built["members"]["items"] if m["id"] == leaver.id)
+    assert face["has_photo"] is False and "photo_url" not in face

@@ -22,6 +22,7 @@
     <aside class="card char-stage" aria-label="미리보기와 저장">
       <div class="char-preview" id="char-preview"></div>
       <div class="desk-stage" id="desk-preview" hidden></div>
+      <div class="pet-stage" id="pet-preview" hidden></div>
       <p class="error-text" id="char-error" role="alert"></p>
       <button class="btn btn-primary char-save" id="char-save" type="button">캐릭터 저장</button>
       <button class="btn btn-primary char-save" id="desk-save" type="button" hidden>책상 저장</button>
@@ -33,6 +34,7 @@
         <button class="mode-tab" type="button" role="tab" id="tab-base" data-tab="base" aria-controls="panel-base" aria-selected="true">바탕</button>
         <button class="mode-tab" type="button" role="tab" id="tab-wardrobe" data-tab="wardrobe" aria-controls="panel-wardrobe" aria-selected="false" tabindex="-1">옷장</button>
         <button class="mode-tab" type="button" role="tab" id="tab-desk" data-tab="desk" aria-controls="panel-desk" aria-selected="false" tabindex="-1">내 책상</button>
+        <button class="mode-tab" type="button" role="tab" id="tab-pets" data-tab="pets" aria-controls="panel-pets" aria-selected="false" tabindex="-1">애완동물</button>
       </div>
 
       <div class="tab-panel" id="panel-base" role="tabpanel" aria-labelledby="tab-base">
@@ -77,6 +79,12 @@
       <div class="tab-panel" id="panel-desk" role="tabpanel" aria-labelledby="tab-desk" hidden>
         <p class="hint">내가 참여한 모든 교실의 내 책상에 보여요. <a href="{{ url_for('pages.shop') }}">매점에서 더 보기</a></p>
         <div class="choice-group" id="desk-choices"></div>
+      </div>
+
+      {# 내 애완동물 (4차 F54): 교실·복도·매점에서 나를 따라다닌다. 털색 견본을 누르면 바로 바뀐다 #}
+      <div class="tab-panel" id="panel-pets" role="tabpanel" aria-labelledby="tab-pets" hidden>
+        <p class="hint">내가 참여한 교실과 복도·매점에서 나를 따라다녀요. <a href="{{ url_for('pages.shop', tab='pet') }}">매점에서 더 보기</a></p>
+        <ul class="pet-choices" id="pet-choices"></ul>
       </div>
     </div>
   </div>

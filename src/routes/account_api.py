@@ -71,6 +71,7 @@ def get_me():
             "character": character_json(user.id),
             "look_catalog": characters.look_catalog(),
             "owned": sorted(shop.owned_items(conn(), user.id)),
+            "pets": shop.my_pets(conn(), user.id),  # 4차(F54): 나를 따라다니는 동물
             "coins": coins.coins_of(conn(), user.id),
         }
     )

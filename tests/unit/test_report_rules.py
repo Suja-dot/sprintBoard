@@ -93,3 +93,29 @@ def test_group_done_limits_and_categories():
     relabeled = {group["key"]: group for group in report.group_done(done, {100: "fix", 1: "bogus"})}
     assert [task["id"] for task in relabeled["fix"]["items"]] == [100]
     assert relabeled["feature"]["more"] == 2  # 모르는 분류(bogus)는 규칙으로 돌아간다
+
+
+@pytest.mark.parametrize(
+    ("percent", "grade"),
+    [
+        (100, "A+"),
+        (95, "A+"),
+        (94.9, "A"),
+        (88, "A"),
+        (80, "B+"),
+        (79, "B"),
+        (70, "B"),
+        (62, "C+"),
+        (55, "C"),
+        (54, "D"),
+        (40, "D"),
+        (39, "F"),
+        (0, "F"),
+    ],
+)
+def test_grade_of_eight_steps(percent, grade):
+    assert report.grade_of(percent, total=3) == grade
+
+
+def test_no_grade_without_tasks():
+    assert report.grade_of(0, total=0) is None

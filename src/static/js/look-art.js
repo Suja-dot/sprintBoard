@@ -3,6 +3,7 @@
 //   Q 무늬(털색을 어둡게)  U 옷 밝은색  V 옷 어두운색  (이 셋은 사람마다 색에서 계산)
 //   소문자는 정해진 색: k 비니 q 비니 띠 b 청색 g 금색 r 산타 빨강 w 털 흰색 n 뿔 갈색 y 부리 주황
 //   z 공룡 초록 x 공룡 배 i 눈송이 하늘 d 분홍 안쪽 c 커피 u 반죽 p 버블 s 선인장 초록
+// 4차(F55) 둘째 묶음도 같은 글자만 쓴다 (L·K·D 회색, T 하늘, Y 연노랑은 character.js 의 고정 색)
 
 export const layer = (y, rows) => ({ y, rows });
 
@@ -168,6 +169,28 @@ export const HATS_EXTRA = {
     side: layer(0, ["Oww.............", ".OrrO...........", "..OrrOOOO.......", "...OrrrrrOO.....",
       "...OrrrrrrrrO...", "..OwwwwwwwwwwO..", "..OwwwwwwwwwwO.."]),
   },
+  sprout_pin: {
+    front: layer(0, ["......OO.OO.....", ".....OssOssO....", "......OOsOO.....", "........s......."]),
+    side: layer(0, ["....OO.OO.......", "...OssOssO......", "....OOsOO.......", "......s........."]),
+  },
+  straw_hat: {
+    front: layer(1, [".....OOOOOO.....", "....OuuuuuuO....", "....OrrrrrrO....", "OOOOuuuuuuuuOOOO",
+      "OuuuuuuuuuuuuuuO", ".OOOOOOOOOOOOOO."]),
+    side: layer(1, ["....OOOOOO......", "...OuuuuuuO.....", "...OrrrrrrO.....", "OOOuuuuuuuuOOOO.",
+      "OuuuuuuuuuuuuuuO", ".OOOOOOOOOOOOOO."]),
+  },
+  // 선글라스: 뒷모습에서는 다리 끝만
+  sunglasses: {
+    front: layer(6, ["..OOOOOOOOOOOO..", "..OpWpOOOOpWpO..", "...OOO....OOO..."]),
+    back: layer(7, ["..O..........O.."]),
+    side: layer(6, ["........OOOOOO..", "........OOpWpO..", "..........OOO..."]),
+  },
+  earmuffs: {
+    front: layer(2, ["....OOOOOOOO....", "...OrrrrrrrrO...", "..Or........rO..", "..Or........rO..",
+      "OwwwO......OwwwO", "OwwwO......OwwwO", "OwwwO......OwwwO", ".OOO........OOO."]),
+    side: layer(2, ["....OOOOOOOO....", "...OrrrrrrrrO...", ".......Or.......", ".......Or.......",
+      ".....OwwwO......", ".....OwwwO......", ".....OwwwO......", "......OOO......."]),
+  },
   reindeer: {
     front: layer(0, ["O.O..........O.O", "OnO.O......O.OnO", ".OnOnO....OnOnO.", "..OnnO....OnnO..",
       "...OnO....OnO...", "...OOOOOOOOOO..."]),
@@ -225,6 +248,28 @@ export const OUTFIT_RULES = {
     if (y === 15 && x >= 3 && x <= 12) return middle(x) ? "g" : "O";  // 허리띠 (팔은 빼고)
     return "r";
   },
+  // 4차(F55): 하늘색 체크, 단추 달린 노란 우비, 하얀 우주복(가슴 조종판), 눈꽃 줄 스웨터
+  check_shirt: (x, y) => {
+    const vertical = x % 3 === 0;
+    const horizontal = y % 3 === 0;
+    if (vertical && horizontal) return "b";
+    return vertical || horizontal ? "i" : "w";
+  },
+  raincoat: (x, y) => {
+    if (y === 16) return "y";
+    if (middle(x) && y >= 13 && y % 2 === 1) return "O";
+    return "g";
+  },
+  spacesuit: (x, y) => {
+    if (y === 12 || y === 16) return "L";
+    if (x >= 6 && x <= 9 && (y === 13 || y === 14)) return x === 7 && y === 13 ? "R" : "b";
+    return "w";
+  },
+  snow_sweater: (x, y) => {
+    if (y === 12 || y === 16) return "w";
+    if (y === 14) return x % 2 === 0 ? "w" : "z";
+    return "r";
+  },
 };
 
 // --- 주변 이펙트 (상점, F37): 캐릭터 둘레에 두 프레임으로 ---------------------------------------
@@ -234,6 +279,13 @@ export const EFFECTS = {
   hearts: { sprite: [".R.R.", "RRRRR", ".RRR.", "..R.."], a: [[11, 0]], b: [[12, -3]] },
   music: { sprite: ["..OO", "..O.", "..O.", "OOO.", "OO.."], a: [[12, 0]], b: [[0, -2]], workingOnly: true },
   snowflakes: { sprite: ["i.i", ".i.", "i.i"], a: [[1, 1], [13, 5], [2, 12]], b: [[12, 0], [0, 7], [13, 13]] },
+  // 4차(F55): 머리 위 먹구름(비·번개), 둥실 비눗방울, 불꽃 — 불꽃은 진행중 일이 3개 넘을 때만 보인다(busyOnly:
+  // 교실 사람 노드의 .on-fire, 매점·꾸미기 미리보기에서는 늘 보인다)
+  storm_cloud: { sprite: [".KKKK..", "KDDDDKK", "DDDDDDD", ".i.i.g."], a: [[4, -4]], b: [[5, -5]] },
+  bubbles: { sprite: [".ii.", "iW.i", "i..i", ".ii."], a: [[0, 4], [12, 10], [2, 15]], b: [[1, 2], [13, 7], [0, 12]] },
+  // 불꽃은 머리 양옆에 (책상에서 일할 때 몸은 모니터에 가린다)
+  fire: { sprite: ["..r.", ".rr.", "ryrr", "rygr", ".gg."], a: [[0, 4], [12, 3]], b: [[0, 3], [12, 5]],
+    busyOnly: true },
 };
 
 // --- 내 책상 (상점, F38) -------------------------------------------------------------------------
@@ -255,6 +307,17 @@ export const MONITORS = {
       "...ODDO.......ODDO...", "...ODDO.......ODDO...", ".OOOOOOOO...OOOOOOOO."],
     led: [8, 6],
   },
+  // 4차(F55): 아래가 좁아지는 곡면 모니터, 뒤가 불룩한 레트로 CRT(통풍구)
+  monitor_curved: {
+    rows: [".OOOOOOOOOOOOOO.", "OLLLLLLLLLLLLLLO", "OMMMMMMMMMMMMMMO", "OMMMMMMDDMMMMMMO", "OMMMMMDDDDMMMMMO",
+      "OMMMMMMDDMMMMMMO", ".OMMMMMMMMMMMMO.", "..OOOOOOOOOOOO..", "......ODDO......", "....OOOOOOOO...."],
+    led: [12, 5],
+  },
+  monitor_crt: {
+    rows: ["OOOOOOOOOOOO", "OLLLLLLLLLLO", "OLMMMMMMMMLO", "OLMDMDMDMMLO", "OLMMMMMMMMLO", "OLMDMDMDMMLO",
+      "OLMMMMMMMMLO", ".OLLLLLLLLO.", "..OOOOOOOO..", "...OKKKKO...", ".OOOOOOOOOO."],
+    led: [9, 6],
+  },
 };
 export const MONITOR_COLORS = { O: "#3b2f3a", L: "#d9dee4", M: "#aab3bd", D: "#7d8792", K: "#a9b4c2", g: "#4fbf7a" };
 
@@ -269,6 +332,16 @@ export const DESK_ITEMS = {
   donut: [".OOOO.", "OddddO", "OdOOdO", "OuuuuO", ".OOOO."],
   cup_noodle: ["OOOOOO", "OuuuuO", "OwwwwO", "OrwwrO", "OwwwwO", ".OOOO."],
   mini_tree: ["...g...", "..OsO..", ".OssrO.", "..OsO..", ".OsssO.", "OsrssgO", "OOOOOOO", "..OnO..", "..OOO.."],
+  // 4차(F55) 둘째 묶음
+  figure_robot: ["..OO..", ".OKKO.", "OKTTKO", "OKKKKO", ".OOOO.", "OKKKKO", "OKOOKO"],
+  figure_dino: ["....OO.", "...OzEO", "O..OzzO", "OOOzzO.", ".OzxzO.", ".OzOzO.", ".OO.OO."],
+  milk: ["..O..", ".OwO.", "OwwwO", "OiiiO", "OwiwO", "OwwwO", "OOOOO"],
+  energy_drink: [".OO.", "OKKO", "OzzO", "OgzO", "OzgO", "OzzO", ".OO."],
+  kimbap: [".ppp.ppp.", "pwywpwrwp", "pwzwpwzwp", ".ppp.ppp.", "LLLLLLLLL"],
+  snack_bag: ["OOOOOO", "OrrrrO", "OrggrO", "OryyrO", "OrrrrO", "OrrrrO", "OOOOOO"],
+  desk_lamp: ["..OOO..", ".ODDDO.", "ODDDDDO", "..OYO..", "...D...", "...D...", "...D...", ".OOOOO.", "ODDDDDO"],
+  desk_plant: [".s..s.", ".ss.s.", "..sss.", "...s..", "OOOOOO", "OccccO", ".OccO.", ".OOOO."],
+  gingerbread: ["..OOO..", ".OnnnO.", ".OEnEO.", "OOnwnOO", "OnnRnnO", ".OnRnO.", ".OnOnO.", ".OO.OO."],
 };
 export const HOT_DRINKS = new Set(["coffee", "hot_choco"]);
 export const STEAM = [["w.w", ".w.", "w.."], [".w.", "w.w", "..w"]];

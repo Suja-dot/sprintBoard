@@ -8,10 +8,12 @@ import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarC
 import { findTask, renderColumns } from "./board.js";
 import { eraseBoard, writeBoard } from "./board-wipe.js";
 import { drawCharacter, drawEmptySeat, drawProgressFace, nameBubble } from "./character.js";
+import { initCopierMenu } from "./copier-menu.js";
 import { initDecor } from "./decor.js";
 import { deskTopNode, NO_DESK } from "./desk-view.js";
 import { enableDrag } from "./drag.js";
 import { createLounge } from "./lounge.js";
+import { createJanitor, janitorDue } from "./janitor.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
 import { createPets } from "./pets.js";
@@ -68,6 +70,7 @@ function applyBoard(data) {
   render();
   moves.forEach((item) => playPickup(item, positions));
   finished.forEach(celebrate);
+  if (janitorDue(previous, data)) janitor.visit();  // 쓰레기통을 비웠다 (4차 F47)
   detail.refresh();
 }
 
@@ -104,7 +107,7 @@ function renderHead(data) {
   select.hidden = data.sprints.length === 0;
   $("manage-link").hidden = !data.can_manage;
   $("new-task").disabled = !editable();
-  $("open-minutes").disabled = !editable();
+  copierMenu.update({ canScan: editable(), scanReason: scanReason(data) });
   renderProgress(data.progress, state.sprintId);
 }
 
@@ -242,6 +245,8 @@ function activateNote(note, target) {
   else detail.open(taskId);
 }
 
+const FIRE_TASKS = 3;  // 진행중 일이 이보다 많으면 불꽃 이펙트가 활활 (4차 F55)
+
 const POSE_LABELS = {
   working: (member) => `${member.name}, 할 일 ${member.doing_count}개 진행 중`,
   standing: (member) => `${member.name}, 쉬면서 보드를 둘러보는 중`,
@@ -262,6 +267,7 @@ const POSE_LABELS = {
 function personNode(member, pose) {
   const person = el("div", { class: "person", dataset: { memberId: member.id, pose } },
     drawCharacter(member.character, pose, POSE_LABELS[pose](member)));
+  if (member.doing_count > FIRE_TASKS) person.classList.add("on-fire");  // 불꽃 이펙트 (F55)
   if (pose !== "working") {
     person.tabIndex = 0;
     person.append(nameBubble(member));
@@ -488,14 +494,16 @@ function wanderPlaces() {
   };
 }
 
-// 고양이가 올라갈 책상 (F41): 지금 일하는 사람 책상의 모니터 가운데와 상판 윗선·책상 아래끝
+// 고양이가 올라갈 책상 (F41): 지금 일하는 사람 책상의 모니터 가운데와 상판 윗선·책상 아래끝 (주인 고양이는 주인 책상, F54)
 function workingDesks() {
   const base = $("wander").getBoundingClientRect();
   return [...document.querySelectorAll("#floor .desk[data-member-id] .desk-top")].map((top) => {
     const box = layerBox(top, base);
     const monitor = top.querySelector(".monitor");
     const center = monitor ? layerBox(monitor, base) : box;
-    return { x: (center.left + center.right) / 2, top: box.top, bottom: layerBox(top.closest(".desk"), base).bottom };
+    const desk = top.closest(".desk");
+    return { memberId: Number(desk.dataset.memberId), x: (center.left + center.right) / 2, top: box.top,
+      bottom: layerBox(desk, base).bottom };
   });
 }
 
@@ -518,8 +526,28 @@ const wander = createWander({
   onUse: (id, on) => lounge.setInUse(id, on),
   pets: () => pets,
 });
+// 동물 주인이 지금 그려진 곳 (4차 F54): 돌아다니거나 보드 앞에서 쓰거나 책상에서 일하는 캐릭터의 머리 옆·발밑.
+// 앵무새가 그 머리 옆(어깨)에 앉는다
+const SHOULDER_DROP = 0.45;  // 캐릭터 위에서 이만큼(키의 비율) 아래가 어깨
+const SHOULDER_SIDE = 0.15;  // 캐릭터 오른쪽 끝에서 이만큼 안쪽
+
+function ownerSpot(memberId) {
+  const char = document.querySelector([`#wander .person[data-member-id="${memberId}"]:not(.leaving) > .char`,
+    `:is(#front-memo, #front-task) .person[data-member-id="${memberId}"] > .char`,
+    `#floor .desk[data-member-id="${memberId}"] .person > .char`].join(", "));
+  if (!char) return null;
+  const box = layerBox(char, $("wander").getBoundingClientRect());
+  const width = box.right - box.left;
+  return { head: { x: box.right - width * SHOULDER_SIDE, y: box.top + (box.bottom - box.top) * SHOULDER_DROP },
+    feet: { x: (box.left + box.right) / 2, y: box.bottom } };
+}
+
 pets = createPets({ layer: $("pets"), places: wanderPlaces, lounge, desks: workingDesks,
-  people: () => wander.positions(), reduced: () => reducedMotion.matches });
+  people: () => wander.positions(), reduced: () => reducedMotion.matches, owner: ownerSpot,
+  ownerName: (memberId) => membersById().get(memberId)?.name || "", perch: $("wander") });
+
+const janitor = createJanitor({ layer: $("wander"), places: wanderPlaces, trash: $("trash"),
+  reduced: () => reducedMotion.matches });
 
 // 쓰던 사람의 발밑 자리 (방금 쓰기를 마치고 돌아다니기 시작하는 사람은 거기서 출발한다)
 function writerSpots() {
@@ -528,6 +556,17 @@ function writerSpots() {
     const box = layerBox(node.querySelector(":scope > .char"), base);
     return [Number(node.dataset.memberId), { x: (box.left + box.right) / 2, y: box.bottom }];
   }));
+}
+
+// 4차(F54): 동물은 사람 것이라 decor 에 없다. 금붕어 어항과 케이지 속 햄스터는 쉼터(lounge.js)가 그리므로
+// 참여자들의 동물 중 그 둘을 쉼터에 함께 건넨다 (같은 동물이 여럿이어도 어항·케이지는 하나)
+const LOUNGE_PETS = new Set(["goldfish", "hamster"]);
+
+function withPetFurniture(decor, pets = []) {
+  const extra = new Map();
+  pets.filter((pet) => LOUNGE_PETS.has(pet.item_id) && !extra.has(pet.item_id))
+    .forEach((pet) => extra.set(pet.item_id, { item_id: pet.item_id, slot: "pet", variant: pet.variant }));
+  return [...decor, ...extra.values()];
 }
 
 // 메모를 쓰는 사람은 메모판 앞, 할 일을 쓰는 사람은 화이트보드 앞(해야할일 칸 쪽)에서 보드를 보며 쓰고,
@@ -540,11 +579,11 @@ function renderScene(data) {
   const idle = data.members.filter((member) => !member.working && !member.writing);
   $("front-memo").replaceChildren(...writersAt("memo"));
   $("front-task").replaceChildren(...writersAt("task"));
-  lounge.render(data.decor);
+  lounge.render(withPetFurniture(data.decor, data.pets));
   $("floor").replaceChildren(...lounge.rugNodes(data.decor), ...(data.members.length ? [deskGrid(data.members)] : []));
   $("printer").disabled = !data.sprint;
   wander.sync(idle, (memberId) => wasWriting.get(memberId) ?? deskSpot(memberId));
-  pets.sync(data.decor);
+  pets.sync(data.pets);
   if ($("front-task").children.length) wander.makeWay();  // 쓰는 사람 자리에 서 있던 사람은 비켜 선다
   restoreScene(saved);
 }
@@ -717,7 +756,14 @@ function printReport() {
   $("report-dialog").showModal();
 }
 
-$("printer").addEventListener("click", printReport);
+// 회의록 스캔(4차 F49)은 지금 스프린트의 참여자만: 지난 스프린트·구경하는 관리자는 메뉴 항목이 꺼진다
+function scanReason(data) {
+  if (data.sprint && !data.sprint.editable) return "지난 스프린트에는 회의록을 스캔할 수 없어요.";
+  return "이 교실 참여자만 회의록을 스캔할 수 있어요.";
+}
+
+const copierMenu = initCopierMenu({ button: $("printer"), menu: $("copier-menu"), toast,
+  reduced: () => reducedMotion.matches, actions: { scan: () => minutes.open(), print: printReport } });
 // 닫으면 창 안 페이지를 비워 다음에 열 때 지난 보고서가 잠깐 보이지 않게
 $("report-dialog").addEventListener("close", () => {
   $("report-frame").src = "about:blank";
@@ -992,7 +1038,7 @@ initTopbar();
 wireNameBubbles();
 wireDialogs();
 wireBoard();
-initMinutes({ getState: () => state, onCommitted: loadBoard });
+const minutes = initMinutes({ getState: () => state, onCommitted: loadBoard });
 $("columns").addEventListener("scroll", (event) => {
   if (event.target.classList?.contains("lane")) markHiddenNotes([event.target]);
 }, true);

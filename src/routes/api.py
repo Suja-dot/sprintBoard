@@ -76,10 +76,20 @@ def join():
 @bp.post("/api/hall/here")
 @login_api
 def hall_here():
-    """복도 화면이 3초마다 보내는 신호. 지금 복도에 있는 다른 사람들을 돌려준다."""
+    """복도·매점 화면이 3초마다 보내는 신호 {place?, browsing?}. 같은 곳의 다른 사람들을 돌려준다.
+
+    본문이 없으면 지금처럼 복도 (4차 F56 전 화면과 같은 계약).
+    """
     user_id = me().id
-    presence.hall_here(conn(), user_id, utc_now())
-    return jsonify({"people": presence.hall_people(conn(), user_id, utc_now())})
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        raise ValidationError("요청 본문은 JSON 객체여야 해요.")
+    here = presence.Here(
+        place=get_str(body, "place", required=False) or presence.PLACE_HALL,
+        browsing=get_bool(body, "browsing", False),
+    )
+    presence.hall_here(conn(), user_id, utc_now(), here)
+    return jsonify({"people": presence.hall_people(conn(), user_id, utc_now(), here.place)})
 
 
 @bp.post("/api/hall/leave")
@@ -109,7 +119,8 @@ def _board_json(project_id: int, sprint_id: int | None) -> dict:
         member["writing"] = spots.get(member["id"])  # "memo"(메모판 앞)·"task"(화이트보드 앞)·None
     data["me"]["character"] = character_json(user_id)
     data["memos"] = memos.list_memos(conn(), user_id, project_id)
-    data["decor"] = room.decor_of(conn(), project_id)  # 교실에 놓인 동물·가구·바닥과 벽 (F40~F44)
+    data["decor"] = room.decor_of(conn(), project_id)  # 교실에 놓인 가구·바닥과 벽 (F40~F44)
+    data["pets"] = room.pets_in_room(conn(), project_id)  # 참여자들이 데려온 동물 (F54)
     data["can_manage"] = projects.can_manage(conn(), user_id, project_id)
     data["llm_available"] = bool(my_ai_key())  # 내 키나 서버 키가 있으면 AI 기능을 쓸 수 있다
     return data

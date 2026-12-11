@@ -64,6 +64,7 @@ FREE_DESK = {
     "drink": ("none",),
     "food": ("none",),
     "deco": ("none",),
+    "lamp": ("none",),  # 4차(F55): 스탠드·탁상 화분
 }
 DESK_KEYS = {
     "color": "desk_color",
@@ -72,6 +73,7 @@ DESK_KEYS = {
     "drink": "drink",
     "food": "food",
     "deco": "deco",
+    "lamp": "lamp",
 }
 if (tuple(FREE_WEAR), tuple(FREE_DESK), tuple(DESK_KEYS.values())) != (
     shop.WEAR_SLOTS,
@@ -279,7 +281,10 @@ def get_character(conn: sqlite3.Connection, user_id: int) -> dict:
     return {
         "kind": row["kind"],
         "look": look,
-        "desk": json.loads(row["desk_json"]) if row["desk_json"] else default_desk(),
+        # 칸이 늘기 전에 저장한 책상(예: 4차 lamp 전)은 빠진 칸을 무료 값으로 채운다
+        "desk": {**default_desk(), **json.loads(row["desk_json"])}
+        if row["desk_json"]
+        else default_desk(),
         "has_photo": row["kind"] == "upload",
         "updated_at": row["updated_at"],
     }
@@ -390,8 +395,15 @@ def look_catalog() -> dict:
             key: {"label": value["label"], "look": look_from_preset(key, value["colors"], None)}
             for key, value in PRESETS.items()
         },
+        # 털색(variants)은 꾸미기의 애완동물 탭이 쓴다 (4차 F54)
         "items": [
-            {"id": entry.id, "slot": entry.slot, "label": entry.label} for entry in shop.catalog()
+            {
+                "id": entry.id,
+                "slot": entry.slot,
+                "label": entry.label,
+                "variants": shop.variants_json(entry),
+            }
+            for entry in shop.catalog()
         ],
     }
 

@@ -8,10 +8,11 @@ import re
 import sqlite3
 from datetime import date
 
+from src import characters
 from src.board import sprint_tasks
 from src.board_rules import STATUS_DONE, is_counted, progress
 from src.db import utc_now_iso
-from src.projects import get_project, list_members, require_member
+from src.projects import can_see_photo, get_project, list_members, require_member
 from src.sprints import dday_label, get_sprint, list_sprints
 
 CATEGORIES = ("feature", "improve", "fix", "other")
@@ -58,7 +59,9 @@ STAT_LABELS = {
 GROUP_LIMIT = 6
 UNFINISHED_LIMIT = 8
 MEMBER_LIMIT = 10
-MAX_STARS = 10
+# 4차(F48): 스프린트 성적 도장 — 완료율(%) 이 이 값 이상이면 그 성적 (위에서부터 처음 맞는 것)
+GRADE_STEPS = ((95, "A+"), (88, "A"), (80, "B+"), (70, "B"), (62, "C+"), (55, "C"), (40, "D"))
+GRADE_LOWEST = "F"
 # A4 한 장에 들어가게 목록 한 줄의 글을 이만큼에서 자른다
 REPORT_TITLE_CHARS = 40
 REPORT_RESULT_CHARS = 60
@@ -159,20 +162,45 @@ def _unfinished_item(task: dict) -> dict:
     }
 
 
+def grade_of(percent: float, total: int) -> str | None:
+    """완료율로 매긴 스프린트 성적. 일이 하나도 없으면 도장을 찍지 않는다(None)."""
+    if total == 0:
+        return None
+    return next((grade for floor, grade in GRADE_STEPS if percent >= floor), GRADE_LOWEST)
+
+
 def _member_counts(members: list[dict], done_tasks: list[dict]) -> dict:
-    """사람별 완료 수. 이름이 같은 사람이 있어도 섞이지 않게 id 로 센다."""
+    """함께한 사람 (얼굴만 그린다, F48). 완료가 많은 사람부터 늘어놓되 수는 내보내지 않는다.
+
+    이름이 같은 사람이 있어도 섞이지 않게 id 로 센다.
+    """
     counts = {member["id"]: 0 for member in members}
     names = {member["id"]: member["name"] for member in members}
     for task in done_tasks:
         if task["completed_by_id"] is not None:
             counts[task["completed_by_id"]] = counts.get(task["completed_by_id"], 0) + 1
             names.setdefault(task["completed_by_id"], task["completed_by"])
-    rows = [
-        {"name": names[user_id], "done_count": count, "stars": min(count, MAX_STARS)}
-        for user_id, count in counts.items()
+    order = sorted(counts, key=lambda user_id: (-counts[user_id], names[user_id]))
+    return limited([{"id": user_id, "name": names[user_id]} for user_id in order], MEMBER_LIMIT)
+
+
+def _with_faces(conn: sqlite3.Connection, viewer_id: int, members: dict) -> dict:
+    """얼굴 그림용 캐릭터를 붙인다. 사진은 보는 사람이 볼 수 있는 사람(같은 교실·관리자)만 —
+
+    내보낸 사람·꺼진 계정도 완료자로 남을 수 있어 복도·쪽지와 같은 규칙으로 가린다.
+    """
+    items = [
+        {
+            **member,
+            "character": characters.with_photo_url(
+                characters.get_character(conn, member["id"]),
+                member["id"],
+                visible=can_see_photo(conn, viewer_id, member["id"]),
+            ),
+        }
+        for member in members["items"]
     ]
-    rows.sort(key=lambda row: (-row["done_count"], row["name"]))
-    return limited(rows, MEMBER_LIMIT)
+    return {**members, "items": items}
 
 
 def _sprint_info(sprint: dict, today: date) -> dict:
@@ -203,6 +231,7 @@ def build_report(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today:
     done = [_done_item(task) for task in counted if task["status"] == STATUS_DONE]
     unfinished = [_unfinished_item(task) for task in counted if task["status"] != STATUS_DONE]
     previous_stats = sprint_stats(sprint_tasks(conn, previous["id"])) if previous else None
+    counted_progress = progress(tasks)
     return {
         "project": {"id": project["id"], "name": project["name"]},
         "sprint": _sprint_info(sprint, today),
@@ -212,7 +241,10 @@ def build_report(conn: sqlite3.Connection, actor_id: int, sprint_id: int, today:
         "groups": group_done(done),
         "unfinished": limited(unfinished, UNFINISHED_LIMIT),
         "carried_count": sum(1 for task in tasks if task["carried_to_id"]),
-        "members": _member_counts(list_members(conn, actor_id, project["id"]), done),
+        "members": _with_faces(
+            conn, actor_id, _member_counts(list_members(conn, actor_id, project["id"]), done)
+        ),
+        "grade": grade_of(counted_progress["percent"], counted_progress["total"]),
         "summary": None,
         "generated_at": utc_now_iso(),
     }

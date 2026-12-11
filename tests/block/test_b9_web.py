@@ -1051,15 +1051,35 @@ def test_buy_room_item_for_a_classroom(app):
     assert shelf["rooms"] == [{"id": project_id, "name": "우리방"}] and shelf["in_rooms"] == {}
     no_room = member.post("/api/shop/buy", headers=HEADERS, json={"item_id": "sofa"})
     assert no_room.status_code == 400 and "교실을 골라" in no_room.get_json()["error"]
-    assert _room_buy(member, project_id, "cat").status_code == 400  # 털색 없음
-    bought = _room_buy(member, project_id, "cat", "calico").get_json()
+    assert _room_buy(member, project_id, "cat", "calico").status_code == 400  # 동물은 내 것
+    bought = _room_buy(member, project_id, "sofa").get_json()
     assert bought["placed"] is True and bought["project_id"] == project_id
-    assert _room_buy(member, project_id, "cat", "black").status_code == 409
-    assert member.get("/api/shop").get_json()["in_rooms"] == {"cat": [project_id]}
+    assert _room_buy(member, project_id, "sofa").status_code == 409
+    assert member.get("/api/shop").get_json()["in_rooms"] == {"sofa": [project_id]}
     board = member.get(f"/api/projects/{project_id}/board").get_json()
-    assert board["decor"] == [{"item_id": "cat", "slot": "pet", "variant": "calico"}]
+    assert board["decor"] == [{"item_id": "sofa", "slot": "furniture", "variant": None}]
     outsider = login(app.test_client(), "outsider")
     assert _room_buy(outsider, project_id).status_code == 403  # 코인보다 참여 여부가 먼저
+
+
+def test_my_pet_is_bought_recoloured_and_follows_me_to_my_room(app):
+    project_id = ids(app)["project"]
+    member = login(app.test_client(), "member")
+    _give_coins(app, ids(app)["member"], 500)
+    buy = {"item_id": "cat", "variant": "cheese"}
+    assert member.post("/api/shop/buy", headers=HEADERS, json=buy).status_code == 200
+    assert member.get("/api/me").get_json()["pets"] == [{"item_id": "cat", "variant": "cheese"}]
+    url = "/api/me/pets/cat"
+    assert member.patch(url, json={"variant": "black"}).status_code == 403  # CSRF 머리말 없음
+    assert member.patch(url, headers=HEADERS, json={"variant": "pink"}).status_code == 400
+    missing = member.patch("/api/me/pets/dog", headers=HEADERS, json={"variant": "white"})
+    assert missing.status_code == 404
+    changed = member.patch(url, headers=HEADERS, json={"variant": "black"})
+    assert changed.get_json() == {"item_id": "cat", "variant": "black"}
+    owner = login(app.test_client(), "owner")
+    board = owner.get(f"/api/projects/{project_id}/board").get_json()
+    assert board["pets"] == [{"owner_id": ids(app)["member"], "item_id": "cat", "variant": "black"}]
+    assert board["decor"] == []
 
 
 def test_room_dialog_api_permissions(app):

@@ -491,6 +491,65 @@
   width: 15rem;
 }
 
+/* 내 애완동물 (4차 F54): 무대에 나와 동물들이 나란히, 탭에는 동물마다 그림·이름·털색 견본 */
+.pet-stage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: var(--px);
+  padding: var(--space-5) var(--space-2) var(--space-2);
+  background: linear-gradient(var(--wall-office) 64%, var(--floor-office) 64%);
+  box-shadow: var(--pixel-outline);
+}
+
+.pet-stage > .char {
+  width: 5rem;
+  height: auto;
+}
+
+.pet-choices {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-choice {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2);
+  background: var(--paper);
+  box-shadow: var(--pixel-outline);
+}
+
+.pet-choice > .coat-row,
+.pet-choice > .hint {
+  grid-column: 2;
+  flex-wrap: wrap;
+}
+
+.pet-choice-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pet-choice > .pet-choice-art {
+  grid-row: span 2;
+}
+
+.pet-choice-art > .pet-art {
+  --room-cell: 0.25rem;
+
+  max-width: 4.5rem;
+  max-height: 4.5rem;
+}
+
 /* 색 셋과 소품을 같은 너비 칸에 나란히 (이름은 칸 아래) */
 .color-row {
   display: grid;
@@ -588,6 +647,11 @@
   animation: frame-b 0.8s steps(1) infinite;
 }
 
+/* 불꽃 이펙트(4차 F55): 교실·복도의 사람은 진행중 일이 3개 넘을 때(.on-fire)만 활활. 미리보기는 늘 보인다 */
+:is(.person, .hall-me):not(.on-fire) .fx-busy-only {
+  display: none;
+}
+
 /* 걸음 자국 (F37): walk.js 가 걷는 사람 발밑에 찍고 0.6초 뒤 지운다. 사람 층과 같은 좌표 */
 .trail-mark {
   position: absolute;
@@ -631,6 +695,43 @@
 .trail-snow_steps {
   background: linear-gradient(90deg, var(--white) 0 35%, transparent 35% 65%, var(--white) 65%);
   box-shadow: 0 var(--px) 0 0 var(--sky);
+}
+
+/* 꽃잎 (4차 F55): 분홍 꽃잎 둘이 흩날린 자리 */
+.trail-petals {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--rug-pink);
+  box-shadow: calc(var(--px) * 2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--accent);
+}
+
+/* 별똥별: 노란 별 머리와 하얗게 사라지는 꼬리 */
+.trail-shooting_star {
+  width: 1rem;
+  height: 0.25rem;
+  background: linear-gradient(90deg, transparent 0 15%, var(--white) 15% 55%, var(--lemon) 55%);
+  box-shadow: calc(var(--px) * 1) calc(var(--px) * -1) 0 0 var(--lemon);
+}
+
+/* 잔상(분신): walk.js 가 걷는 캐릭터 그림을 베껴 넣는다. 발밑이 걷던 자리에 오게 반 칸 더 올린다 */
+.trail-afterimage {
+  height: auto;
+  opacity: 0.45;
+  translate: 0 -50%;
+}
+
+.trail-afterimage > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 견본(매점·옷장)은 그림이 없으니 하늘색 사람 그림자로 */
+.trail-sample .trail-afterimage {
+  width: 0.75rem;
+  height: 1.25rem;
+  background: var(--sky);
+  translate: none;
 }
 
 /* 옷장·매점 카드의 걸음 자국 견본: 자국 셋을 나란히 멈춘 채로 */

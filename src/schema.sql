@@ -190,7 +190,10 @@ CREATE TABLE IF NOT EXISTS join_failures (
 CREATE TABLE IF NOT EXISTS hall_presence (
     user_id    INTEGER PRIMARY KEY REFERENCES users(id),
     entered_at TEXT NOT NULL,
-    seen_at    TEXT NOT NULL
+    seen_at    TEXT NOT NULL,
+    -- 판 14 (F56): 복도인지 매점인지, 매점 진열대를 보고 있는지
+    place      TEXT NOT NULL DEFAULT 'hall' CHECK (place IN ('hall', 'shop')),
+    browsing   INTEGER NOT NULL DEFAULT 0 CHECK (browsing IN (0, 1))
 );
 
 -- 판 11: 비밀번호 찾기 링크. 토큰 원문은 메일에만 있고 여기에는 sha256 만 둔다. 30분, 한 번만
@@ -235,6 +238,7 @@ CREATE TABLE IF NOT EXISTS inventory (
     item_id    TEXT NOT NULL,
     price_paid INTEGER NOT NULL,
     bought_at  TEXT NOT NULL,
+    variant    TEXT,  -- 판 14 (F54): 애완동물 털색 (동물 말고는 NULL)
     PRIMARY KEY (user_id, item_id)
 );
 

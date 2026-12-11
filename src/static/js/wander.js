@@ -6,7 +6,8 @@
 //   chat   한가한 사람 둘이 바닥에서 만나 옆모습으로 마주 보고 이야기한다 (말풍선이 번갈아)
 //   use    (3단계 F42·F44) 쉼터 가구를 쓴다 — USES 표: 소파·빈백에 앉아 쉬기(소파에 앉으면 TV 가 켜진다),
 //          탕비실에서 커피를 내리고(김) 돌아서 마시기, 정수기 물 마시기, 책장에서 책을 꺼내 읽기, 화분에 물 주기,
-//          벽난로 앞에서 손 쬐기. 한 가구는 한 사람만(소파·벽난로는 둘)
+//          벽난로 앞에서 손 쬐기, (4차 F55) 게임기 앞 방석에 둘이 나란히 앉아 게임하기(화면이 깜박).
+//          한 가구는 한 사람만(소파는 둘, 게임기는 한가한 사람이 둘 있을 때만 둘이 함께)
 //   pet    (3단계 F41) 바닥에 쉬고 있는 동물에게 다가가 옆모습으로 쓰다듬는다 (하트)
 // 걷는 길은 책상을 가로지르지 않게 가로 통로(보드 앞·책상 줄 사이·맨 뒤)와 세로 통로(책상 옆·책상 사이)로만 다닌다.
 // 산만하지 않게 동시에 걷는 사람 수를 줄인다. 자리는 화면마다 따로 정한다. 움직임 줄이기 설정이면 보드 앞에 가만히 선다.
@@ -33,6 +34,7 @@ const USES = {
   bookshelf: { seats: 1, at: "front", pose: "standing", stay: [2500, 4000], then: { pose: "reading", stay: [8000, 14000] } },
   big_plant: { seats: 1, at: "side", pose: "standing-side", mood: "water", left: true, stay: [5000, 8000] },
   fireplace: { seats: 1, at: "front", pose: "warming", stay: [8000, 14000] },
+  game_console: { seats: 2, at: "seat", pose: "lounging", together: true, stay: [12000, 20000] },
 };
 const MOOD_CLASSES = { think: "thinking", look: "looking", chat: "talking", cheer: "cheering", drink: "drinking",
   water: "watering", pet: "petting" };
@@ -293,12 +295,21 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     return true;
   }
 
-  // 가구 쓰기: 놓인 가구 중 자리가 남은 것 하나 (움직임 줄이기면 tick 이 돌지 않아 쓰지 않는다)
-  function freeUses(geo) {
+  // 가구 쓰기: 놓인 가구 중 자리가 남은 것 하나 (움직임 줄이기면 tick 이 돌지 않아 쓰지 않는다).
+  // 둘이 함께 쓰는 가구(게임기)는 비어 있고 같이 갈 한가한 사람이 있을 때만
+  function usersOf(id) {
+    return [...people.values()].filter((other) => other.use === id || other.heading === id).length;
+  }
+
+  function idlePartner(walker) {
+    return [...people.values()].find((other) => other !== walker && !other.busy && !other.leaving && !other.use);
+  }
+
+  function freeUses(geo, walker) {
     const pieces = geo.lounge?.pieces;
     if (!pieces) return [];
     return Object.entries(USES).filter(([id, use]) => pieces.has(id)
-      && [...people.values()].filter((other) => other.use === id || other.heading === id).length < use.seats);
+      && (use.together ? usersOf(id) === 0 && idlePartner(walker) : usersOf(id) < use.seats));
   }
 
   function useSpot(walker, id, use, piece) {
@@ -312,10 +323,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     return { target: { x: seat.x, y: piece.walkY }, seat };
   }
 
-  function startUse(walker, geo) {
-    const choices = freeUses(geo);
-    if (!choices.length) return false;
-    const [id, use] = pick(choices);
+  function goUse(walker, id, use, geo) {
     const { target, seat } = useSpot(walker, id, use, geo.lounge.pieces.get(id));
     walker.heading = id;
     walker.seatX = seat?.x ?? null;
@@ -324,6 +332,15 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
       walker.heading = null;
       walker.seatX = null;
     });
+  }
+
+  function startUse(walker, geo) {
+    const choices = freeUses(geo, walker);
+    if (!choices.length) return false;
+    const [id, use] = pick(choices);
+    const partner = use.together ? idlePartner(walker) : null;
+    goUse(walker, id, use, geo);
+    if (partner) goUse(partner, id, use, geo);  // 옆 방석은 앞사람이 고른 자리(seatX)를 빼고 고른다
     return true;
   }
 
@@ -515,7 +532,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
   // 동물(pets.js)이 따라갈 사람: 지금 걷고 있거나 서 있는 쉬는 사람들의 가는 곳
   function positions() {
     return [...people.values()].filter((walker) => !walker.leaving && !walker.use)
-      .map((walker) => ({ x: walker.goal.x, y: walker.goal.y, busy: walker.busy }));
+      .map((walker) => ({ id: walker.member.id, x: walker.goal.x, y: walker.goal.y, busy: walker.busy }));
   }
 
   return { sync, walkOut, cheer, makeWay, positions, has: (memberId) => people.has(memberId) };

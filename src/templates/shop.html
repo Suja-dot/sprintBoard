@@ -17,19 +17,26 @@
       <span class="shop-sign" aria-hidden="true">매점</span>
       {# 시즌이면 간판에 리스 (F39) #}
       <img class="shop-wreath" id="shop-wreath" src="{{ url_for('static', filename='img/wreath.svg') }}" alt="" width="40" height="40" hidden>
-      {# 셔터 칸: 안쪽 진열 선반 위로 셔터가 말려 올라간다 #}
+      {# 셔터 칸: 안쪽 진열 선반(과자·음료·컵라면… 그림 줄, shop.js)위로 셔터가 말려 올라간다 #}
       <div class="shop-window" aria-hidden="true">
-        <div class="shop-inside"></div>
+        <div class="shop-inside" id="shop-inside"></div>
         <div class="shop-shutter"></div>
       </div>
       <p class="shop-note sale-note" id="sale-note" hidden></p>
+      {# 가게 앞 가판대와 그 뒤의 매점 아주머니 (F52, shop.js 가 그린다). 사면 '고마워요!' 말풍선 #}
+      <div class="shop-stand" id="shop-stand" aria-hidden="true">
+        <div class="shop-keeper" id="shop-keeper"></div>
+        <div class="shop-counter" id="shop-counter"></div>
+        <span class="keeper-bubble" id="keeper-bubble" hidden></span>
+      </div>
     </div>
+    {# 매점에 함께 있는 사람들·테이블과 의자·따라온 애완동물 (4차 F56·F54, shop-people.js) #}
+    <div class="people-layer shop-people" id="shop-people"></div>
   </section>
 
   <section class="card shop-shelf" id="shop-shelf" aria-labelledby="shelf-title" hidden>
     <div class="shelf-head">
       <h2 id="shelf-title">진열대</h2>
-      <p class="hint">할 일을 끝내면 코인을 받아요. 산 것은 <a href="{{ url_for('pages.my_page') }}?tab=wardrobe">내 캐릭터</a>에서 입고 놓아요.</p>
     </div>
     <div class="mode-tabs" id="shelf-tabs" role="tablist" aria-label="진열대 칸"></div>
     <div class="shelf-grid" id="shelf-grid" role="tabpanel"></div>
@@ -42,12 +49,12 @@
       <div class="buy-text">
         <p class="buy-price" id="buy-price"></p>
         <p class="hint" id="buy-left"></p>
-        {# 교실 상품 (3단계 F40): 어느 교실에 놓을지, 고양이·강아지 털색 #}
+        {# 교실 상품 (3단계 F40): 어느 교실에 놓을지. 애완동물(4차 F54)은 내 것이라 털색만 #}
         <div class="buy-room" id="buy-room" hidden>
           <label for="buy-room-select">어느 교실에 놓을까요?</label>
           <select id="buy-room-select"></select>
-          <div class="coat-row" id="buy-coats" role="group" aria-label="털색" hidden></div>
         </div>
+        <div class="coat-row" id="buy-coats" role="group" aria-label="털색" hidden></div>
         <p class="error-text" id="buy-error" role="alert"></p>
       </div>
     </div>

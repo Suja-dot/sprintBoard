@@ -11,9 +11,8 @@
       <p class="sr-only" id="progress-label"></p>
     </div>
     <div class="row">
-      <button class="btn btn-sky" id="open-minutes" type="button">회의록</button>
       <button class="btn btn-mint" id="open-decor" type="button" aria-haspopup="dialog">교실 꾸미기</button>
-      <a class="btn btn-lemon" id="manage-link" href="{{ url_for('pages.manage', project_id=project.id) }}" hidden>담당자 관리</a>
+      <a class="btn btn-lemon" id="manage-link" href="{{ url_for('pages.manage', project_id=project.id) }}" hidden>관리</a>
     </div>
   </section>
 
@@ -68,10 +67,17 @@
              aria-label="로비로 나가기" title="로비로 나가기">
             <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
           </a>
-          <button class="copier tool" id="printer" type="button" aria-label="지금 스프린트 정리 보고서 뽑기 (복합기)" title="스프린트 정리 뽑기">
+          {# 복합기 (F20·4차 F49): 누르면 위에 말풍선 메뉴 — 회의록 스캔 · 스프린트 정리 뽑기 #}
+          <button class="copier tool" id="printer" type="button" aria-haspopup="menu" aria-expanded="false"
+                  aria-controls="copier-menu" aria-label="복합기: 회의록 스캔 · 스프린트 정리 뽑기" title="복합기">
             <img src="{{ url_for('static', filename='img/copier.svg') }}" alt="" width="72" height="88">
+            <span class="scan-paper" aria-hidden="true"></span>
             <span class="printer-paper" aria-hidden="true"></span>
           </button>
+          <div class="copier-menu" id="copier-menu" role="menu" aria-label="복합기" hidden>
+            <button class="copier-item" id="copier-scan" type="button" role="menuitem" tabindex="-1">회의록 스캔</button>
+            <button class="copier-item" id="copier-print" type="button" role="menuitem" tabindex="-1">스프린트 정리 뽑기</button>
+          </div>
           <button class="trash tool" id="trash" type="button" data-drop="trash" aria-label="쓰레기통 열기" title="쓰레기통">
             {# 버린 일이 많이 쌓이면 구겨진 포스트잇이 통 위로 솟고 뚜껑이 들리며, 더 쌓이면 하나가 바닥으로 넘친다 #}
             <span class="trash-can" aria-hidden="true">

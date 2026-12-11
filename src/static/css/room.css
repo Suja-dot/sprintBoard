@@ -56,6 +56,19 @@
     var(--floor);
 }
 
+/* 파스텔 타일 (4차 F55): 분홍·민트·하늘 타일이 엇갈리고 줄눈이 옅게 */
+:is(.room, .room-swatch).floor-pastel {
+  --floor: var(--floor-pastel-pink);
+  --floor-dark: var(--floor-pastel-dark);
+  --floor-pastel-size: 1.5rem;
+  --floor-pattern:
+    repeating-linear-gradient(0deg, var(--floor-dark) 0 var(--px), transparent var(--px) var(--floor-pastel-size)),
+    repeating-linear-gradient(90deg, var(--floor-dark) 0 var(--px), transparent var(--px) var(--floor-pastel-size)),
+    conic-gradient(var(--floor-pastel-mint) 25%, var(--floor-pastel-sky) 0 50%, var(--floor-pastel-mint) 0 75%,
+      var(--floor-pastel-pink) 0) 0 0 / calc(var(--floor-pastel-size) * 2) calc(var(--floor-pastel-size) * 2),
+    var(--floor);
+}
+
 /* --- 벽지 (F43): 지금 벽은 무료, 줄무늬·별·벽돌 ---------------------------------------------------- */
 :is(.room, .room-swatch).wall-stripe {
   --wall-pattern: repeating-linear-gradient(90deg, var(--wall-stripe-light) 0 1rem, var(--wall-stripe-dark) 1rem 2rem);
@@ -64,6 +77,12 @@
 :is(.room, .room-swatch).wall-star {
   --wall: var(--wall-star);
   --wall-pattern: url("../img/wall-star.svg") 0 0 / 3rem 3rem, var(--wall-star);
+}
+
+/* 구름 벽지 (4차 F55): 하늘색 바탕에 도트 구름 */
+:is(.room, .room-swatch).wall-cloud {
+  --wall: var(--wall-cloud);
+  --wall-pattern: url("../img/wall-cloud.svg") 0 0 / 4rem 4rem, var(--wall-cloud);
 }
 
 :is(.room, .room-swatch).wall-brick {
@@ -106,6 +125,16 @@
 
 .rug-star {
   background: url("../img/rug-star.svg") 0 0 / 2rem 2rem, var(--rug-star);
+}
+
+/* 4차(F55): 보라 하트, 무지개 줄 */
+.rug-heart {
+  background: url("../img/rug-heart.svg") 0 0 / 2rem 2rem, var(--rug-heart);
+}
+
+.rug-rainbow {
+  background: linear-gradient(var(--danger) 0 17%, var(--accent) 17% 33%, var(--lemon) 33% 50%, var(--mint) 50% 67%,
+    var(--sky) 67% 83%, var(--lavender) 83%);
 }
 
 /* --- 쉼터 (F42): 책상 바닥 아래 띠. 가구가 바닥 선에 맞춰 서고, 앞 통로(아래 여백)에서 쓴다 -------- */
@@ -175,7 +204,8 @@
 
 .piece-tv:not(.in-use) :is(.room-frame-a, .room-frame-b),
 .piece-pantry:not(.in-use) :is(.room-frame-a, .room-frame-b),
-.piece-water_cooler:not(.in-use) :is(.room-frame-a, .room-frame-b) {
+.piece-water_cooler:not(.in-use) :is(.room-frame-a, .room-frame-b),
+.piece-game_console:not(.in-use) :is(.room-frame-a, .room-frame-b) {
   display: none;
 }
 

@@ -38,13 +38,13 @@ def rich(conn, people):
 
 def test_participant_buys_once_and_it_is_placed(conn, rich, room):
     before = _version(conn, room)
-    result = _buy(conn, rich["member"], room, "cat", "black")
+    result = _buy(conn, rich["member"], room, "sofa")
     assert result["placed"] is True and result["project_id"] == room["id"]
     assert result["coins"] == PLENTY - result["paid"] == coins.coins_of(conn, rich["member"].id)
     spent = conn.execute("SELECT amount, item_id FROM coin_ledger WHERE reason = 'purchase'")
-    assert [tuple(row) for row in spent] == [(-result["paid"], "cat")]
+    assert [tuple(row) for row in spent] == [(-result["paid"], "sofa")]
     assert room_block.decor_of(conn, room["id"]) == [
-        {"item_id": "cat", "slot": "pet", "variant": "black"}
+        {"item_id": "sofa", "slot": "furniture", "variant": None}
     ]
     assert _version(conn, room) == before + 1
     assert shop.owned_items(conn, rich["member"].id) == set()  # 내 것이 아니라 교실 것
@@ -67,13 +67,11 @@ def test_same_room_twice_is_conflict_other_room_is_fine(conn, rich, room):
 
 
 def test_variant_is_checked_before_paying(conn, rich, room):
-    for wrong in (None, "pink"):
-        with pytest.raises(ValidationError, match="털색"):
-            _buy(conn, rich["member"], room, "dog", wrong)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="털색"):
         _buy(conn, rich["member"], room, "sofa", "cheese")
-    with pytest.raises(ValidationError, match="교실 상품이 아니"):
-        _buy(conn, rich["member"], room, "hoodie")
+    for not_room in ("hoodie", "cat"):  # 애완동물은 4차(F54)부터 사람 것
+        with pytest.raises(ValidationError, match="교실 상품이 아니"):
+            _buy(conn, rich["member"], room, not_room, "black" if not_room == "cat" else None)
     assert coins.coins_of(conn, rich["member"].id) == PLENTY
 
 
@@ -109,27 +107,50 @@ def test_ninth_furniture_arrives_stored_and_cannot_be_taken_out(conn, rich, room
 def test_only_buyer_owner_and_admin_change_items(conn, rich, room):
     other = make_user(conn, "member2", "참여2")
     add_member(conn, rich["owner"].id, room["id"], other.id)
-    _buy(conn, rich["member"], room, "cat", "cheese")
+    _buy(conn, rich["member"], room, "sofa")
     with pytest.raises(PermissionDenied, match="산 사람이나 담당자"):
-        room_block.set_item(conn, other.id, room["id"], "cat", RoomChange(False, None))
+        room_block.set_item(conn, other.id, room["id"], "sofa", RoomChange(False, None))
     with pytest.raises(PermissionDenied):
-        room_block.set_item(conn, rich["outsider"].id, room["id"], "cat", RoomChange(False, None))
+        room_block.set_item(conn, rich["outsider"].id, room["id"], "sofa", RoomChange(False, None))
     before = _version(conn, room)
     changed = room_block.set_item(
-        conn, rich["member"].id, room["id"], "cat", RoomChange(None, "black")
+        conn, rich["member"].id, room["id"], "sofa", RoomChange(False, None)
     )
-    assert changed["variant"] == "black" and changed["placed"] is True
-    room_block.set_item(conn, rich["owner"].id, room["id"], "cat", RoomChange(False, None))
-    assert _version(conn, room) == before + 2
+    assert changed["placed"] is False
+    room_block.set_item(conn, rich["owner"].id, room["id"], "sofa", RoomChange(True, None))
+    room_block.set_item(conn, rich["owner"].id, room["id"], "sofa", RoomChange(False, None))
+    assert _version(conn, room) == before + 3
     assert room_block.decor_of(conn, room["id"]) == []
-    room_block.set_item(conn, rich["admin"].id, room["id"], "cat", RoomChange(True, None))
+    room_block.set_item(conn, rich["admin"].id, room["id"], "sofa", RoomChange(True, None))
     view = room_block.room_items(conn, other.id, room["id"])
     assert view["can_buy"] is True
     assert [
         (item["item_id"], item["can_manage"], item["bought_by"]["name"]) for item in view["items"]
-    ] == [("cat", False, "참여")]
+    ] == [("sofa", False, "참여")]
     with pytest.raises(ValidationError, match="털색"):
-        room_block.set_item(conn, rich["member"].id, room["id"], "cat", RoomChange(None, "pink"))
+        room_block.set_item(conn, rich["member"].id, room["id"], "sofa", RoomChange(None, "pink"))
+
+
+def test_room_pets_are_its_members_pets(conn, rich, room):
+    other = make_user(conn, "member2", "참여2")
+    add_member(conn, rich["owner"].id, room["id"], other.id)
+    give_coins(conn, other.id, PLENTY)
+    for user, item_id, variant in (
+        (rich["member"], "cat", "black"),
+        (rich["member"], "dog", "white"),
+        (other, "hamster", None),
+        (rich["outsider"], "goldfish", None),  # 이 교실 사람이 아니다
+    ):
+        shop.buy(conn, user.id, shop.Order(item_id, variant), SUMMER_DAY, NOW)
+    pets = room_block.pets_in_room(conn, room["id"])
+    owners = {pet["owner_id"] for pet in pets}
+    assert rich["outsider"].id not in owners
+    assert sorted((pet["item_id"], pet["variant"]) for pet in pets) == [
+        ("cat", "black"),
+        ("dog", "white"),
+        ("hamster", None),
+    ]
+    assert room_block.decor_of(conn, room["id"]) == []  # 교실 꾸미기에는 동물이 없다
 
 
 def test_admin_sees_room_but_cannot_buy_there(conn, rich, room):

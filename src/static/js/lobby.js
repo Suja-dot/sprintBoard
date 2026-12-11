@@ -11,17 +11,20 @@
 //   담당자에게 받은 초대 코드를 넣으면 바로 그 교실 참여자가 되어 내 캐릭터가 새로 생긴 그 교실 문으로 걸어 들어간다.
 //   참여한 교실이 하나도 없으면 복도 가운데에 안내 쪽지가 붙는다.
 // 지금 복도를 보고 있는 다른 사람들도 함께 보인다(F25, hall-people.js): 3초마다 /api/hall/here 로 신호를 보내고
-//   지금 복도의 다른 사람들을 받는다. 교실 문·계단으로 떠날 때는 /api/hall/leave.
+//   지금 복도의 다른 사람들을 받는다. 교실 문·계단으로 떠날 때는 /api/hall/leave (신호는 presence-loop.js).
+// 내 애완동물과 다른 사람들의 동물이 주인을 따라다닌다(4차 F54, pet-follow.js).
 // 복도 첫머리(첫 쪽 복도 맨 왼쪽, 첫 교실 앞)에는 아래층 매점으로 내려가는 계단이 있다. 교실이 늘면 복도가
 //   오른쪽으로 길어지므로 계단은 첫머리에 두고, 옆 복도로 넘어가면 첫 쪽 문들과 함께 밀려 간다.
 //   옆에서 본 계단처럼 바닥이 한 단씩 왼쪽 아래로 내려가 복도 아래 끝 밖으로 이어지고, 벽에는 같은 기울기의 난간,
 //   그 위에 아래쪽 초록 화살표. 누르면 내 캐릭터가 계단참까지 걸어가 계단을 따라 왼쪽 아래로 내려가며 복도 아래 끝으로
 //   사라진 뒤 매점(/shop)으로 간다. 매점에서 올라오면(?from=shop) 첫 쪽 복도에서 그 계단을 올라와 계단참에 선다.
 
-import { api, byId, el, initTopbar, sendOnLeave, showError, toast, wireDialogCloses } from "./api.js";
+import { api, byId, el, initTopbar, showError, toast, wireDialogCloses } from "./api.js";
 import { drawCharacter } from "./character.js";
 import { createHallPeople } from "./hall-people.js";
-import { seasonSnow } from "./season.js";
+import { createPetFollow } from "./pet-follow.js";
+import { createPresenceLoop } from "./presence-loop.js";
+import { loadSeason, seasonDecor } from "./season.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
 const $ = byId;
@@ -37,7 +40,6 @@ const PAN_MS = 700;      // 옆 복도로 화면이 밀려 넘어가는 시간
 const STAIR_STEPS = 6;        // 매점 계단: 계단참 아래로 보이는 단 수 (CSS --hall-start 와 같게)
 const STAIRS_SPEED_REM = 5.5;
 const PAN_STEPS = 10;    // 도트 게임처럼 뚝뚝 끊겨 넘어간다
-const HALL_BEAT_MS = 3000;   // 복도에 있다는 신호·다른 사람 목록 받기 (서버는 15초 소식이 없으면 뺀다)
 const PEOPLE_EDGE_REM = 3;   // 다른 사람들이 들어오고 나가는 복도 밖 자리 (화면 끝에서 이만큼 바깥)
 const PEOPLE_MARGIN_REM = 1.5;  // 다른 사람들이 서는 바닥: 양 끝 계단·화살표 자리에서 이만큼 떨어진 곳까지
 const PEOPLE_BAND_REM = [1.3, 3.2];  // 다른 사람들의 발밑 높이: 바닥 선 아래 이만큼 (굽도리와 복도 아래 끝 사이)
@@ -54,12 +56,10 @@ const wait = (ms) => new Promise((resolve) => {
 // 복도의 내 캐릭터: 어느 문 앞(at: 교실 번호, 없으면 처음 자리)에 서 있는지
 const walker = { me: null, node: null, x: 0, y: 0, at: null, busy: false, pose: "" };
 // 복도 쪽 나누기: 모든 교실, 지금 보는 쪽(0부터), 한 쪽에 들어가는 문 수,
-// 넘어가는 중인지, 넘어가는 동안 또 누른 화살표(끝나면 이어서 넘어간다)
-const hall = { rooms: [], page: 0, perPage: 1, turning: false, queued: 0 };
-// 복도를 떠나는 중(문·계단으로 걸어가기 시작함)이면 신호를 멈추고, 다 떠났으면 나가기를 한 번만 알린다.
-// 신호는 한 번에 하나만 보내고(beat: 보내는 중인 신호), 떠날 때는 보내던 신호가 끝난 뒤에 나가기를 보낸다 —
-// 늦게 닿은 신호가 나가기 뒤에 서버에 닿아 나를 다시 복도에 남기지 않게
-const hallState = { leaving: false, left: false, beat: null };
+// 넘어가는 중인지, 넘어가는 동안 또 누른 화살표(끝나면 이어서 넘어간다), 시즌(장식, F45)
+const hall = { rooms: [], page: 0, perPage: 1, turning: false, queued: 0, season: null };
+// 나를 따라다니는 내 애완동물 [{item_id, variant}] (/api/me)
+let myPets = [];
 
 // 문 위 벽의 반 표지판, 그리고 교실 안(문틀)과 그 앞의 미닫이 문 두 짝(왼쪽은 고정, 오른쪽이 열린다)
 function doorParts(plateText) {
@@ -187,8 +187,7 @@ function showPage() {
   $("hall-next").hidden = hall.page >= count - 1;
   $("hall-prev").setAttribute("aria-label", `앞 교실들로 가기 (${hall.page}/${count}쪽)`);
   $("hall-next").setAttribute("aria-label", `다음 교실들로 가기 (${hall.page + 2}/${count}쪽)`);
-  $("hall-page").hidden = count < 2;
-  $("hall-page").textContent = `${hall.page + 1} / ${count}`;
+  seasonDecor("hall", $("doors"), hall.season, hall.page);
   $("hall-empty").hidden = hall.rooms.length > 0;
   crowd.show(hall.page, count);
 }
@@ -241,17 +240,11 @@ async function walkTo(target) {
 
 // 복도를 떠난다: 다른 사람 화면에서 바로 빠지게 알리고(페이지를 떠나는 중에도 끝까지 보낸다) 신호를 멈춘다
 function leaveHall() {
-  hallState.leaving = true;
-  if (hallState.left) return;
-  hallState.left = true;
-  sendOnLeave("/api/hall/leave", {});
+  presence.leave();
 }
 
-async function goTo(href) {
-  hallState.leaving = true;
-  if (hallState.beat) await hallState.beat;
-  leaveHall();
-  window.location.href = href;
+function goTo(href) {
+  presence.leaveThen(href);
 }
 
 // 교실 문 앞까지 걸어가 문을 열고 들어간다. 움직임 줄이기 설정이거나 걷는 중이면 바로 들어간다
@@ -263,7 +256,7 @@ async function walkIn(roomId) {
     return;
   }
   walker.busy = true;
-  hallState.leaving = true;
+  presence.stop();
   try {
     const spot = doorSpot(item);
     await walkTo(spot);
@@ -313,7 +306,7 @@ async function goShop(event) {
   }
   event.preventDefault();
   walker.busy = true;
-  hallState.leaving = true;
+  presence.stop();
   const href = event.currentTarget.href;
   try {
     const { top, edge, below } = stairsSpots();
@@ -365,6 +358,7 @@ async function turnPage(step) {
     await walkTo({ x: edge, y: walker.y });
     const incoming = el("ul", { class: `classrooms incoming ${step > 0 ? "from-right" : "from-left"}`,
       "aria-hidden": "true" }, ...doorsOf(target, false));
+    seasonDecor("hall", incoming, hall.season, target);
     $("hall-track").append(incoming);
     const pan = $("hall-track").animate(
       [{ transform: "translateX(0)" }, { transform: `translateX(${step > 0 ? -100 : 100}%)` }],
@@ -441,7 +435,8 @@ function placeWalker(me) {
 }
 
 async function load() {
-  const { rooms, me } = await api("/api/lobby");
+  const [{ rooms, me }, { pets }] = await Promise.all([api("/api/lobby"), api("/api/me")]);
+  myPets = pets;
   const first = !walker.node;
   hall.rooms = rooms;  // 서버가 정한 순서 그대로 (관리자는 참여한 교실이 먼저)
   hall.perPage = doorsPerPage();
@@ -520,26 +515,12 @@ function crowdGeometry() {
   };
 }
 
-const crowd = createHallPeople({ layer: $("hall-people"), geometry: crowdGeometry,
-  reduced: () => reducedMotion.matches });
-
-async function sendBeat() {
-  try {
-    const { people } = await api("/api/hall/here", { method: "POST", body: {} });
-    if (!hallState.leaving) crowd.sync(people);
-  } catch (error) {
-    // 잠깐 끊긴 것은 3초 뒤 다음 신호로 다시 받으므로 알림 대신 기록만 남긴다
-    console.warn("복도 신호 실패:", error.message);
-  }
-}
-
-// 복도에 있다는 신호. 탭이 안 보이거나 앞 신호의 답을 아직 못 받았으면 보내지 않는다(15초 뒤 다른 사람 화면에서 빠진다)
-function hallBeat() {
-  if (document.hidden || hallState.leaving || hallState.beat) return;
-  hallState.beat = sendBeat().finally(() => {
-    hallState.beat = null;
-  });
-}
+const reduced = () => reducedMotion.matches;
+const crowd = createHallPeople({ layer: $("hall-people"), geometry: crowdGeometry, reduced,
+  follow: createPetFollow({ layer: $("hall-people"), reduced }),
+  mine: () => (walker.node ? { key: "me", node: walker.node, pets: myPets } : null) });
+// 복도에 있다는 신호(본문 없음 = 복도). 떠나는 중이면 받은 목록은 버린다
+const presence = createPresenceLoop({ onPeople: (people) => crowd.sync(people) });
 
 function showDenied() {
   const params = new URLSearchParams(window.location.search);
@@ -564,12 +545,6 @@ window.addEventListener("resize", () => {
   }, 150);
 });
 
-// 탭을 닫거나 다른 주소로 가면 바로 복도에서 빠진다. 탭이 다시 보이면 곧장 신호를 보낸다
-window.addEventListener("pagehide", leaveHall);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) hallBeat();
-});
-
 initTopbar();
 wireDialogCloses();
 $("new-room-form").addEventListener("submit", createRoom);
@@ -583,8 +558,12 @@ load()
   .then(() => {
     // 새로 고침해도 다시 문에서 나오지 않게 주소의 from 은 지운다
     if (new URLSearchParams(window.location.search).has("from")) window.history.replaceState(null, "", "/");
-    hallBeat();
-    setInterval(hallBeat, HALL_BEAT_MS);
-    return seasonSnow($("hallway"));  // 시즌이면 복도에 작은 눈 (F39)
+    crowd.syncPets();
+    presence.start();  // 탭을 닫거나 다른 주소로 가면 바로 복도에서 빠진다
+    return loadSeason();
+  })
+  .then((season) => {
+    hall.season = season;  // 시즌이면 복도에 장식 (F45)
+    seasonDecor("hall", $("doors"), season, hall.page);
   })
   .catch((error) => toast(error.message));

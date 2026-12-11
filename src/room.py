@@ -1,7 +1,8 @@
 """B21 room: 교실 공용 치장 (2026-12-10 3단계, F40~F44).
 
 교실 상품은 산 사람의 코인으로 사지만 그 교실 것이다. 같은 교실에 같은 상품은 하나, 넣어 둔 것도
-지우지 않는다. 바닥재·벽지·러그는 하나만 놓이고, 가구·애완동물은 화면이 붐비지 않게 수를 막는다.
+지우지 않는다. 바닥재·벽지·러그는 하나만 놓이고, 가구는 화면이 붐비지 않게 수를 막는다.
+애완동물은 4차(F54)부터 사람 것이라, 여기서는 그 교실 참여자들의 동물을 골라 보드에 싣기만 한다.
 """
 
 import sqlite3
@@ -21,7 +22,8 @@ from src.projects import (
 from src.shop import Item
 
 ONLY_ONE = ("floor", "wall", "rug")  # 교실마다 하나만 놓인다
-MAX_PLACED = {"furniture": 8, "pet": 4}
+MAX_PLACED = {"furniture": 8}
+MAX_ROOM_PETS = 8  # 한 화면에 그리는 동물 수 (교실·복도·매점 모두)
 FULL_MSG = "하나를 넣어 두고 놓아 주세요."
 NOT_ROOM_ITEM_MSG = "교실 상품이 아니에요."
 CANNOT_CHANGE_MSG = "산 사람이나 담당자만 바꿀 수 있어요."
@@ -42,20 +44,8 @@ class RoomChange:
     variant: str | None
 
 
-def check_variant(entry: Item, variant: object) -> str | None:
-    """털색이 있는 상품은 그중 하나여야 하고, 없는 상품에는 값이 오면 안 된다."""
-    choices = [choice_id for choice_id, _ in entry.variants]
-    if not choices:
-        if variant is not None:
-            raise ValidationError("털색을 고를 수 없는 상품이에요.")
-        return None
-    if variant not in choices:
-        raise ValidationError("털색을 골라 주세요.")
-    return str(variant)
-
-
 def to_put_away(placed: list[Item], entry: Item) -> list[str]:
-    """entry 를 놓을 때 함께 넣어 둘 상품 id. 가구·동물 수가 넘으면 ValidationError."""
+    """entry 를 놓을 때 함께 넣어 둘 상품 id. 가구 수가 넘으면 ValidationError."""
     others = [other for other in placed if other.slot == entry.slot and other.id != entry.id]
     if entry.slot in ONLY_ONE:
         return [other.id for other in others]
@@ -107,11 +97,11 @@ def _make_room_for(conn: sqlite3.Connection, project_id: int, entry: Item) -> No
 def buy_for_room(
     conn: sqlite3.Connection, user_id: int, order: RoomOrder, day: date, now: datetime
 ) -> dict:
-    """교실 하나를 골라 교실 상품을 산다. 사면 바로 놓이고, 가구·동물 수가 넘으면 넣어 둔 채로."""
+    """교실 하나를 골라 교실 상품을 산다. 사면 바로 놓이고, 가구 수가 넘으면 넣어 둔 채로."""
     with transaction(conn):
         require_participant(conn, user_id, order.project_id)
         entry = _room_entry(order.item_id)
-        variant = check_variant(entry, order.variant)
+        variant = shop.check_variant(entry, order.variant)
         if _row(conn, order.project_id, entry.id):
             raise Conflict("이 교실에 이미 있어요.")
         paid = shop.charge(conn, user_id, entry, day, now)
@@ -184,7 +174,7 @@ def set_item(
         if change.variant is not None:
             conn.execute(
                 "UPDATE room_items SET variant = ? WHERE project_id = ? AND item_id = ?",
-                (check_variant(entry, change.variant), project_id, item_id),
+                (shop.check_variant(entry, change.variant), project_id, item_id),
             )
         if change.placed and not row["placed"]:
             _make_room_for(conn, project_id, entry)
@@ -225,3 +215,33 @@ def shelf_rooms(conn: sqlite3.Connection, user_id: int) -> dict:
         "rooms": [{"id": row["id"], "name": row["name"]} for row in rooms],
         "in_rooms": in_rooms,
     }
+
+
+def round_robin(groups: list[list[dict]], limit: int = MAX_ROOM_PETS) -> list[dict]:
+    """사람마다 줄 세운 동물에서 돌아가며 하나씩 골라 limit 마리까지.
+
+    한 사람의 동물이 화면을 다 차지하지 않게 한다.
+    """
+    chosen: list[dict] = []
+    depth = 0
+    while len(chosen) < limit and any(depth < len(group) for group in groups):
+        for group in groups:
+            if depth < len(group) and len(chosen) < limit:
+                chosen.append(group[depth])
+        depth += 1
+    return chosen
+
+
+def pets_in_room(conn: sqlite3.Connection, project_id: int) -> list[dict]:
+    """보드 응답의 동물: 승인된 참여자들이 데려온 동물 [{owner_id, item_id, variant}], 8마리까지."""
+    members = conn.execute(
+        "SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id"
+        " WHERE m.project_id = ? AND m.status = 'approved' AND u.is_active = 1"
+        " ORDER BY m.requested_at, m.user_id",
+        (project_id,),
+    ).fetchall()
+    groups = [
+        [{"owner_id": row["user_id"], **pet} for pet in shop.my_pets(conn, row["user_id"])]
+        for row in members
+    ]
+    return round_robin(groups)

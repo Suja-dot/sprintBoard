@@ -7,12 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 13  # 판 13 (3단계): room_items 표만 더함 (schema.sql 이 만든다)
+SCHEMA_VERSION = 14  # 판 14 (4차): 동물 털색·복도/매점 장소 칸, 교실 동물을 산 사람 것으로
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
 # 매점이 생긴 판: 장부 CHECK 를 바꾸려고 표를 새로 만들고, 캐릭터를 모습(look)으로 옮긴다
 SHOP_VERSION = 12
+PETS_VERSION = 14  # 애완동물이 사람 것이 된 판: 예전 교실 동물을 산 사람의 가진 것으로 옮긴다
 LEDGER_BACKUP = "coin_ledger_v11"  # 판 12 로 올리는 동안 예전 장부를 잠깐 두는 이름
 BUSY_TIMEOUT_MS = 5000
 # 예전 판에서 이미 있는 표에 더한 칸 (새 표는 schema.sql 의 IF NOT EXISTS 가 만든다)
@@ -31,6 +32,10 @@ ADDED_COLUMNS = (
     ("memberships", "board_seen_at", "TEXT"),  # 판 11: 교실 보드를 마지막으로 받은 때
     ("characters", "look_json", "TEXT"),  # 판 12: 바탕·옷장 모습
     ("characters", "desk_json", "TEXT"),  # 판 12: 내 책상
+    ("inventory", "variant", "TEXT"),  # 판 14: 애완동물 털색
+    # 판 14: 복도·매점 신호 (F56)
+    ("hall_presence", "place", "TEXT NOT NULL DEFAULT 'hall' CHECK (place IN ('hall', 'shop'))"),
+    ("hall_presence", "browsing", "INTEGER NOT NULL DEFAULT 0 CHECK (browsing IN (0, 1))"),
 )
 
 
@@ -140,6 +145,28 @@ def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
         from src.characters import fill_legacy_looks
 
         fill_legacy_looks(conn)
+    if current < PETS_VERSION:
+        _move_room_pets(conn)
+
+
+def _move_room_pets(conn: sqlite3.Connection) -> None:
+    """판 14: 교실로 산 애완동물을 산 사람의 가진 것으로 옮긴다.
+
+    같은 사람이 같은 동물을 두 교실에 샀으면 먼저 산 것 하나만 남는다
+    (장부는 그대로, FEATURES 미정 43).
+    """
+    from src.shop import PET_SLOTS, catalog
+
+    pet_ids = [entry.id for entry in catalog() if entry.slot in PET_SLOTS]
+    marks = ", ".join("?" for _ in pet_ids)
+    # marks 는 '?' 자리표뿐이라(값은 바인딩) 글자로 붙인다
+    conn.execute(
+        "INSERT OR IGNORE INTO inventory (user_id, item_id, variant, price_paid, bought_at)"  # noqa: S608
+        f" SELECT bought_by, item_id, variant, price_paid, bought_at FROM room_items"
+        f" WHERE item_id IN ({marks}) ORDER BY bought_at",
+        pet_ids,
+    )
+    conn.execute(f"DELETE FROM room_items WHERE item_id IN ({marks})", pet_ids)  # noqa: S608
 
 
 @contextmanager

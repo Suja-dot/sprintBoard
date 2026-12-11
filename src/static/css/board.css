@@ -815,6 +815,31 @@
   animation: trash-wobble 0.4s steps(1) infinite;
 }
 
+/* 청소부가 비우는 동안 (4차 F47): 뚜껑이 열리고 종이 뭉치가 솟았다가 왼쪽(청소부의 봉투)으로 넘어간다 */
+.trash-dumping .trash-lid {
+  transform: translate(-0.25rem, -0.5rem) rotate(-24deg);
+}
+
+.trash-dumping .trash-papers {
+  visibility: visible;
+  animation: papers-to-bag 1s steps(4) forwards;
+}
+
+@keyframes papers-to-bag {
+  from {
+    transform: translateY(0.75rem);
+  }
+
+  50% {
+    transform: translateY(-0.5rem);
+  }
+
+  to {
+    transform: translate(-2rem, -0.25rem) scale(0.5);
+    opacity: 0;
+  }
+}
+
 @keyframes trash-wobble {
   50% {
     transform: translateX(calc(var(--px) * -1));
@@ -878,12 +903,15 @@
 }
 
 .blind-sheet {
+  --drop: 0;
   position: absolute;
   top: 0.5rem;
   left: 0;
   right: 0;
-  height: 0;
+  height: calc((100% - 0.5rem) * var(--drop));
+  /* 4차(F46): 살 무늬 위에 크레파스 낙서. 천은 말린 쪽에서 아래 끝부터 풀려 나오므로 낙서도 아래에 붙인다 */
   background:
+    url("../img/blind-doodle.svg") center bottom / 100% auto no-repeat,
     repeating-linear-gradient(var(--paper) 0 0.9rem, var(--line) 0 calc(0.9rem + var(--px))),
     var(--paper);
   box-shadow: 0 0 0 var(--px) var(--ink);
@@ -891,10 +919,18 @@
 }
 
 .memo-board.blind-down .blind-sheet {
-  height: calc(100% - 0.5rem);
+  --drop: 1;
 }
 
+/* 끄는 동안(F46)은 천이 손가락을 바로 따라온다 */
+.memo-board.blind-pulling .blind-sheet,
+.memo-board.blind-pulling .cord-handle {
+  transition: none;
+}
+
+/* 줄은 메모판 높이의 약 1/3 (F46). 끌어 당길 수 있게 터치 스크롤을 막는다 */
 .memo-blind-cord {
+  --pull: 0rem;
   position: absolute;
   z-index: 7;
   top: 0.25rem;
@@ -903,11 +939,17 @@
   flex-direction: column;
   align-items: center;
   width: var(--tap);
-  height: 4.5rem;
+  height: 33%;
+  min-height: 4.5rem;
   padding: 0;
   border: none;
   background: transparent;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+}
+
+.memo-board.blind-pulling .memo-blind-cord {
+  cursor: grabbing;
 }
 
 .cord-line {
@@ -916,26 +958,35 @@
   background: var(--ink);
 }
 
+/* 손잡이는 천과 같은 계열 (내려온 동안은 같은 계열의 진한 색) */
 .cord-handle {
   width: 0.75rem;
   height: 1.1rem;
-  background: var(--wood);
+  background: var(--cream);
   box-shadow: var(--pixel-outline);
+  transform: translateY(var(--pull));
   transition: transform 0.3s steps(3);
 }
 
 /* 당기면 손잡이가 한 번 내려갔다 올라온다 */
 .memo-blind-cord:active .cord-handle {
-  transform: translateY(0.5rem);
+  transform: translateY(max(0.5rem, var(--pull)));
 }
 
 .memo-board.blind-down .cord-handle {
-  background: var(--accent);
+  background: var(--line);
 }
 
 .memo-blind-cord:focus-visible {
   outline: var(--px) dashed var(--accent-deep);
   outline-offset: var(--px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blind-sheet,
+  .cord-handle {
+    transition: none;
+  }
 }
 
 /* 메모판 이름: 교실 게시판처럼 색종이에 한 글자씩 오려 붙인 Memo (판 가운데 위) */

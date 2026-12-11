@@ -92,7 +92,8 @@ export function initMinutes({ getState, onCommitted }) {
       showError($("minutes-error"), error);
     }
   };
-  $("open-minutes").addEventListener("click", () => {
+  // 4차(F49): 머리줄 단추 대신 복합기 메뉴의 '회의록 스캔'이 연다
+  const open = () => {
     aiReady = Boolean(getState().data?.llm_available);
     $("minutes-file").value = "";
     $("minutes-text").value = "";
@@ -102,9 +103,10 @@ export function initMinutes({ getState, onCommitted }) {
     $("minutes-key-hint").hidden = aiReady;
     showStep(false);
     $("minutes-dialog").showModal();
-  });
+  };
   $("minutes-parse").addEventListener("click", guard((sprintId) => parse(sprintId)));
   $("minutes-ai").addEventListener("click", guard((sprintId) => parse(sprintId, true)));
   $("minutes-back").addEventListener("click", () => showStep(false));
   $("minutes-commit").addEventListener("click", guard((sprintId) => commit(sprintId, onCommitted)));
+  return { open };
 }
