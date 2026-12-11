@@ -20,7 +20,11 @@ ITEMS_FILE = DATA_DIR / "shop_items.json"
 SEASONS_FILE = DATA_DIR / "seasons.json"
 WEAR_SLOTS = ("outfit", "hat", "effect", "trail")
 DESK_SLOTS = ("desk_color", "monitor", "figure", "drink", "food", "deco")
-SLOTS = WEAR_SLOTS + DESK_SLOTS
+# 3단계(F40): 교실 공용 치장. 사는 법·가짐은 B21 room 이 맡는다
+ROOM_SLOTS = ("pet", "furniture", "floor", "wall", "rug")
+VARIANT_SLOTS = ("pet",)  # 털색(variants)을 고르는 칸
+SLOTS = WEAR_SLOTS + DESK_SLOTS + ROOM_SLOTS
+ROOM_ONLY_MSG = "교실 상품은 교실을 골라 사요."
 SALE_PERCENTS = (20, 30, 40)
 MIN_SALES = 2  # 하루 할인 상품 수는 MIN_SALES~MAX_SALES
 MAX_SALES = 3
@@ -35,6 +39,7 @@ class Item:
     label: str
     price: int
     season: str | None
+    variants: tuple[tuple[str, str], ...] = ()  # (id, 이름) — 고양이·강아지 털색
 
 
 @dataclass(frozen=True)
@@ -72,6 +77,24 @@ def _parse_seasons(raw: object) -> tuple[Season, ...]:
     return tuple(seasons)
 
 
+def _parse_variants(entry: dict, where: str) -> tuple[tuple[str, str], ...]:
+    raw = entry.get("variants")
+    if raw is None:
+        return ()
+    if entry.get("slot") not in VARIANT_SLOTS:
+        raise SystemExit(f"{where}: 털색(variants)은 {', '.join(VARIANT_SLOTS)} 칸에만 둬요.")
+    if not isinstance(raw, list) or not raw:
+        raise SystemExit(f"{where}: variants 는 비어 있지 않은 목록이어야 해요.")
+    pairs = []
+    for choice in raw:
+        if not isinstance(choice, dict) or not choice.get("id") or not choice.get("label"):
+            raise SystemExit(f"{where}: variants 마다 id·label 이 필요해요.")
+        pairs.append((str(choice["id"]), str(choice["label"])))
+    if len({choice_id for choice_id, _ in pairs}) != len(pairs):
+        raise SystemExit(f"{where}: 겹치는 털색 id 가 있어요.")
+    return tuple(pairs)
+
+
 def _parse_item(entry: object, where: str, season_ids: set[str]) -> Item:
     if not isinstance(entry, dict) or not entry.get("id") or not entry.get("label"):
         raise SystemExit(f"{where}: id·label 이 필요해요.")
@@ -83,7 +106,8 @@ def _parse_item(entry: object, where: str, season_ids: set[str]) -> Item:
     season = entry.get("season")
     if season is not None and season not in season_ids:
         raise SystemExit(f"{where}: seasons.json 에 없는 시즌이에요 ({season!r}).")
-    return Item(str(entry["id"]), entry["slot"], str(entry["label"]), price, season)
+    variants = _parse_variants(entry, where)
+    return Item(str(entry["id"]), entry["slot"], str(entry["label"]), price, season, variants)
 
 
 def _parse_items(raw: object, seasons: tuple[Season, ...]) -> tuple[Item, ...]:
@@ -182,6 +206,7 @@ def _item_view(entry: Item, sales: dict[str, int], owned: set[str]) -> dict:
         "sale_price": sale_price(entry.price, percent) if percent else None,
         "season": entry.season,
         "owned": entry.id in owned,
+        "variants": [{"id": choice_id, "label": label} for choice_id, label in entry.variants],
     }
 
 
@@ -202,22 +227,34 @@ def shelf(conn: sqlite3.Connection, user_id: int, day: date) -> dict:
     }
 
 
+def _require_on_shelf(entry: Item, day: date) -> None:
+    if entry not in on_shelf(day):
+        raise ValidationError("지금은 살 수 없는 상품이에요.")
+
+
+def charge(conn: sqlite3.Connection, user_id: int, entry: Item, day: date, now: datetime) -> int:
+    """그날 값만큼 코인을 뺀다. 부르는 쪽 트랜잭션 안에서 진열·잔액을 확인하고 낸 값을 돌려준다."""
+    _require_on_shelf(entry, day)
+    price = _price_on(entry, day)
+    balance = coins.coins_of(conn, user_id)
+    if balance < price:
+        raise ValidationError(f"코인이 {price - balance}개 더 필요해요.")
+    coins.spend_for_item(conn, user_id, entry.id, price, iso(now))
+    return price
+
+
 def buy(conn: sqlite3.Connection, user_id: int, item_id: str, day: date, now: datetime) -> dict:
-    """상품을 산다. 한 트랜잭션에서 진열·가짐·잔액을 확인해 두 번 눌러도 한 번만 빠진다."""
+    """내 상품(옷·책상)을 산다. 한 트랜잭션에서 확인해 두 번 눌러도 한 번만 빠진다."""
     entry = item(item_id)
+    if entry.slot in ROOM_SLOTS:
+        raise ValidationError(ROOM_ONLY_MSG)
     with transaction(conn):
-        if entry not in on_shelf(day):
-            raise ValidationError("지금은 살 수 없는 상품이에요.")
+        _require_on_shelf(entry, day)  # 시즌이 끝난 상품은 이미 가졌어도 '살 수 없음'이 먼저
         if entry.id in owned_items(conn, user_id):
             raise Conflict("이미 가지고 있어요.")
-        price = _price_on(entry, day)
-        balance = coins.coins_of(conn, user_id)
-        if balance < price:
-            raise ValidationError(f"코인이 {price - balance}개 더 필요해요.")
-        at = iso(now)
+        price = charge(conn, user_id, entry, day, now)
         conn.execute(
             "INSERT INTO inventory (user_id, item_id, price_paid, bought_at) VALUES (?, ?, ?, ?)",
-            (user_id, entry.id, price, at),
+            (user_id, entry.id, price, iso(now)),
         )
-        coins.spend_for_item(conn, user_id, entry.id, price, at)
     return {"coins": coins.coins_of(conn, user_id), "item_id": entry.id, "paid": price}

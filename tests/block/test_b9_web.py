@@ -1033,3 +1033,51 @@ def test_not_enough_coins_is_400(app):
     hat = _full_price_hat(app)
     poor = client.post("/api/shop/buy", headers=HEADERS, json={"item_id": hat.id})
     assert poor.status_code == 400 and "더 필요해요" in poor.get_json()["error"]
+
+
+# --- 3단계 (2026-12-10): 교실 상품·교실 꾸미기 창 ---------------------------------------------
+def _room_buy(client, project_id, item_id="sofa", variant=None):
+    body = {"item_id": item_id, "project_id": project_id}
+    if variant is not None:
+        body["variant"] = variant
+    return client.post("/api/shop/buy", headers=HEADERS, json=body)
+
+
+def test_buy_room_item_for_a_classroom(app):
+    project_id = ids(app)["project"]
+    member = login(app.test_client(), "member")
+    _give_coins(app, ids(app)["member"], 500)
+    shelf = member.get("/api/shop").get_json()
+    assert shelf["rooms"] == [{"id": project_id, "name": "우리방"}] and shelf["in_rooms"] == {}
+    no_room = member.post("/api/shop/buy", headers=HEADERS, json={"item_id": "sofa"})
+    assert no_room.status_code == 400 and "교실을 골라" in no_room.get_json()["error"]
+    assert _room_buy(member, project_id, "cat").status_code == 400  # 털색 없음
+    bought = _room_buy(member, project_id, "cat", "calico").get_json()
+    assert bought["placed"] is True and bought["project_id"] == project_id
+    assert _room_buy(member, project_id, "cat", "black").status_code == 409
+    assert member.get("/api/shop").get_json()["in_rooms"] == {"cat": [project_id]}
+    board = member.get(f"/api/projects/{project_id}/board").get_json()
+    assert board["decor"] == [{"item_id": "cat", "slot": "pet", "variant": "calico"}]
+    outsider = login(app.test_client(), "outsider")
+    assert _room_buy(outsider, project_id).status_code == 403  # 코인보다 참여 여부가 먼저
+
+
+def test_room_dialog_api_permissions(app):
+    project_id = ids(app)["project"]
+    url = f"/api/projects/{project_id}/room"
+    member = login(app.test_client(), "member")
+    _give_coins(app, ids(app)["member"], 500)
+    _room_buy(member, project_id, "sofa")
+    assert app.test_client().get(url).status_code == 401
+    assert login(app.test_client(), "outsider").get(url).status_code == 403
+    view = login(app.test_client(), "admin").get(url).get_json()
+    assert view["can_buy"] is False and view["items"][0]["can_manage"] is True
+    assert member.patch(f"{url}/sofa", json={"placed": False}).status_code == 403  # CSRF
+    stored = member.patch(f"{url}/sofa", headers=HEADERS, json={"placed": False})
+    assert stored.get_json()["placed"] is False
+    assert member.get(f"/api/projects/{project_id}/board").get_json()["decor"] == []
+    owner = login(app.test_client(), "owner")
+    assert owner.patch(f"{url}/sofa", headers=HEADERS, json={"placed": True}).status_code == 200
+    assert owner.patch(f"{url}/sofa", headers=HEADERS, json={"placed": "yes"}).status_code == 400
+    assert owner.patch(f"{url}/sofa", headers=HEADERS, json={}).status_code == 400
+    assert owner.patch(f"{url}/tv", headers=HEADERS, json={"placed": True}).status_code == 404

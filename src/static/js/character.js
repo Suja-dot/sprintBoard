@@ -422,6 +422,24 @@ const LEGS_STAND = layer(19, BODY_STANDING.rows.slice(7));
 // 걷기: 팔을 내린 몸통(다리 없이)과 걷는 다리 두 프레임
 const BODY_WALK = layer(12, BODY_STANDING.rows.slice(0, 7));
 const LEGS_A = layer(19, ["....OPPOOPPO....", "....OPPOOOOO....", "...OOOO........."]);
+// 3단계(F42·F44) 쉬는 자세: 소파·빈백에 앉기(무릎이 앞으로, 발은 바닥), 컵 들고 마시기, 책 펴 읽기, 불 쬐기
+const BODY_LOUNGING = layer(12, [
+  "...OCCCCCCCCO...",
+  "...OCCCCCCCCO...",
+  "..OSCCCCCCCCSO..",
+  "..OOCCCCCCCCOO..",
+  "...OPPPPPPPPO...",
+  "...OPPPPPPPPO...",
+  "....OPPOOPPO....",
+  "....OPPOOPPO....",
+  "....OPPOOPPO....",
+  "...OOOO..OOOO...",
+]);
+const CUP_RAISED = layer(10, ["..........OOOO..", "..........OccO..", "..........OWWOSO", "..........OWWOSO",
+  "..........OOOOCO", ".............OCO", ".............OCO"]);
+const BOOK_OPEN = layer(14, ["..OOOOOOOOOOOO..", ".OSWWWWOOWWWWSO.", ".OSWWWWOOWWWWSO.", "..OOOOOOOOOOOO.."]);
+const WARM_HANDS_A = layer(13, [".OSO........OSO.", ".OCO........OCO."]);
+const WARM_HANDS_B = layer(12, [".OSO........OSO.", ".OCO........OCO."]);
 const LEGS_B = layer(19, ["....OPPOOPPO....", "....OOOOOPPO....", ".........OOOO..."]);
 
 const photoCache = new Map();
@@ -618,7 +636,7 @@ function svgNode(tag, attrs = {}) {
   return node;
 }
 
-function group(className, children) {
+export function group(className, children) {
   const node = svgNode("g", { class: className });
   node.append(...children);
   return node;
@@ -649,6 +667,10 @@ const BODY_POSES = {
   writing: [[BODY_WRITING]],
   cheer: [[BODY_CARRY, LEGS_STAND]],
   sitting: [[BODY_DESK, KEYBOARD], [HANDS_A], [HANDS_B]],
+  lounging: [[BODY_LOUNGING]],
+  sipping: [[BODY_STANDING, CUP_RAISED]],
+  reading: [[BODY_STANDING, BOOK_OPEN]],
+  warming: [[BODY_STANDING], [WARM_HANDS_A], [WARM_HANDS_B]],
 };
 
 // 자세마다 [몸, 프레임 a, 프레임 b]. 프레임이 없으면 몸 한 장
@@ -709,7 +731,7 @@ function effectParts(art, pose) {
   })));
 }
 
-const BACK_POSES = new Set(["standing", "writing", "walking-back"]);
+const BACK_POSES = new Set(["standing", "writing", "walking-back", "warming"]);
 const SIDE_POSES = new Set(["walking-side", "carrying-side", "standing-side"]);
 
 function viewOf(pose) {
@@ -746,7 +768,7 @@ export function drawEmptySeat() {
   return svg;
 }
 
-function mapRects(rows, colors, swap = {}) {
+export function mapRects(rows, colors, swap = {}) {
   const rects = [];
   rows.forEach((row, y) => {
     let x = 0;
@@ -765,7 +787,7 @@ function mapRects(rows, colors, swap = {}) {
 
 // 픽셀 지도 한 장을 SVG 로. --cells 는 CSS 가 칸 크기(--cell)를 곱해 너비를 정하는 데 쓴다
 // (CSP 가 style 속성 글자를 막으므로 CSSOM 으로 넣는다)
-function pixelSvg(rows, className, top = 0) {
+export function pixelSvg(rows, className, top = 0) {
   const width = rows[0].length;
   const svg = svgNode("svg", { viewBox: `0 ${-top} ${width} ${rows.length + top}`, class: `char ${className}`,
     "aria-hidden": "true" });

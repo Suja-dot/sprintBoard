@@ -8,10 +8,13 @@ import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarC
 import { findTask, renderColumns } from "./board.js";
 import { eraseBoard, writeBoard } from "./board-wipe.js";
 import { drawCharacter, drawEmptySeat, drawProgressFace, nameBubble } from "./character.js";
+import { initDecor } from "./decor.js";
 import { deskTopNode, NO_DESK } from "./desk-view.js";
 import { enableDrag } from "./drag.js";
+import { createLounge } from "./lounge.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
+import { createPets } from "./pets.js";
 import { initTaskDetail } from "./task-detail.js";
 import { initTaskOrganize } from "./task-organize.js";
 import { remPx, walkFacing } from "./walk.js";
@@ -250,6 +253,10 @@ const POSE_LABELS = {
   writing: (member) => (member.writing === "task" ? `${member.name}, 화이트보드를 보며 할 일을 쓰는 중`
     : `${member.name}, 메모를 쓰는 중`),
   cheer: (member) => `${member.name}, 할 일을 끝내고 만세하는 중`,
+  lounging: (member) => `${member.name}, 쉼터에 앉아 쉬는 중`,
+  sipping: (member) => `${member.name}, 커피를 마시는 중`,
+  reading: (member) => `${member.name}, 책을 읽는 중`,
+  warming: (member) => `${member.name}, 벽난로 앞에서 불을 쬐는 중`,
 };
 
 function personNode(member, pose) {
@@ -477,7 +484,19 @@ function wanderPlaces() {
     // 복합기·쓰레기통 앞, 화이트보드 앞에서 할 일을 쓰는 사람 자리에는 서지 않는다
     avoid: [[copier.left - rem * 2, trash.right + rem * 2],
       ...writers.map((writer) => [writer.left - rem * 2.5, writer.right + rem * 2.5])],
+    lounge: lounge.measure(base, rem),  // 쉼터 가구 자리 (3단계 F42, 없으면 null)
   };
+}
+
+// 고양이가 올라갈 책상 (F41): 지금 일하는 사람 책상의 모니터 가운데와 상판 윗선·책상 아래끝
+function workingDesks() {
+  const base = $("wander").getBoundingClientRect();
+  return [...document.querySelectorAll("#floor .desk[data-member-id] .desk-top")].map((top) => {
+    const box = layerBox(top, base);
+    const monitor = top.querySelector(".monitor");
+    const center = monitor ? layerBox(monitor, base) : box;
+    return { x: (center.left + center.right) / 2, top: box.top, bottom: layerBox(top.closest(".desk"), base).bottom };
+  });
 }
 
 // 방금 일을 다 끝낸 사람은 자기 책상 앞(아래 통로)에서 일어나 돌아다니기 시작한다
@@ -488,13 +507,19 @@ function deskSpot(memberId) {
   return { x: (box.left + box.right) / 2, y: box.bottom };
 }
 
+const lounge = createLounge({ room: $("room"), lounge: $("lounge") });
+let pets = null;
 const wander = createWander({
   layer: $("wander"),
   places: wanderPlaces,
   makePerson: (member, pose) => personNode(member, pose),
   poseLabel: (member, pose) => POSE_LABELS[pose](member),
   reduced: () => reducedMotion.matches,
+  onUse: (id, on) => lounge.setInUse(id, on),
+  pets: () => pets,
 });
+pets = createPets({ layer: $("pets"), places: wanderPlaces, lounge, desks: workingDesks,
+  people: () => wander.positions(), reduced: () => reducedMotion.matches });
 
 // 쓰던 사람의 발밑 자리 (방금 쓰기를 마치고 돌아다니기 시작하는 사람은 거기서 출발한다)
 function writerSpots() {
@@ -515,9 +540,11 @@ function renderScene(data) {
   const idle = data.members.filter((member) => !member.working && !member.writing);
   $("front-memo").replaceChildren(...writersAt("memo"));
   $("front-task").replaceChildren(...writersAt("task"));
-  $("floor").replaceChildren(...(data.members.length ? [deskGrid(data.members)] : []));
+  lounge.render(data.decor);
+  $("floor").replaceChildren(...lounge.rugNodes(data.decor), ...(data.members.length ? [deskGrid(data.members)] : []));
   $("printer").disabled = !data.sprint;
   wander.sync(idle, (memberId) => wasWriting.get(memberId) ?? deskSpot(memberId));
+  pets.sync(data.decor);
   if ($("front-task").children.length) wander.makeWay();  // 쓰는 사람 자리에 서 있던 사람은 비켜 선다
   restoreScene(saved);
 }
@@ -972,6 +999,7 @@ $("columns").addEventListener("scroll", (event) => {
 window.addEventListener("resize", () => markHiddenNotes());
 
 const memoBoard = initMemoBoard({ projectId, getData: () => state.data, reload: loadBoard });
+initDecor({ projectId, onChanged: loadBoard });
 loadBoard().catch((error) => toast(error.message));
 setInterval(poll, POLL_MS);
 setInterval(tickMoods, MOOD_TICK_MS);

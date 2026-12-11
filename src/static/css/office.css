@@ -194,7 +194,7 @@
 
   position: relative;
   margin: var(--space-2) var(--space-5) var(--space-5);
-  background: var(--wall);
+  background: var(--wall-pattern);  /* 벽지·바닥재 무늬 (room.css, 3단계 F43) */
   box-shadow: var(--pixel-outline), calc(var(--px) * 3) calc(var(--px) * 3) 0 0 var(--ink);
 }
 
@@ -226,7 +226,7 @@
   gap: var(--space-6);
   min-height: 6rem;
   padding: var(--space-2) var(--space-5) 0;
-  background: linear-gradient(var(--wall) 66%, var(--floor) 66%);
+  background: linear-gradient(transparent 66%, var(--floor) 66%);  /* 위쪽은 .room 의 벽지가 비친다 */
 }
 
 .front-board {
@@ -294,10 +294,7 @@
   justify-content: center;
   align-items: flex-start;
   padding: var(--space-5) var(--space-6) 3.5rem;
-  background:
-    conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
-      0 0 / 2.5rem 2.5rem,
-    var(--floor);
+  background: var(--floor-pattern);
   min-height: max(10rem, 24vh);
 }
 

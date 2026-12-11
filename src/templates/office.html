@@ -12,6 +12,7 @@
     </div>
     <div class="row">
       <button class="btn btn-sky" id="open-minutes" type="button">회의록</button>
+      <button class="btn btn-mint" id="open-decor" type="button" aria-haspopup="dialog">교실 꾸미기</button>
       <a class="btn btn-lemon" id="manage-link" href="{{ url_for('pages.manage', project_id=project.id) }}" hidden>담당자 관리</a>
     </div>
   </section>
@@ -84,6 +85,9 @@
         <div class="front-memo" id="front-memo" aria-label="메모를 쓰고 있는 사람들"></div>
       </div>
       <div class="floor" id="floor" aria-label="교실 바닥: 컴퓨터 책상"></div>
+      {# 쉼터 (3단계 F42): 교실에 놓인 가구·어항. 놓인 것이 없으면 숨는다 #}
+      <div class="lounge" id="lounge" aria-label="쉼터: 교실에 놓인 가구" hidden></div>
+      <div class="people-layer pets" id="pets" role="group" aria-label="교실 애완동물"></div>
       <div class="people-layer wander" id="wander" role="group" aria-label="교실을 돌아다니는 사람들"></div>
     </div>
   </section>
@@ -240,6 +244,17 @@
       <button class="btn btn-lemon" type="submit">붙이기</button>
     </div>
   </form>
+</dialog>
+
+{# 교실 꾸미기 (3단계 F40): 이 교실 물건 목록, 산 사람·담당자·관리자는 넣어 두기·꺼내 놓기·털색 바꾸기 #}
+<dialog id="decor-dialog" class="decor-dialog" aria-labelledby="decor-title">
+  {{ dialog_head("decor-title", "교실 꾸미기") }}
+  <p class="hint" id="decor-hint"></p>
+  <div class="decor-list" id="decor-list"></div>
+  <p class="error-text" id="decor-error" role="alert"></p>
+  <div class="dialog-actions">
+    <a class="btn btn-sky" href="{{ url_for('pages.shop', tab='room') }}">매점에서 더 보기</a>
+  </div>
 </dialog>
 
 <dialog id="memo-view-dialog" aria-labelledby="memo-view-title">

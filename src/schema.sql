@@ -237,3 +237,16 @@ CREATE TABLE IF NOT EXISTS inventory (
     bought_at  TEXT NOT NULL,
     PRIMARY KEY (user_id, item_id)
 );
+
+-- 판 13 (2026-12-10 3단계): 교실 공용 치장 (F40). 산 사람의 코인으로 사지만 교실 것이다.
+-- 교실마다 같은 상품은 하나, 넣어 둔 것(placed = 0)도 지우지 않는다. 교실을 없애면 함께 지운다
+CREATE TABLE IF NOT EXISTS room_items (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    item_id    TEXT NOT NULL,
+    variant    TEXT,
+    bought_by  INTEGER NOT NULL REFERENCES users(id),
+    price_paid INTEGER NOT NULL,
+    bought_at  TEXT NOT NULL,
+    placed     INTEGER NOT NULL DEFAULT 1 CHECK (placed IN (0, 1)),
+    PRIMARY KEY (project_id, item_id)
+);

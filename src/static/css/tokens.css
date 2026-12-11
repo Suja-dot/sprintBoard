@@ -98,6 +98,29 @@
   --floor-classroom: #d6bb93;
   --floor-classroom-dark: #c7a77b;
 
+  /* 교실 치장 (3단계 F43): 바닥재·벽지·러그 색 */
+  --floor-wood: #d9a066;
+  --floor-wood-dark: #b97d44;
+  --floor-marble: #eef0f3;
+  --floor-marble-dark: #d9dde3;
+  --floor-marble-vein: #c3c9d2;
+  --floor-grass: #8fd07a;
+  --floor-grass-dark: #74bb63;
+  --floor-carpet: #d9809d;
+  --floor-carpet-dark: #c76d8b;
+  --wall-stripe-light: #e6f4e4;
+  --wall-stripe-dark: #d0ebcd;
+  --wall-star: #dfe9fb;
+  --wall-brick: #d9826b;
+  --wall-brick-line: #f3d9c8;
+  --rug-sky: #a9d6ff;
+  --rug-sky-light: #e1f1ff;
+  --rug-pink: #ffc2d1;
+  --rug-pink-dot: #ff8fab;
+  --rug-green: #b9e5b0;
+  --rug-green-dark: #84c878;
+  --rug-star: #ffe27a;
+
   /* 픽셀 한 칸. 테두리·그림자는 이 칸 단위로 계단처럼 그린다. */
   --px: 3px;
   --pixel-outline:

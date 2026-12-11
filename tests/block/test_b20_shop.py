@@ -1,10 +1,11 @@
 """B20 shop 블록 시험: 진열대·사기·가진 것 (실제 DB, coins 블록 그대로)."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
 from src import coins, shop
+from src.db import transaction
 from src.errors import Conflict, NotFound, ValidationError
 from tests.conftest import give_coins
 
@@ -13,9 +14,23 @@ CHRISTMAS_DAY = date(2026, 12, 24)
 NOW = datetime(2026, 6, 1, 3, tzinfo=timezone.utc)
 
 
+def _personal(entry):
+    return entry.slot not in shop.ROOM_SLOTS  # 교실 상품은 B21 이 교실을 골라 판다
+
+
 def _full_price_item(day):
     sales = shop.daily_sales(day)
-    return next(entry for entry in shop.on_shelf(day) if entry.id not in sales)
+    return next(e for e in shop.on_shelf(day) if e.id not in sales and _personal(e))
+
+
+def _personal_sale():
+    """여름 중 내 상품(옷·책상)이 할인하는 첫날과 그 상품·할인 %."""
+    for offset in range(60):
+        day = SUMMER_DAY + timedelta(days=offset)
+        for item_id, percent in shop.daily_sales(day).items():
+            if _personal(shop.item(item_id)):
+                return day, item_id, percent
+    raise AssertionError("여름 60일 동안 내 상품 할인이 없어요")
 
 
 def test_buy_takes_coins_and_records(conn, people):
@@ -65,11 +80,10 @@ def test_unknown_and_off_season_items(conn, people):
 
 def test_sale_day_price_is_paid(conn, people):
     user_id = people["member"].id
-    sales = shop.daily_sales(SUMMER_DAY)
-    item_id, percent = next(iter(sales.items()))
+    day, item_id, percent = _personal_sale()
     price = shop.sale_price(shop.item(item_id).price, percent)
     give_coins(conn, user_id, price)
-    assert shop.buy(conn, user_id, item_id, SUMMER_DAY, NOW)["paid"] == price
+    assert shop.buy(conn, user_id, item_id, day, NOW)["paid"] == price
     assert coins.coins_of(conn, user_id) == 0
 
 
@@ -87,3 +101,47 @@ def test_shelf_marks_owned_sales_and_season(conn, people):
         assert by_id[item_id]["sale_percent"] == percent and by_id[item_id]["sale_price"]
     summer = shop.shelf(conn, user_id, SUMMER_DAY)
     assert summer["season"] is None and "santa_suit" not in {view["id"] for view in summer["items"]}
+
+
+def test_room_item_cannot_be_bought_for_me(conn, people):
+    """3단계(F40): 교실 상품은 캐릭터용 사기로 못 산다 — 코인도 안 빠진다."""
+    user_id = people["member"].id
+    give_coins(conn, user_id, 500)
+    with pytest.raises(ValidationError, match="교실을 골라"):
+        shop.buy(conn, user_id, "sofa", SUMMER_DAY, NOW)
+    assert coins.coins_of(conn, user_id) == 500 and shop.owned_items(conn, user_id) == set()
+
+
+def test_charge_checks_shelf_and_balance_inside_outer_transaction(conn, people):
+    user_id = people["member"].id
+    sofa = shop.item("sofa")
+    give_coins(conn, user_id, sofa.price - 1)
+    with pytest.raises(ValidationError, match="1개 더"), transaction(conn):
+        shop.charge(conn, user_id, sofa, _no_sale_day(sofa), NOW)
+    with pytest.raises(ValidationError, match="지금은"), transaction(conn):
+        shop.charge(conn, user_id, shop.item("fireplace"), SUMMER_DAY, NOW)
+    give_coins(conn, user_id, 1)
+    day = _no_sale_day(sofa)
+    with transaction(conn):
+        assert shop.charge(conn, user_id, sofa, day, NOW) == sofa.price
+    assert coins.coins_of(conn, user_id) == 0
+
+
+def _no_sale_day(entry):
+    return next(
+        SUMMER_DAY + timedelta(days=offset)
+        for offset in range(60)
+        if entry.id not in shop.daily_sales(SUMMER_DAY + timedelta(days=offset))
+    )
+
+
+def test_room_item_variants_are_on_the_shelf(conn, people):
+    shelf = shop.shelf(conn, people["member"].id, SUMMER_DAY)
+    by_id = {view["id"]: view for view in shelf["items"]}
+    assert [choice["id"] for choice in by_id["cat"]["variants"]] == [
+        "cheese",
+        "calico",
+        "mackerel",
+        "black",
+    ]
+    assert by_id["hoodie"]["variants"] == [] and by_id["sofa"]["slot"] == "furniture"

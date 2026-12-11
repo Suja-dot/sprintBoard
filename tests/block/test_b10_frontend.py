@@ -1073,6 +1073,8 @@ def test_every_shop_item_has_art():
     }
     desk_items = _table(art, "export const DESK_ITEMS")
     for item in shop.catalog():
+        if item.slot in shop.ROOM_SLOTS:
+            continue  # 교실 상품은 test_every_room_item_has_art
         if item.slot == "trail":
             assert f".trail-{item.id} {{" in character_css, item.id
         elif item.slot == "desk_color":
@@ -1177,16 +1179,18 @@ def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
         assert piece in page, piece
     shop_js = _read(JS_DIR / "shop.js")
     tabs = shop_js[shop_js.index("const SHELF_TABS") : shop_js.index("const DESK_TAB")]
-    labels = re.findall(r'\["(\w+)", "([^"]+)"\]', tabs)
-    assert [label for _, label in labels] == [
+    labels = re.findall(r'\[(?:"\w+"|ROOM_TAB), "([^"]+)"\]', tabs)
+    assert labels == [
         "옷",
         "모자·소품",
         "주변 이펙트",
         "걸음 자국",
         "내 책상",
+        "교실",
     ]
     for piece in (
-        'api("/api/shop/buy", { method: "POST", body: { item_id: item.id } })',
+        "const body = isRoomItem(item) ? roomBuyBody(item) : { item_id: item.id };",
+        'api("/api/shop/buy", { method: "POST", body })',
         "setTopbarCoins(result.coins)",
         "`${-left}코인 더 필요해요.`",
         'showSeasonSnow($("shop-hall"), season)',
@@ -1207,6 +1211,13 @@ def test_new_scripts_set_styles_through_cssom_for_csp():
         "season.js",
         "me.js",
         "shop.js",
+        "room-art.js",
+        "room-view.js",
+        "lounge.js",
+        "pets.js",
+        "decor.js",
+        "shop-room.js",
+        "wander.js",
     ):
         code = _read(JS_DIR / name)
         assert "style: `" not in code and 'style: "' not in code, name
@@ -1221,3 +1232,102 @@ def test_client_desk_fallback_matches_server_default():
     line = next(row for row in desk_view.splitlines() if row.startswith("export const NO_DESK"))
     pairs = dict(re.findall(r'(\w+): "(\w+)"', line))
     assert pairs == characters.default_desk()
+
+
+ROOM_ART = JS_DIR / "room-art.js"
+
+
+def _coat_table(art: str, kind: str) -> str:
+    coats = _table(art, "export const COATS")
+    block = coats[coats.index(f"  {kind}: {{") :]
+    first_line = block.split("\n", 1)[0]
+    if not first_line.endswith("{"):  # 한 줄짜리: hamster: { default: {...} },
+        return first_line.replace(f"{kind}: {{ ", "\n  ")
+    return block[: block.index("\n  },")]
+
+
+def test_every_room_item_has_art():
+    """교실 상품(F40~F44): 동물·가구는 room-art.js 그림, 바닥·벽·러그는 room.css, 털색은 COATS."""
+    from src import shop
+
+    art = _read(ROOM_ART)
+    room_css = _read(CSS_DIR / "room.css")
+    view = _read(JS_DIR / "room-view.js")
+    pets, furniture = _table(art, "export const PETS"), _table(art, "export const FURNITURE")
+    pet_of = dict(re.findall(r'(\w+): "(\w+)"', _table(view + "\n};", "export const PET_OF_ITEM")))
+    for item in shop.catalog():
+        if item.slot not in shop.ROOM_SLOTS:
+            continue
+        css_class = item.id.replace("_", "-")
+        if item.slot in ("floor", "wall"):
+            assert f":is(.room, .room-swatch).{css_class} {{" in room_css, item.id
+        elif item.slot == "rug":
+            assert f".{css_class} {{" in room_css, item.id
+        elif item.id in pet_of:
+            assert _has_key(pets, pet_of[item.id]), item.id
+            coats = _coat_table(art, pet_of[item.id])
+            for variant, _label in item.variants or (("default", ""),):
+                assert _has_key(coats, variant), (item.id, variant)
+        else:
+            assert _has_key(furniture, item.id), item.id
+
+
+def test_room_pixel_maps_keep_their_width():
+    """room-art.js 의 그림(문자열 줄 목록)마다 줄 너비가 같다 (생성기에서 옮길 때 깨지지 않게)."""
+    art = _read(ROOM_ART)
+    pictures = re.findall(r'\[\s*((?:"[^"\n]+",?\s*){2,})\]', art)
+    assert len(pictures) > 40
+    for picture in pictures:
+        widths = {len(row) for row in re.findall(r'"([^"]+)"', picture)}
+        assert len(widths) == 1, picture[:80]
+
+
+def test_room_slots_and_furniture_uses_match_server():
+    """화면의 교실 칸은 서버 ROOM_SLOTS 와 같고, 사람이 쓰는 가구(USES)는 상품·그림이 있다."""
+    from src import shop
+
+    shop_room = _read(JS_DIR / "shop-room.js")
+    line = next(row for row in shop_room.splitlines() if "export const ROOM_SLOTS" in row)
+    assert set(re.findall(r'"(\w+)"', line)) == set(shop.ROOM_SLOTS)
+    furniture_ids = {item.id for item in shop.catalog() if item.slot == "furniture"}
+    furniture_art = _table(_read(ROOM_ART), "export const FURNITURE")
+    wander = _read(JS_DIR / "wander.js")
+    uses = re.findall(r"^  (\w+): \{ seats:", _table(wander, "const USES = {"), re.M)
+    assert uses and set(uses) <= furniture_ids
+    assert all(_has_key(furniture_art, use) for use in uses)
+    assert "export function routeAll(from, to, geo)" in wander
+
+
+def test_office_has_lounge_pets_and_decor_dialog(app):
+    """교실(F40~F42): 꾸미기 단추·창, 쉼터 층과 동물 층, 매점 교실 칸으로 가는 길."""
+    page = (
+        login(app.test_client(), "member").get(f"/p/{ids(app)['project']}").get_data(as_text=True)
+    )
+    for piece in (
+        'id="open-decor"',
+        'id="lounge"',
+        'class="people-layer pets" id="pets"',
+        'id="decor-dialog"',
+        'id="decor-list"',
+        'href="/shop?tab=room"',
+        "css/room.css",
+    ):
+        assert piece in page, piece
+    shop_page = login(app.test_client(), "member").get("/shop").get_data(as_text=True)
+    for piece in ('id="buy-room-select"', 'id="buy-coats"', 'id="buy-visit"'):
+        assert piece in shop_page, piece
+    office_js = _read(JS_DIR / "office.js")
+    for piece in ("lounge.render(data.decor)", "pets.sync(data.decor)", "initDecor({"):
+        assert piece in office_js, piece
+
+
+def test_room_motion_respects_reduced_motion():
+    """움직임 줄이기: 가구·동물 프레임은 멈춘 한 장, 동물은 제자리에서 잔다."""
+    room_css = _read(CSS_DIR / "room.css")
+    reduced = room_css[room_css.rindex("@media (prefers-reduced-motion: reduce)") :]
+    for piece in (".room-frame-a,", ".pet-art .pet-frame-a,", ".char-warming .char-frame-a,"):
+        assert piece in reduced, piece
+    assert ".pet-frame-b {\n    visibility: hidden;" in reduced
+    pets_js = _read(JS_DIR / "pets.js")
+    assert 'cage.mode = reduced() ? "sleep"' in pets_js
+    assert "if (reduced()) {" in pets_js

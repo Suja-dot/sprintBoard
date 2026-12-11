@@ -2,6 +2,7 @@
 // 셔터가 말려 올라가면 아래에 진열대가 열린다(F35): 칸 탭 다섯(옷·모자·소품·주변 이펙트·걸음 자국·내 책상),
 // 상품 카드(그림·이름·가격·오늘의 할인 F36·시즌 F39·가짐). 카드를 누르면 확인 창(내가 입은·내 책상에 놓은 미리보기,
 // 가격, 남을 코인) → 사기 → 위 막대 코인이 줄고 '입어 보기'(꾸미기 화면의 그 탭).
+// 교실 칸(3단계 F40)은 교실 상품: 교실을 골라 사고, 사면 '교실에 가 보기' (shop-room.js).
 // 계단(위 화살표)을 누르면 계단 발치까지 걸어가 계단을 올라가며 사라지고, 복도(/?from=shop)로 돌아간다.
 
 import { api, ApiError, byId, el, initTopbar, nextTabKey, setTopbarCoins, showError, toast, wireDialogCloses }
@@ -10,6 +11,8 @@ import { drawCharacter } from "./character.js";
 import { deskPreview } from "./desk-view.js";
 import { showSeasonSnow } from "./season.js";
 import { deskArt, wearArt } from "./shop-art.js";
+import { afterRoomBuy, fillRoomBuy, isRoomItem, ROOM_TAB, roomArt, roomBuyBody, roomShelf, whereTag }
+  from "./shop-room.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
 const $ = byId;
@@ -21,7 +24,7 @@ const LOOK_MS = 900;  // 가게 앞에서 진열대를 보는 시간
 const SHUTTER_MS = 1000;  // 셔터가 말려 올라가는 시간 (CSS 의 .shop-front.open 과 같게)
 // 진열대 칸: [탭, 이름]. 입는 것은 탭 = 상품 종류, 내 책상 칸은 책상 상품 종류를 모두 함께 보인다
 const SHELF_TABS = [["outfit", "옷"], ["hat", "모자·소품"], ["effect", "주변 이펙트"], ["trail", "걸음 자국"],
-  ["desk", "내 책상"]];
+  ["desk", "내 책상"], [ROOM_TAB, "교실"]];
 const DESK_TAB = "desk";
 // 책상 상품 종류 → 책상 칸 이름 (서버 look_catalog.desk_keys 를 뒤집은 것, init 에서 채운다)
 let deskKeyOf = {};
@@ -132,6 +135,7 @@ const isDesk = (slot) => slot in deskKeyOf;
 const priceOf = (item) => item.sale_price ?? item.price;
 
 function cardArt(item) {
+  if (isRoomItem(item)) return roomArt(item);
   return isDesk(item.slot) ? deskArt(item.slot, item.id) : wearArt(item.slot, item.id, walker.character);
 }
 
@@ -147,7 +151,8 @@ function shelfCard(item) {
   el("span", { class: "shelf-art" }, cardArt(item)),
   el("span", { class: "shelf-name" }, item.season ? el("span", { "aria-label": "시즌 상품", text: "🎄 " }) : null,
     item.label),
-  item.owned ? el("span", { class: "owned-tag", text: "가짐" }) : priceTag(item));
+  item.owned ? el("span", { class: "owned-tag", text: "가짐" }) : priceTag(item),
+  isRoomItem(item) ? whereTag(item, shop.data) : null);
 }
 
 function renderTabs() {
@@ -160,6 +165,10 @@ function renderTabs() {
 }
 
 function renderShelf() {
+  if (shop.tab === ROOM_TAB) {
+    $("shelf-grid").replaceChildren(...roomShelf(shop.data.items.filter(isRoomItem), shelfCard));
+    return;
+  }
   const onTab = (item) => (shop.tab === DESK_TAB ? isDesk(item.slot) : item.slot === shop.tab);
   const items = shop.data.items.filter(onTab);
   $("shelf-grid").replaceChildren(...items.map(shelfCard));
@@ -191,6 +200,7 @@ function renderSigns() {
 // --- 사기 ------------------------------------------------------------------------------------------
 // 확인 창 미리보기: 입는 것은 내 캐릭터가 입은 모습(카드와 같은 그림, 크게), 책상 것은 내 책상에 놓은 모습
 function previewOf(item) {
+  if (isRoomItem(item)) return roomArt(item);
   const me = walker.character;
   if (isDesk(item.slot)) return deskPreview(me, { ...me.desk, [deskKeyOf[item.slot]]: item.id });
   return wearArt(item.slot, item.id, me);
@@ -202,12 +212,13 @@ function tryHref(item) {
 
 function fillBuy(item) {
   const left = shop.data.coins - priceOf(item);
+  const blocked = fillRoomBuy(item, shop.data, (variant) => $("buy-preview").replaceChildren(roomArt(item, variant)));
   $("buy-title").textContent = item.label;
   $("buy-price").textContent = item.owned ? "이미 가지고 있어요." : `${priceOf(item)}코인`;
-  $("buy-left").textContent = left >= 0 ? `사면 ${left}코인이 남아요.` : `${-left}코인 더 필요해요.`;
+  $("buy-left").textContent = blocked || (left >= 0 ? `사면 ${left}코인이 남아요.` : `${-left}코인 더 필요해요.`);
   $("buy-left").hidden = item.owned;
   $("buy-ok").hidden = item.owned;
-  $("buy-ok").disabled = left < 0;
+  $("buy-ok").disabled = left < 0 || Boolean(blocked);
   $("buy-try").hidden = !item.owned;
   $("buy-try").href = tryHref(item);
   $("buy-error").textContent = "";
@@ -226,13 +237,15 @@ async function buy() {
   const item = shop.picked;
   $("buy-ok").disabled = true;
   try {
-    const result = await api("/api/shop/buy", { method: "POST", body: { item_id: item.id } });
+    const body = isRoomItem(item) ? roomBuyBody(item) : { item_id: item.id };
+    const result = await api("/api/shop/buy", { method: "POST", body });
     shop.data.coins = result.coins;
-    item.owned = true;
+    item.owned = !isRoomItem(item);  // 교실 상품은 다른 내 교실에도 또 살 수 있다
     setTopbarCoins(result.coins);
     fillBuy(item);
-    $("buy-price").textContent = `${result.paid}코인에 샀어요!`;
-    $("buy-try").focus();
+    $("buy-price").textContent = isRoomItem(item) ? afterRoomBuy(item, shop.data, result)
+      : `${result.paid}코인에 샀어요!`;
+    $(isRoomItem(item) ? "buy-visit" : "buy-try").focus();
     renderShelf();
     toast(`${item.label}을(를) 샀어요.`);
   } catch (error) {
@@ -271,6 +284,8 @@ async function init() {
   walker.character = character;
   deskKeyOf = Object.fromEntries(Object.entries(catalog.desk_keys).map(([key, slot]) => [slot, key]));
   shop.data = shelf;
+  const wanted = new URLSearchParams(window.location.search).get("tab");  // 교실 꾸미기 창의 '매점에서 더 보기'
+  if (SHELF_TABS.some(([key]) => key === wanted)) shop.tab = wanted;
   setTopbarCoins(shelf.coins, false);
   renderSigns();
   renderTabs();

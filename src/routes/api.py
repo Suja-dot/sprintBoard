@@ -2,7 +2,7 @@
 
 from flask import Blueprint, jsonify, request
 
-from src import board, coins, comments, memos, presence, projects, sprints, task_ai
+from src import board, coins, comments, memos, presence, projects, room, sprints, task_ai
 from src.db import utc_now
 from src.errors import ValidationError
 from src.minutes import service as minutes
@@ -109,6 +109,7 @@ def _board_json(project_id: int, sprint_id: int | None) -> dict:
         member["writing"] = spots.get(member["id"])  # "memo"(메모판 앞)·"task"(화이트보드 앞)·None
     data["me"]["character"] = character_json(user_id)
     data["memos"] = memos.list_memos(conn(), user_id, project_id)
+    data["decor"] = room.decor_of(conn(), project_id)  # 교실에 놓인 동물·가구·바닥과 벽 (F40~F44)
     data["can_manage"] = projects.can_manage(conn(), user_id, project_id)
     data["llm_available"] = bool(my_ai_key())  # 내 키나 서버 키가 있으면 AI 기능을 쓸 수 있다
     return data

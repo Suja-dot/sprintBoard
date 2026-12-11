@@ -121,6 +121,7 @@ _DELETE_STATEMENTS = (
     "DELETE FROM sprints WHERE project_id = ?",
     "DELETE FROM writers WHERE project_id = ?",
     "DELETE FROM memos WHERE project_id = ?",
+    "DELETE FROM room_items WHERE project_id = ?",  # 교실 치장 (CASCADE 와 같은 일)
     "DELETE FROM memberships WHERE project_id = ?",
     "DELETE FROM projects WHERE id = ?",
 )

@@ -42,6 +42,12 @@
       <div class="buy-text">
         <p class="buy-price" id="buy-price"></p>
         <p class="hint" id="buy-left"></p>
+        {# 교실 상품 (3단계 F40): 어느 교실에 놓을지, 고양이·강아지 털색 #}
+        <div class="buy-room" id="buy-room" hidden>
+          <label for="buy-room-select">어느 교실에 놓을까요?</label>
+          <select id="buy-room-select"></select>
+          <div class="coat-row" id="buy-coats" role="group" aria-label="털색" hidden></div>
+        </div>
         <p class="error-text" id="buy-error" role="alert"></p>
       </div>
     </div>
@@ -49,6 +55,7 @@
       <button class="btn" type="button" data-close>닫기</button>
       <button class="btn btn-primary" id="buy-ok" type="button">사기</button>
       <a class="btn btn-sky" id="buy-try" href="{{ url_for('pages.my_page') }}" hidden>입어 보기</a>
+      <a class="btn btn-sky" id="buy-visit" href="{{ url_for('pages.lobby') }}" hidden>교실에 가 보기</a>
     </div>
   </dialog>
 </main>

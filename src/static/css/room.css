@@ -1,0 +1,505 @@
+/* 교실 치장 (2026-12-10 3단계, F40~F44): 바닥재·벽지·러그, 쉼터 가구, 애완동물, 가구 쓰는 사람의 소품,
+   교실 꾸미기 창, 매점 교실 칸. 그림 한 칸은 사람 그림과 같은 --room-cell (사람 4rem = 16칸).
+   그림 크기(--cells)는 JS 가 CSSOM 으로 넣는다 (CSP style-src 'self'). */
+
+.room,
+.room-swatch {
+  --room-cell: 0.25rem;
+  --floor-pattern:
+    conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
+      0 0 / 2.5rem 2.5rem,
+    var(--floor);
+  --wall-pattern: var(--wall);
+}
+
+.room-swatch {
+  --floor: var(--floor-classroom);
+  --floor-dark: var(--floor-classroom-dark);
+  --wall: var(--wall-classroom);
+}
+
+/* --- 바닥재 (F43): 지금 체크 타일은 무료, 나무·대리석·잔디·카펫 ------------------------------------ */
+:is(.room, .room-swatch).floor-wood {
+  --floor: var(--floor-wood);
+  --floor-dark: var(--floor-wood-dark);
+  --floor-pattern:
+    repeating-linear-gradient(0deg, var(--floor-dark) 0 var(--px), transparent var(--px) 1.25rem),
+    repeating-linear-gradient(90deg, transparent 0 6rem, var(--floor-dark) 6rem calc(6rem + var(--px))),
+    var(--floor);
+}
+
+:is(.room, .room-swatch).floor-marble {
+  --floor: var(--floor-marble);
+  --floor-dark: var(--floor-marble-dark);
+  --floor-pattern:
+    repeating-linear-gradient(45deg, transparent 0 3rem, var(--floor-marble-vein) 3rem calc(3rem + var(--px))),
+    conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
+      0 0 / 3.5rem 3.5rem,
+    var(--floor);
+}
+
+:is(.room, .room-swatch).floor-grass {
+  --floor: var(--floor-grass);
+  --floor-dark: var(--floor-grass-dark);
+  --floor-pattern:
+    conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
+      0 0 / 0.75rem 0.75rem,
+    var(--floor);
+}
+
+:is(.room, .room-swatch).floor-carpet {
+  --floor: var(--floor-carpet);
+  --floor-dark: var(--floor-carpet-dark);
+  --floor-pattern:
+    conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
+      0 0 / 0.5rem 0.5rem,
+    var(--floor);
+}
+
+/* --- 벽지 (F43): 지금 벽은 무료, 줄무늬·별·벽돌 ---------------------------------------------------- */
+:is(.room, .room-swatch).wall-stripe {
+  --wall-pattern: repeating-linear-gradient(90deg, var(--wall-stripe-light) 0 1rem, var(--wall-stripe-dark) 1rem 2rem);
+}
+
+:is(.room, .room-swatch).wall-star {
+  --wall: var(--wall-star);
+  --wall-pattern: url("../img/wall-star.svg") 0 0 / 3rem 3rem, var(--wall-star);
+}
+
+:is(.room, .room-swatch).wall-brick {
+  --wall: var(--wall-brick);
+  --wall-pattern:
+    repeating-linear-gradient(0deg, var(--wall-brick-line) 0 var(--px), transparent var(--px) 1rem),
+    repeating-linear-gradient(90deg, var(--wall-brick-line) 0 var(--px), transparent var(--px) 2rem) 0 0 / 2rem 2rem,
+    repeating-linear-gradient(90deg, var(--wall-brick-line) 0 var(--px), transparent var(--px) 2rem) 1rem 1rem / 2rem 2rem,
+    var(--wall-brick);
+}
+
+/* --- 러그 (F43): 책상 무리 아래에 깔린다 ------------------------------------------------------------- */
+.floor > .rug {
+  position: absolute;
+  inset: var(--space-3) 8% 2.75rem;
+  box-shadow: var(--pixel-outline);
+}
+
+.floor > .desk-grid {
+  position: relative;
+  z-index: 1;
+}
+
+.rug-sky {
+  background: repeating-linear-gradient(0deg, var(--rug-sky) 0 1rem, var(--rug-sky-light) 1rem 2rem);
+}
+
+.rug-pink {
+  background:
+    conic-gradient(var(--rug-pink-dot) 25%, transparent 0) 0.5rem 0.5rem / 1.5rem 1.5rem,
+    var(--rug-pink);
+}
+
+.rug-green {
+  background:
+    conic-gradient(var(--rug-green-dark) 25%, transparent 0 50%, var(--rug-green-dark) 0 75%, transparent 0)
+      0 0 / 1.5rem 1.5rem,
+    var(--rug-green);
+}
+
+.rug-star {
+  background: url("../img/rug-star.svg") 0 0 / 2rem 2rem, var(--rug-star);
+}
+
+/* --- 쉼터 (F42): 책상 바닥 아래 띠. 가구가 바닥 선에 맞춰 서고, 앞 통로(아래 여백)에서 쓴다 -------- */
+.lounge {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  align-items: flex-end;
+  gap: 2.25rem 2rem;
+  padding: var(--space-4) var(--space-6) 2.25rem;
+  background: var(--floor-pattern);
+  box-shadow: inset 0 var(--px) 0 0 var(--floor-dark);
+}
+
+.lounge[hidden] {
+  display: none;
+}
+
+.lounge-piece {
+  line-height: 0;
+}
+
+.room-art,
+.pet-art,
+.room-prop {
+  width: calc(var(--cells) * var(--room-cell, 0.25rem));
+  height: auto;
+  overflow: visible;
+}
+
+/* 가구 움직임 두 프레임: 트리 불빛·벽난로 불꽃·어항 금붕어는 늘, TV·커피 김·정수기 물방울은 누가 쓸 때만 */
+.room-frame-b,
+.wheel-frame-b,
+.pet-frame-b {
+  visibility: hidden;
+}
+
+.room-frame-a,
+.ham-run-on .wheel-frame-a {
+  animation: room-frame-a 0.8s steps(1) infinite;
+}
+
+.room-frame-b,
+.ham-run-on .wheel-frame-b {
+  animation: room-frame-b 0.8s steps(1) infinite;
+}
+
+.room-fireplace .room-frame-a,
+.room-fireplace .room-frame-b,
+.ham-run-on .wheel-frame-a,
+.ham-run-on .wheel-frame-b,
+.ham-run-on .ham-run {
+  animation-duration: 0.4s;
+}
+
+@keyframes room-frame-a {
+  50% {
+    visibility: hidden;
+  }
+}
+
+@keyframes room-frame-b {
+  50% {
+    visibility: visible;
+  }
+}
+
+.piece-tv:not(.in-use) :is(.room-frame-a, .room-frame-b),
+.piece-pantry:not(.in-use) :is(.room-frame-a, .room-frame-b),
+.piece-water_cooler:not(.in-use) :is(.room-frame-a, .room-frame-b) {
+  display: none;
+}
+
+/* 케이지 안 햄스터: pets.js 가 케이지에 ham-<할 일>-on 클래스를 붙인다 */
+.ham-run,
+.ham-sit,
+.ham-puff,
+.ham-sleep {
+  display: none;
+}
+
+.ham-run-on .ham-run,
+.ham-sit-on .ham-sit,
+.ham-puff-on .ham-puff,
+.ham-sleep-on .ham-sleep {
+  display: inline;
+}
+
+/* --- 애완동물 (F41): 돌아다니는 사람 층(#wander) 바로 아래 층. 누르는 곳을 가리지 않는다 ------------ */
+.pets {
+  z-index: 2;
+}
+
+.pets > .pet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
+  line-height: 0;
+  pointer-events: none;
+}
+
+.pet.face-left > .pet-art {
+  transform: scaleX(-1);
+}
+
+.pet-art.two-frames .pet-frame-a {
+  animation: room-frame-a var(--pet-beat, 0.4s) steps(1) infinite;
+}
+
+.pet-art.two-frames .pet-frame-b {
+  animation: room-frame-b var(--pet-beat, 0.4s) steps(1) infinite;
+}
+
+.pet-art.pose-sleep {
+  --pet-beat: 1.6s;
+}
+
+.pet-art.pose-wag,
+.pet-art.pose-knead {
+  --pet-beat: 0.3s;
+}
+
+.pet-glow {
+  animation: pet-glow 1s steps(1) infinite;
+}
+
+@keyframes pet-glow {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* 자는 동물 머리 위 z */
+.pet[data-pose="sleep"]::after {
+  content: "z";
+  position: absolute;
+  top: -0.9rem;
+  right: 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-2);
+  line-height: 1;
+  color: var(--ink-soft);
+  animation: pet-z 2s steps(2) infinite;
+}
+
+@keyframes pet-z {
+  50% {
+    transform: translate(0.25rem, -0.25rem);
+  }
+}
+
+/* --- 가구 쓰는 사람 (F42·F44): 불 쬐기 팔, 물뿌리개·컵, 쓰다듬기 하트 -------------------------------- */
+.char-warming .char-frame-a {
+  animation: frame-a 0.7s steps(1) infinite;
+}
+
+.char-warming .char-frame-b {
+  animation: frame-b 0.7s steps(1) infinite;
+}
+
+.person > .hand-prop,
+.person > .pet-heart {
+  display: none;
+  position: absolute;
+  line-height: 0;
+  pointer-events: none;
+}
+
+/* 물뿌리개·컵은 왼쪽을 보는 사람의 앞 손 (화분·정수기는 사람 왼쪽에 있다) */
+.person > .hand-prop {
+  top: 52%;
+  left: -0.5rem;
+}
+
+.person.watering > .prop-can,
+.person.drinking > .prop-cup {
+  display: block;
+}
+
+.person.watering > .prop-can {
+  animation: pixel-bob 0.8s steps(1) infinite;
+}
+
+.person > .pet-heart {
+  top: -1.1rem;
+  left: -0.4rem;
+  padding: 0 0.3em;
+  background: var(--white);
+  color: var(--accent-deep);
+  font-size: var(--fs-2);
+  line-height: 1.3;
+  box-shadow: var(--pixel-outline);
+}
+
+.person.petting > .pet-heart {
+  display: block;
+  animation: pet-heart 1.4s steps(2) infinite;
+}
+
+@keyframes pet-heart {
+  50% {
+    transform: translateY(-0.25rem);
+  }
+}
+
+/* --- 교실 꾸미기 창 (F40) ----------------------------------------------------------------------- */
+.decor-dialog {
+  width: min(40rem, 94vw);
+}
+
+.decor-list {
+  display: grid;
+  gap: var(--space-4);
+  max-height: min(60vh, 32rem);
+  overflow-y: auto;
+}
+
+.decor-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-3);
+}
+
+.decor-items {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decor-item {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--white);
+  box-shadow: var(--pixel-outline);
+}
+
+.decor-item.stored {
+  background: var(--paper);
+}
+
+.decor-item.stored .decor-art {
+  opacity: 0.55;
+}
+
+.decor-art,
+.shelf-card .room-art,
+.shelf-card .pet-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.decor-art > .room-art,
+.decor-art > .pet-art {
+  max-width: 4.5rem;
+  max-height: 4.5rem;
+}
+
+/* 캣타워·정수기처럼 키 큰 가구가 카드 이름을 덮지 않게 그림 칸 안에서 줄인다 */
+.shelf-art:has(> .room-art, > .pet-art) {
+  grid-template-rows: 100%;
+}
+
+.shelf-art > :is(.room-art, .pet-art) {
+  max-height: 100%;
+}
+
+.decor-text {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.decor-state {
+  justify-self: start;
+  padding: 0 0.5em;
+  font-size: var(--fs-2);
+  background: var(--paper);
+  box-shadow: var(--pixel-outline);
+}
+
+.decor-state.on {
+  background: var(--note-low);
+}
+
+.decor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* 털색 견본 단추: 고른 털색은 두꺼운 테두리 */
+.coat-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.coat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.coat-chip {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--coat, var(--white));
+  box-shadow: var(--pixel-outline);
+}
+
+.coat-btn[aria-pressed="true"] .coat-chip {
+  box-shadow: var(--pixel-outline), 0 0 0 calc(var(--px) * 2) var(--accent-deep);
+}
+
+.coat-btn:disabled {
+  cursor: default;
+}
+
+/* 바닥재·벽지·러그 견본 (매점 카드·꾸미기 창) */
+.room-swatch {
+  display: block;
+  width: 4rem;
+  aspect-ratio: 1;
+  box-shadow: var(--pixel-outline);
+}
+
+.room-swatch.swatch-floor {
+  background: var(--floor-pattern);
+}
+
+.room-swatch.swatch-wall {
+  background: var(--wall-pattern);
+}
+
+/* --- 매점 교실 칸 (F40) ------------------------------------------------------------------------- */
+.shelf-section {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-3);
+}
+
+.shelf-where {
+  font-size: var(--fs-1);
+  color: var(--ink-soft);
+}
+
+.buy-room {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.buy-room[hidden] {
+  display: none;
+}
+
+.buy-room select {
+  min-height: var(--tap);
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-frame-a,
+  .room-frame-b,
+  .wheel-frame-a,
+  .wheel-frame-b,
+  .pet-art .pet-frame-a,
+  .pet-art .pet-frame-b,
+  .pet-glow,
+  .pet[data-pose="sleep"]::after,
+  .char-warming .char-frame-a,
+  .char-warming .char-frame-b,
+  .person.watering > .prop-can,
+  .person.petting > .pet-heart {
+    animation: none;
+  }
+
+  .room-frame-b,
+  .wheel-frame-b,
+  .pet-frame-b {
+    visibility: hidden;
+  }
+}

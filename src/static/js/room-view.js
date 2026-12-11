@@ -1,0 +1,120 @@
+// 교실 치장 그리기 (2026-12-10 3단계, F40~F44): 가구 한 점·동물 한 마리·손에 드는 것을 픽셀 SVG 로.
+// 쉼터(lounge.js)·동물(pets.js)·교실 꾸미기 창(decor.js)·매점 미리보기(shop.js)가 같은 그림을 쓴다.
+// 그림 지도와 색은 room-art.js, 그리는 도우미는 character.js 의 것(CSSOM 으로만 크기를 넣는다)을 쓴다.
+
+import { group, mapRects, pixelSvg } from "./character.js";
+import { COATS, FURNITURE, HAMSTER_MINI, PET_COLORS, PETS, PROPS, ROOM_COLORS } from "./room-art.js";
+
+const GLOW = "Z";  // 순록 코: 따로 그려 CSS 가 반짝이게
+const GLOW_OFF = { [GLOW]: "n" };
+const FRAME_NAMES = ["a", "b"];
+
+function placed(rows, colors, className, [x, y]) {
+  const node = group(className, mapRects(rows, colors));
+  node.setAttribute("transform", `translate(${x} ${y})`);
+  return node;
+}
+
+// 두 프레임(a·b)을 같은 자리에 겹친다. CSS 가 번갈아 보인다
+function framePair(frames, colors, prefix, at) {
+  return frames.map((rows, index) => placed(rows, colors, `${prefix}-${FRAME_NAMES[index]}`, at));
+}
+
+export function coatColors(kind, variant) {
+  const coats = COATS[kind] || {};
+  return { ...PET_COLORS, ...(coats[variant] || Object.values(coats)[0] || {}) };
+}
+
+// 케이지 안 햄스터(작은 그림): 쳇바퀴 속 달리기 두 프레임, 바닥의 앉기·볼 부풀리기·자기. 케이지의 ham-* 클래스가 고른다
+function cageHamster(cage) {
+  const colors = coatColors("hamster");
+  const run = framePair(HAMSTER_MINI.run, colors, "ham-run room-frame", cage.runAt);
+  const still = ["sit", "puff", "sleep"].map((pose) => placed(HAMSTER_MINI[pose][0], colors, `ham-${pose}`, cage.floorAt));
+  return [...run, ...still];
+}
+
+// 가구·어항 한 점. hamster: 햄스터가 놓였으면 케이지 안에 그린다
+export function drawFurniture(id, { hamster = false } = {}) {
+  const art = FURNITURE[id];
+  if (!art) return null;
+  const svg = pixelSvg(art.rows, `room-art room-${id}`, art.anim?.top || 0);
+  svg.append(...mapRects(art.rows, ROOM_COLORS));
+  if (art.anim) svg.append(...framePair(art.anim.frames, ROOM_COLORS, "room-frame", art.anim.at));
+  if (art.fish) {
+    svg.append(...art.fish.map((fish, index) => placed(fish.rows, ROOM_COLORS, `room-frame-${FRAME_NAMES[index]}`,
+      fish.at)));
+  }
+  if (art.wheel) {
+    svg.append(...framePair(art.wheel.frames, ROOM_COLORS, "wheel-frame", art.wheel.at));
+    if (hamster) svg.append(...cageHamster(art));
+  }
+  return svg;
+}
+
+export function petPoses(kind) {
+  return PETS[kind] || {};
+}
+
+// 동물 한 마리 (오른쪽을 본다). 자세에 두 프레임이 있으면 CSS 가 번갈아 보인다(.two-frames)
+export function drawPet(kind, variant, pose) {
+  const poses = petPoses(kind);
+  const frames = poses[pose] || poses.sit || poses.stand || Object.values(poses)[0];
+  const colors = coatColors(kind, variant);
+  const svg = pixelSvg(frames[0], `pet-art pet-${kind} pose-${pose}${frames.length > 1 ? " two-frames" : ""}`);
+  frames.forEach((rows, index) => {
+    svg.append(group(`pet-frame-${FRAME_NAMES[index]}`, mapRects(rows, colors, GLOW_OFF)));
+    if (rows.some((row) => row.includes(GLOW))) {
+      const glow = rows.map((row) => row.replace(/[^Z]/g, "."));
+      svg.append(group(`pet-glow pet-frame-${FRAME_NAMES[index]}`, mapRects(glow, colors)));
+    }
+  });
+  return svg;
+}
+
+export function drawProp(kind) {
+  const rows = PROPS[kind];
+  const svg = pixelSvg(rows, `room-prop prop-${kind}`);
+  svg.append(...mapRects(rows, { ...ROOM_COLORS, ...PET_COLORS }));
+  return svg;
+}
+
+// 교실 상품 id → 동물 종 (금붕어는 쉼터에 놓이는 어항이라 가구처럼 그린다)
+export const PET_OF_ITEM = { cat: "cat", dog: "dog", hamster: "hamster", pet_reindeer: "reindeer" };
+const SURFACE_SLOTS = new Set(["floor", "wall", "rug"]);
+
+// 바닥재·벽지·러그의 CSS 클래스 (room.css): 상품 id 의 _ 를 - 로 (floor_wood → floor-wood)
+export function decorClass(itemId) {
+  return itemId.replaceAll("_", "-");
+}
+
+// 매점·꾸미기 창의 작은 그림: 동물은 앉은(순록은 선) 모습, 가구는 그 가구, 바닥과 벽은 무늬 견본
+export function drawRoomItem(itemId, slot, variant = null) {
+  const kind = PET_OF_ITEM[itemId];
+  if (kind) return drawPet(kind, variant, petPoses(kind).sit ? "sit" : "stand");
+  if (SURFACE_SLOTS.has(slot)) {
+    const swatch = document.createElement("span");
+    swatch.className = `room-swatch swatch-${slot} ${decorClass(itemId)}`;
+    swatch.setAttribute("aria-hidden", "true");
+    return swatch;
+  }
+  return drawFurniture(itemId);
+}
+
+// 매점 교실 칸·교실 꾸미기 창의 소제목 (F40): 애완동물·가구·바닥과 벽·장식(크리스마스 가구)
+export const ROOM_SECTIONS = [["pet", "애완동물"], ["furniture", "가구"], ["surface", "바닥과 벽"], ["deco", "장식"]];
+
+export function roomSection(item) {
+  if (item.slot === "pet") return "pet";
+  if (SURFACE_SLOTS.has(item.slot)) return "surface";
+  return item.season ? "deco" : "furniture";
+}
+
+// 털색 견본 단추의 색 칸 (CSSOM 으로 --coat)
+export function coatChip(itemId, variant) {
+  const chip = document.createElement("span");
+  chip.className = "coat-chip";
+  chip.setAttribute("aria-hidden", "true");
+  const color = COATS[PET_OF_ITEM[itemId]]?.[variant]?.F;
+  if (color) chip.style.setProperty("--coat", color);
+  return chip;
+}

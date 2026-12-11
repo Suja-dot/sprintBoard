@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13  # 판 13 (3단계): room_items 표만 더함 (schema.sql 이 만든다)
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다

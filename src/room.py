@@ -1,0 +1,228 @@
+"""B21 room: 교실 공용 치장 (2026-12-10 3단계, F40~F44).
+
+교실 상품은 산 사람의 코인으로 사지만 그 교실 것이다. 같은 교실에 같은 상품은 하나, 넣어 둔 것도
+지우지 않는다. 바닥재·벽지·러그는 하나만 놓이고, 가구·애완동물은 화면이 붐비지 않게 수를 막는다.
+"""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from src import coins, shop
+from src.db import iso, transaction
+from src.errors import Conflict, NotFound, PermissionDenied, ValidationError
+from src.projects import bump_version, can_manage, get_project, is_participant, require_member
+from src.shop import Item
+
+ONLY_ONE = ("floor", "wall", "rug")  # 교실마다 하나만 놓인다
+MAX_PLACED = {"furniture": 8, "pet": 4}
+FULL_MSG = "하나를 넣어 두고 놓아 주세요."
+NOT_ROOM_ITEM_MSG = "교실 상품이 아니에요."
+NOT_PARTICIPANT_MSG = "참여한 교실만 꾸밀 수 있어요."
+CANNOT_CHANGE_MSG = "산 사람이나 담당자만 바꿀 수 있어요."
+NOT_IN_ROOM_MSG = "이 교실에 없는 물건이에요."
+_ORDER = {entry.id: index for index, entry in enumerate(shop.catalog())}  # 데이터 파일 순서
+
+
+@dataclass(frozen=True)
+class RoomOrder:
+    project_id: int
+    item_id: str
+    variant: str | None
+
+
+@dataclass(frozen=True)
+class RoomChange:
+    placed: bool | None
+    variant: str | None
+
+
+def check_variant(entry: Item, variant: object) -> str | None:
+    """털색이 있는 상품은 그중 하나여야 하고, 없는 상품에는 값이 오면 안 된다."""
+    choices = [choice_id for choice_id, _ in entry.variants]
+    if not choices:
+        if variant is not None:
+            raise ValidationError("털색을 고를 수 없는 상품이에요.")
+        return None
+    if variant not in choices:
+        raise ValidationError("털색을 골라 주세요.")
+    return str(variant)
+
+
+def to_put_away(placed: list[Item], entry: Item) -> list[str]:
+    """entry 를 놓을 때 함께 넣어 둘 상품 id. 가구·동물 수가 넘으면 ValidationError."""
+    others = [other for other in placed if other.slot == entry.slot and other.id != entry.id]
+    if entry.slot in ONLY_ONE:
+        return [other.id for other in others]
+    limit = MAX_PLACED.get(entry.slot)
+    if limit is not None and len(others) >= limit:
+        raise ValidationError(FULL_MSG)
+    return []
+
+
+def _room_entry(item_id: str) -> Item:
+    entry = shop.item(item_id)
+    if entry.slot not in shop.ROOM_SLOTS:
+        raise ValidationError(NOT_ROOM_ITEM_MSG)
+    return entry
+
+
+_ALL_ROWS_SQL = "SELECT * FROM room_items WHERE project_id = ?"
+_PLACED_ROWS_SQL = "SELECT * FROM room_items WHERE project_id = ? AND placed = 1"
+
+
+def _rows(conn: sqlite3.Connection, project_id: int, *, placed_only: bool) -> list[sqlite3.Row]:
+    """그 교실 물건 줄, 데이터 파일 순서. 데이터 파일에서 빠진 상품은 화면에 그릴 수 없어 뺀다."""
+    sql = _PLACED_ROWS_SQL if placed_only else _ALL_ROWS_SQL
+    rows = [row for row in conn.execute(sql, (project_id,)) if row["item_id"] in _ORDER]
+    return sorted(rows, key=lambda row: _ORDER[row["item_id"]])
+
+
+def _row(conn: sqlite3.Connection, project_id: int, item_id: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM room_items WHERE project_id = ? AND item_id = ?", (project_id, item_id)
+    ).fetchone()
+
+
+def _set_placed(
+    conn: sqlite3.Connection, project_id: int, item_ids: list[str], placed: bool
+) -> None:
+    conn.executemany(
+        "UPDATE room_items SET placed = ? WHERE project_id = ? AND item_id = ?",
+        [(int(placed), project_id, item_id) for item_id in item_ids],
+    )
+
+
+def _make_room_for(conn: sqlite3.Connection, project_id: int, entry: Item) -> None:
+    """entry 를 놓을 자리를 만든다: 같은 바닥재·벽지·러그 칸은 넣어 두고, 수가 넘으면 400."""
+    placed = [shop.item(row["item_id"]) for row in _rows(conn, project_id, placed_only=True)]
+    _set_placed(conn, project_id, to_put_away(placed, entry), placed=False)
+
+
+def buy_for_room(
+    conn: sqlite3.Connection, user_id: int, order: RoomOrder, day: date, now: datetime
+) -> dict:
+    """교실 하나를 골라 교실 상품을 산다. 사면 바로 놓이고, 가구·동물 수가 넘으면 넣어 둔 채로."""
+    with transaction(conn):
+        get_project(conn, order.project_id)
+        if not is_participant(conn, user_id, order.project_id):
+            raise PermissionDenied(NOT_PARTICIPANT_MSG)
+        entry = _room_entry(order.item_id)
+        variant = check_variant(entry, order.variant)
+        if _row(conn, order.project_id, entry.id):
+            raise Conflict("이 교실에 이미 있어요.")
+        paid = shop.charge(conn, user_id, entry, day, now)
+        try:
+            _make_room_for(conn, order.project_id, entry)
+            placed = True
+        except ValidationError:
+            placed = False
+        conn.execute(
+            "INSERT INTO room_items"
+            " (project_id, item_id, variant, bought_by, price_paid, bought_at, placed)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (order.project_id, entry.id, variant, user_id, paid, iso(now), int(placed)),
+        )
+        bump_version(conn, order.project_id)
+    return {
+        "coins": coins.coins_of(conn, user_id),
+        "item_id": entry.id,
+        "paid": paid,
+        "project_id": order.project_id,
+        "placed": placed,
+    }
+
+
+def _variants_json(entry: Item) -> list[dict]:
+    return [{"id": choice_id, "label": label} for choice_id, label in entry.variants]
+
+
+def _item_json(conn: sqlite3.Connection, row: sqlite3.Row, viewer_id: int, manager: bool) -> dict:
+    entry = shop.item(row["item_id"])
+    buyer = conn.execute(
+        "SELECT display_name FROM users WHERE id = ?", (row["bought_by"],)
+    ).fetchone()
+    return {
+        "item_id": entry.id,
+        "slot": entry.slot,
+        "label": entry.label,
+        "season": entry.season,
+        "variant": row["variant"],
+        "variants": _variants_json(entry),
+        "placed": bool(row["placed"]),
+        "bought_by": {"id": row["bought_by"], "name": buyer["display_name"] if buyer else ""},
+        "bought_at": row["bought_at"],
+        "can_manage": manager or row["bought_by"] == viewer_id,
+    }
+
+
+def room_items(conn: sqlite3.Connection, viewer_id: int, project_id: int) -> dict:
+    """교실 꾸미기 창: 그 교실 물건 모두(넣어 둔 것 포함)와 내가 바꿀 수 있는지."""
+    require_member(conn, viewer_id, project_id)
+    manager = can_manage(conn, viewer_id, project_id)
+    rows = _rows(conn, project_id, placed_only=False)
+    return {
+        "can_buy": is_participant(conn, viewer_id, project_id),
+        "items": [_item_json(conn, row, viewer_id, manager) for row in rows],
+    }
+
+
+def set_item(
+    conn: sqlite3.Connection, actor_id: int, project_id: int, item_id: str, change: RoomChange
+) -> dict:
+    """넣어 두기·꺼내 놓기·털색 바꾸기. 산 사람이나 담당자·관리자만."""
+    if change.placed is None and change.variant is None:
+        raise ValidationError("바꿀 것이 없어요.")
+    with transaction(conn):
+        require_member(conn, actor_id, project_id)
+        row = _row(conn, project_id, item_id)
+        if row is None or item_id not in _ORDER:
+            raise NotFound(NOT_IN_ROOM_MSG)
+        manager = can_manage(conn, actor_id, project_id)
+        if not manager and row["bought_by"] != actor_id:
+            raise PermissionDenied(CANNOT_CHANGE_MSG)
+        entry = shop.item(item_id)
+        if change.variant is not None:
+            conn.execute(
+                "UPDATE room_items SET variant = ? WHERE project_id = ? AND item_id = ?",
+                (check_variant(entry, change.variant), project_id, item_id),
+            )
+        if change.placed and not row["placed"]:
+            _make_room_for(conn, project_id, entry)
+        if change.placed is not None:
+            _set_placed(conn, project_id, [item_id], placed=change.placed)
+        bump_version(conn, project_id)
+        return _item_json(conn, _row(conn, project_id, item_id), actor_id, manager)
+
+
+def decor_of(conn: sqlite3.Connection, project_id: int) -> list[dict]:
+    """보드 응답의 놓인 것: [{item_id, slot, variant}], 데이터 파일 순서."""
+    return [
+        {
+            "item_id": row["item_id"],
+            "slot": shop.item(row["item_id"]).slot,
+            "variant": row["variant"],
+        }
+        for row in _rows(conn, project_id, placed_only=True)
+    ]
+
+
+def shelf_rooms(conn: sqlite3.Connection, user_id: int) -> dict:
+    """매점용: 내가 참여한 교실과, 교실 상품마다 그것이 있는 내 교실 id."""
+    rooms = conn.execute(
+        "SELECT p.id, p.name FROM projects p JOIN memberships m ON m.project_id = p.id"
+        " WHERE m.user_id = ? AND m.status = 'approved' ORDER BY p.id",
+        (user_id,),
+    ).fetchall()
+    in_rooms: dict[str, list[int]] = {}
+    for row in conn.execute(
+        "SELECT r.item_id, r.project_id FROM room_items r JOIN memberships m"
+        " ON m.project_id = r.project_id WHERE m.user_id = ? AND m.status = 'approved'"
+        " ORDER BY r.project_id",
+        (user_id,),
+    ):
+        in_rooms.setdefault(row["item_id"], []).append(row["project_id"])
+    return {
+        "rooms": [{"id": row["id"], "name": row["name"]} for row in rooms],
+        "in_rooms": in_rooms,
+    }

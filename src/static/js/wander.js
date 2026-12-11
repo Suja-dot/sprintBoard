@@ -4,18 +4,39 @@
 //   look   메모판 앞에 서서 두리번거린다 (머리를 좌우로)
 //   roam   교실 바닥 가운데(책상 사이 통로·책상 줄 사이·빈 바닥)로 걸어가 멈춰 선다. 반쯤은 서서 생각에 잠긴다
 //   chat   한가한 사람 둘이 바닥에서 만나 옆모습으로 마주 보고 이야기한다 (말풍선이 번갈아)
+//   use    (3단계 F42·F44) 쉼터 가구를 쓴다 — USES 표: 소파·빈백에 앉아 쉬기(소파에 앉으면 TV 가 켜진다),
+//          탕비실에서 커피를 내리고(김) 돌아서 마시기, 정수기 물 마시기, 책장에서 책을 꺼내 읽기, 화분에 물 주기,
+//          벽난로 앞에서 손 쬐기. 한 가구는 한 사람만(소파·벽난로는 둘)
+//   pet    (3단계 F41) 바닥에 쉬고 있는 동물에게 다가가 옆모습으로 쓰다듬는다 (하트)
 // 걷는 길은 책상을 가로지르지 않게 가로 통로(보드 앞·책상 줄 사이·맨 뒤)와 세로 통로(책상 옆·책상 사이)로만 다닌다.
 // 산만하지 않게 동시에 걷는 사람 수를 줄인다. 자리는 화면마다 따로 정한다. 움직임 줄이기 설정이면 보드 앞에 가만히 선다.
 // 할 일을 막 끝낸 사람(cheer)은 그 자리에서 (걷던 중이면 도착해서) 잠깐 두 팔을 들고 만세한다.
 
 import { el } from "./api.js";
 import { drawCharacter } from "./character.js";
+import { drawProp } from "./room-view.js";
 import { between, forEachReady, pathLength, placeAt, removeWalker, WALK_POSES, walkPath, weightedChoice } from "./walk.js";
 
 const TICK_MS = 800;
-const STAY_MS = { think: [9000, 16000], look: [7000, 12000], roam: [8000, 15000], chat: [14000, 22000] };
-const CHOICES = [["think", 3], ["look", 2], ["roam", 4], ["chat", 2]];
-const POSE_AT = { think: "standing", look: "standing", roam: "front", chat: "standing-side" };
+const STAY_MS = { think: [9000, 16000], look: [7000, 12000], roam: [8000, 15000], chat: [14000, 22000],
+  pet: [5000, 8000] };
+const CHOICES = [["think", 3], ["look", 2], ["roam", 4], ["chat", 2], ["use", 3], ["pet", 2]];
+const POSE_AT = { think: "standing", look: "standing", roam: "front", chat: "standing-side", pet: "standing-side" };
+// 쉼터 가구 쓰기 (F42·F44): 어디에(seat 앉는 자리·front 가구 앞·side 오른쪽 옆) 어떤 자세로 얼마나,
+// 다 쓰면 이어서 할 자세(then: 탕비실 → 컵 들고 마시기, 책장 → 책 읽기)
+const USES = {
+  sofa: { seats: 2, at: "seat", pose: "lounging", stay: [12000, 22000] },
+  beanbag: { seats: 1, at: "seat", pose: "lounging", stay: [10000, 18000] },
+  pantry: { seats: 1, at: "front", pose: "standing", stay: [3500, 5000], then: { pose: "sipping", stay: [6000, 9000] } },
+  water_cooler: { seats: 1, at: "side", pose: "standing-side", mood: "drink", left: true, stay: [4000, 6000] },
+  bookshelf: { seats: 1, at: "front", pose: "standing", stay: [2500, 4000], then: { pose: "reading", stay: [8000, 14000] } },
+  big_plant: { seats: 1, at: "side", pose: "standing-side", mood: "water", left: true, stay: [5000, 8000] },
+  fireplace: { seats: 2, at: "front", pose: "warming", stay: [8000, 14000] },
+};
+const MOOD_CLASSES = { think: "thinking", look: "looking", chat: "talking", cheer: "cheering", drink: "drinking",
+  water: "watering", pet: "petting" };
+const SIP_STEP_REM = 2.5;  // 커피를 내린 뒤 이만큼 비켜 서서 마신다
+const PET_GAP_REM = 1.9;   // 동물 옆 이만큼에 서서 쓰다듬는다
 const PONDER_CHANCE = 0.5;        // 바닥에 멈춰 서면 이만큼은 생각에 잠긴다
 const FIRST_WAIT_MS = [2500, 12000];
 const RETRY_MS = [1500, 4000];    // 걷는 사람이 많으면 이만큼 기다렸다 다시
@@ -77,12 +98,47 @@ export function routeBetween(from, to, geo) {
   });
 }
 
+// 쉼터(lounge)까지 가는 길. 쉼터는 줄마다 앞 통로(levels[].y)가 있고, 책상 바닥 맨 뒤 통로에서 가구 사이 틈
+// (gates)으로만 내려간다. 쉼터가 없거나 쉼터를 지나지 않으면 routeBetween 그대로. 동물(pets.js)도 같은 길로 다닌다
+export function routeAll(from, to, geo) {
+  const levels = geo.lounge?.levels;
+  if (!levels?.length) return routeBetween(from, to, geo);
+  const levelOf = (point) => levels.findIndex((level) => Math.abs(point.y - level.y) < EPS);
+  const goal = levelOf(to);
+  let level = levelOf(from);
+  if (level < 0 && goal < 0) return routeBetween(from, to, geo);
+  const back = geo.corridors.at(-1);
+  const path = [];
+  let at = from;
+  if (level < 0) {
+    const top = { x: nearestVia(levels[0].gates, from.x, to.x), y: back };
+    path.push(...routeBetween(from, top, geo));
+    at = top;
+  }
+  while (level !== goal) {
+    const down = goal > level;
+    const crossing = levels[down ? level + 1 : level];
+    const gate = nearestVia(crossing.gates, at.x, to.x);
+    level += down ? 1 : -1;
+    const y = level < 0 ? back : levels[level].y;
+    path.push({ x: gate, y: at.y }, { x: gate, y });
+    at = { x: gate, y };
+  }
+  path.push(...(goal < 0 ? routeBetween(at, to, geo) : [to]));
+  return path.filter((point, index) => {
+    const before = index ? path[index - 1] : from;
+    return Math.hypot(point.x - before.x, point.y - before.y) >= 1;
+  });
+}
+
 // places(): 지금 화면에서 잰 자리들(layer 기준 px).
 //   { rem, board, memo, front: {x0, x1, y}, corridors: [y...] (위에서 아래로, 맨 앞이 보드 앞 통로),
 //     lanes: [x...], floorX: [x0, x1], exit: {x, y},
-//     avoid: [[x0, x1]...] 보드 앞 통로에서 서지 않을 곳(복합기·쓰레기통, 화이트보드 앞에서 할 일을 쓰는 사람) }
+//     avoid: [[x0, x1]...] 보드 앞 통로에서 서지 않을 곳(복합기·쓰레기통, 화이트보드 앞에서 할 일을 쓰는 사람),
+//     lounge: 쉼터 자리(lounge.js measure, 없으면 null) }
 // makePerson(member, pose): 이름 말풍선이 달린 .person 노드. poseLabel(member, pose): 화면 읽기용 이름표
-export function createWander({ layer, places, makePerson, poseLabel, reduced }) {
+// onUse(가구 id, 쓰는 중): 가구 움직임(TV·김·물방울)을 켜고 끈다. pets(): 쓰다듬을 동물 (pets.js)
+export function createWander({ layer, places, makePerson, poseLabel, reduced, onUse = () => {}, pets = () => null }) {
   const people = new Map();
   let started = false;
 
@@ -97,10 +153,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
       walker.node.dataset.pose = pose;
     }
     walker.mood = mood;
-    walker.node.classList.toggle("thinking", mood === "think");
-    walker.node.classList.toggle("looking", mood === "look");
-    walker.node.classList.toggle("talking", mood === "chat");
-    walker.node.classList.toggle("cheering", mood === "cheer");
+    for (const [name, className] of Object.entries(MOOD_CLASSES)) walker.node.classList.toggle(className, mood === name);
   }
 
   // 만세: 그 자리에 앞모습으로 서서 두 팔을 번쩍. 끝나면(tick) 다시 돌아다닌다
@@ -157,7 +210,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
     const gapOf = (spot) => Math.min(Infinity, ...standSpots(kind, spot, geo).flatMap((stand) =>
       others.map((other) => Math.hypot(other.goal.x - stand.x, (other.goal.y - stand.y) * 2))));
     const near = (spot) => !from || !["roam", "chat"].includes(kind)
-      || pathLength(from, routeBetween(from, spot, geo)) <= geo.rem * MAX_TRIP_REM;
+      || pathLength(from, routeAll(from, spot, geo)) <= geo.rem * MAX_TRIP_REM;
     let best = { spot: rawSpot(kind, geo), gap: -1, near: false };
     for (let tries = 0; tries < SPOT_TRIES * 2; tries += 1) {
       const spot = rawSpot(kind, geo);
@@ -186,15 +239,28 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
 
   function moodAt(kind) {
     if (kind === "roam") return Math.random() < PONDER_CHANCE ? "think" : "";
-    return { think: "think", look: "look", chat: "chat" }[kind];
+    return { think: "think", look: "look", chat: "chat", pet: "pet" }[kind] ?? "";
   }
 
-  // chat: { left: 왼쪽을 보고 선다, second: 말풍선을 반 박자 늦게, until: 함께 끝낼 때 }
-  async function go(walker, kind, target, geo, chat = null) {
+  // 쓰던 가구를 놓는다 (같은 가구를 쓰는 사람이 없으면 가구 움직임도 끈다)
+  function release(walker) {
+    const used = walker.use;
+    if (!used) return;
+    walker.use = null;
+    if (![...people.values()].some((other) => other.use === used)) onUse(used, false);
+  }
+
+  // plan: { pose, mood, left, stay, chat: { second, until }, seat: 앉는 자리(통로에서 한 걸음 더), use: 가구 id,
+  //         then: 다 쓴 뒤 이어서 할 자세 } — 없으면 kind 의 기본값
+  async function go(walker, kind, target, geo, plan = {}) {
+    release(walker);
     walker.busy = true;
     walker.kind = kind;
     walker.goal = { x: target.x, y: target.y };
-    const path = routeBetween(walker, target, geo);
+    // 소파·빈백에 앉아 있었으면 먼저 앞 통로로 내려선다
+    const start = walker.exitTo;
+    walker.exitTo = plan.seat ? target : null;
+    const path = [...(start ? [start] : []), ...routeAll(start || walker, target, geo), ...(plan.seat ? [plan.seat] : [])];
     const speed = Math.max(WALK_SPEED_REM, pathLength(walker, path) / geo.rem / MAX_WALK_S);
     if (!(await walk(walker, path, speed))) return;
     if (walker.cheerUntil > performance.now()) {
@@ -203,11 +269,16 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
       startCheer(walker);
       return;
     }
-    setPose(walker, POSE_AT[kind], moodAt(kind), chat?.left ?? false);
-    walker.node.classList.toggle("talk-1", Boolean(chat?.second));
+    setPose(walker, plan.pose || POSE_AT[kind], plan.mood ?? moodAt(kind), plan.left ?? plan.chat?.left ?? false);
+    walker.node.classList.toggle("talk-1", Boolean(plan.chat?.second));
     walker.busy = false;
     const now = performance.now();
-    walker.until = chat ? Math.max(chat.until, now + MIN_CHAT_MS) : now + between(...STAY_MS[kind]);
+    walker.until = plan.chat ? Math.max(plan.chat.until, now + MIN_CHAT_MS) : now + between(...(plan.stay || STAY_MS[kind]));
+    walker.then = plan.then || null;
+    if (plan.use) {
+      walker.use = plan.use;
+      onUse(plan.use, true);
+    }
   }
 
   // 이야기: 한가한(걷고 있지 않은) 사람 하나를 불러 바닥 한가운데서 만나 마주 본다
@@ -219,15 +290,81 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
     const [leftSpot, rightSpot] = standSpots("chat", spot, geo);
     const [first, second] = walker.x <= partner.x ? [walker, partner] : [partner, walker];
     const until = performance.now() + between(...STAY_MS.chat);
-    go(first, "chat", leftSpot, geo, { left: false, second: false, until });
-    go(second, "chat", rightSpot, geo, { left: true, second: true, until });
+    go(first, "chat", leftSpot, geo, { chat: { left: false, second: false, until } });
+    go(second, "chat", rightSpot, geo, { chat: { left: true, second: true, until } });
+    return true;
+  }
+
+  // 가구 쓰기: 놓인 가구 중 자리가 남은 것 하나 (움직임 줄이기면 tick 이 돌지 않아 쓰지 않는다)
+  function freeUses(geo) {
+    const pieces = geo.lounge?.pieces;
+    if (!pieces) return [];
+    return Object.entries(USES).filter(([id, use]) => pieces.has(id)
+      && [...people.values()].filter((other) => other.use === id || other.heading === id).length < use.seats);
+  }
+
+  function useSpot(walker, id, use, piece) {
+    if (use.at === "front") return { target: piece.front };
+    if (use.at === "side") return { target: piece.side };
+    const taken = [...people.values()].filter((other) => other !== walker && other.use === id).map((other) => other.x);
+    const seat = piece.seats.find((spot) => !taken.some((x) => Math.abs(x - spot.x) < 1)) || piece.seats[0];
+    return { target: { x: seat.x, y: piece.walkY }, seat };
+  }
+
+  function startUse(walker, geo) {
+    const choices = freeUses(geo);
+    if (!choices.length) return false;
+    const [id, use] = pick(choices);
+    const { target, seat } = useSpot(walker, id, use, geo.lounge.pieces.get(id));
+    walker.heading = id;
+    go(walker, "use", target, geo, { pose: use.pose, mood: use.mood || "", left: use.left, stay: use.stay, seat, use: id,
+      then: use.then }).finally(() => {
+      walker.heading = null;
+    });
+    return true;
+  }
+
+  // 다 쓴 뒤 이어서: 커피는 몇 걸음 비켜서 컵을 들고, 책은 그 자리에서 돌아서 읽는다
+  function startThen(walker, geo) {
+    const { pose, stay } = walker.then;
+    walker.then = null;
+    release(walker);
+    if (pose !== "sipping") {
+      setPose(walker, pose, "");
+      walker.until = performance.now() + between(...stay);
+      return;
+    }
+    const level = geo.lounge?.levels.find((row) => Math.abs(row.y - walker.y) < EPS);
+    const x0 = level ? level.x0 : geo.floorX[0];
+    const x1 = level ? level.x1 : geo.floorX[1];
+    const x = Math.min(Math.max(walker.x + geo.rem * SIP_STEP_REM * (Math.random() < 0.5 ? -1 : 1), x0), x1);
+    go(walker, "use", { x, y: walker.y }, geo, { pose, mood: "", stay });
+  }
+
+  // 쓰다듬기: 바닥에 쉬고 있는 동물 옆에 서서 그쪽을 본다. 동물은 그동안 가만히 있다
+  function startPet(walker, geo) {
+    const herd = pets();
+    const animal = herd ? pick(herd.restingOnFloor()) : null;
+    if (!animal) return false;
+    const gap = geo.rem * PET_GAP_REM;
+    const right = animal.x - gap < geo.floorX[0];
+    const spot = { x: animal.x + (right ? gap : -gap), y: animal.y };
+    const stay = between(...STAY_MS.pet);
+    herd.hold(animal.key, stay + pathLength(walker, routeAll(walker, spot, geo)) / geo.rem / WALK_SPEED_REM * 1000);
+    go(walker, "pet", spot, geo, { left: right, stay: [stay, stay] });
     return true;
   }
 
   function next(walker, geo) {
+    if (walker.then) {
+      startThen(walker, geo);
+      return;
+    }
     const kind = weightedChoice(CHOICES);
     if (kind === "chat" && startChat(walker, geo)) return;
-    const chosen = spotFor(kind === "chat" ? "roam" : kind, geo, walker, walker);
+    if (kind === "use" && startUse(walker, geo)) return;
+    if (kind === "pet" && startPet(walker, geo)) return;
+    const chosen = spotFor(["chat", "use", "pet"].includes(kind) ? "roam" : kind, geo, walker, walker);
     go(walker, chosen.kind, chosen.spot, geo);
   }
 
@@ -248,10 +385,13 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
     const node = makePerson(member, "standing");
     node.append(el("span", { class: "think-bubble", "aria-hidden": "true", text: "?" }),
       el("span", { class: "talk-bubble", "aria-hidden": "true" }),
-      el("span", { class: "cheer-bubble", "aria-hidden": "true", text: "만세!" }));
+      el("span", { class: "cheer-bubble", "aria-hidden": "true", text: "만세!" }),
+      el("span", { class: "pet-heart", "aria-hidden": "true", text: "♥" }),
+      el("span", { class: "hand-prop prop-cup", "aria-hidden": "true" }, drawProp("cup")),
+      el("span", { class: "hand-prop prop-can", "aria-hidden": "true" }, drawProp("can")));
     const walker = { member, node, pose: "standing", mood: "", kind: "think", x: 0, y: 0,
       goal: { x: -1e6, y: -1e6 }, busy: false, until: 0, gone: false, leaving: false, redraw: false, plan: 0,
-      cheerUntil: 0 };
+      cheerUntil: 0, use: null, heading: null, then: null, exitTo: null };
     people.set(member.id, walker);
     layer.append(node);
     if (from) {
@@ -272,6 +412,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
   }
 
   function remove(walker) {
+    release(walker);
     removeWalker(people, walker);
   }
 
@@ -309,7 +450,10 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
       walker.plan += 1;
       walker.node.getAnimations().forEach((animation) => animation.cancel());
       walker.busy = false;
-      const chosen = spotFor(walker.kind === "chat" ? "roam" : walker.kind, geo, walker);
+      release(walker);
+      walker.then = null;
+      walker.exitTo = null;
+      const chosen = spotFor(["think", "look"].includes(walker.kind) ? walker.kind : "roam", geo, walker);
       walker.kind = chosen.kind;
       walker.node.classList.remove("talk-1");
       put(walker, chosen.spot);
@@ -327,8 +471,10 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
     walker.node.getAnimations().forEach((animation) => animation.cancel());
     walker.node.classList.remove("talk-1");
     setPose(walker, walker.pose, "");
+    release(walker);
     const door = { x: geo.exit.x, y: geo.exit.y };
-    const path = routeBetween(walker, door, geo);
+    const start = walker.exitTo;
+    const path = [...(start ? [start] : []), ...routeAll(start || walker, door, geo)];
     const distance = pathLength(walker, path) + geo.rem * 3;
     const speed = Math.max(EXIT_SPEED_REM, distance / geo.rem / EXIT_MAX_S);
     if (!(await walk(walker, path, speed))) return;
@@ -372,5 +518,11 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced }) 
     return true;
   }
 
-  return { sync, walkOut, cheer, makeWay, has: (memberId) => people.has(memberId) };
+  // 동물(pets.js)이 따라갈 사람: 지금 걷고 있거나 서 있는 쉬는 사람들의 가는 곳
+  function positions() {
+    return [...people.values()].filter((walker) => !walker.leaving && !walker.use)
+      .map((walker) => ({ x: walker.goal.x, y: walker.goal.y, busy: walker.busy }));
+  }
+
+  return { sync, walkOut, cheer, makeWay, positions, has: (memberId) => people.has(memberId) };
 }
