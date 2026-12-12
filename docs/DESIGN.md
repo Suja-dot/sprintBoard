@@ -230,6 +230,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   ```
   - look = `{base, hair, eyes, glasses, pattern, colors: {skin, hair, outfit}, outfit, hat, effect, trail}`. outfit·hat·effect·trail 은 상품 id 또는 무료 값(`tshirt`·`none`·`ribbon`·`hat`·`headset`). desk = `{color, monitor, figure, drink, food, deco}`, 무료 기본 `{wood, laptop, none…}`.
   - 예전 `save_preset`·`preset_key`·`accessory` 는 판 12 이전 자료를 옮기는 데만 쓰고 새 API 는 `save_look` 을 쓴다. 판 12 로 올릴 때 예전 캐릭터를 look 으로 바꾼다(프리셋의 종·머리 모양, 색 그대로, 소품 glasses→안경 round, ribbon/hat/headset→hat 무료 값; 사람 프리셋은 눈 round, 동물 무늬 none).
+- (2026-12-12 5차, F62) desk 에 `topper`(모니터 위) 칸을 더한다: `DESK_KEYS["topper"] = "topper"`, 무료 값 `FREE_DESK["topper"] = ("none",)`. 저장된 `desk_json` 에 없으면 지금의 `{**default_desk(), **저장값}` 합치기로 none — 판(schema)은 그대로.
 - 의존: B2, Pillow, (2026-12-10) B20(가진 상품)
 
 ### B11. memos
@@ -375,6 +376,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - `set_pet_variant(conn, user_id, item_id, variant) -> dict` — 내 동물만(없으면 404 '아직 가지고 있지 않아요'), 털색 검사.
   - `my_pets(conn, user_id) -> list[{item_id, variant}]` (산 순서) — `/api/me` 에 싣는다.
   - `shelf` 의 동물 `owned` 는 inventory 로(교실 것처럼 `in_rooms` 로 붙이지 않음).
+- (2026-12-12 5차, F62·F63) `DESK_SLOTS` 에 `topper` 를 더한다(데이터 파일 검사의 칸 목록도 이것을 따른다). 상품 줄 57개(미정 46)를 데이터 파일에 더한다. 사기·할인·시즌 규칙은 그대로.
 
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
 - 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
@@ -519,6 +521,16 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 애완동물(F54): 매점 `애완동물` 탭(확인 창에 털색 견본 — 교실 고르기 없음), 꾸미기 `me.html` 에 `애완동물` 탭(내 동물 그림·털색 견본, 저장하면 `PATCH /api/me/pets/<id>`). 교실 꾸미기 창(`decor.js`)에서 동물 칸을 뺀다. `pets.js` 는 `decor` 대신 보드 응답 `pets` 로 동물을 만들고, 동물마다 `ownerId` 를 받아 주인 행동을 더한다: 강아지 `follow-owner`(주인이 돌아다니는 중일 때 무게 큼), 고양이 `owner-desk`(주인이 일하는 중일 때 그 책상), 앵무새 `shoulder`(주인 캐릭터 머리 옆 자리에 앉아 있다가 가끔 날아 한 바퀴). 주인이 없는(내보내진) 동물은 오지 않는다(서버가 참여자 것만 보냄).
   - 장식 더함(F45, 사용자 요청): `season-art.js` 에 눈사람(당근 코·목도리) — 매점 트리 옆, 복도 첫 쪽 계단 옆.
   - 둘째 묶음(F55): 그림을 `look-art.js`(옷·모자·이펙트·자국)·`office.js` 책상 그림 표(모니터·피규어·마실 것·먹을 것·`lamp`)·`room-art.js`(토끼·앵무새·게임기·사물함·지구본·양말 걸이)·`room.css`(러그·바닥재·벽지)에 더한다. 게임기 쓰기는 `wander.js` 의 가구 표에 `{seats: 2, pose: "lounging", 화면 깜박}` 으로, 둘이 함께일 때만 고른다. 불꽃 이펙트는 그 사람의 진행중 일이 3개 넘을 때만 그린다(보드 응답 members 의 `doing_count`).
+- (2026-12-12 5차 피드백)
+  - 눈사람(F57, `season.js`·`office.css`·`lobby.js`): 시즌이면 복도에 클래스 `.season-christmas` 를 달고 그때 `--hall-start` 를 눈사람 너비만큼 넓힌다. 눈사람은 `.hall-start` 안 오른쪽 끝(계단 오른쪽)에 서고, 계단 칸 밖으로 걸치던 `left: calc(100% + …)` 규칙을 지운다. 문 자리·한 쪽 문 수(`doorsPerPage`)·사람 걷는 범위는 모두 `--hall-start` 를 읽으므로 자동으로 물러난다(시즌 클래스를 단 뒤 한 번 다시 잰다).
+  - 매점 창구(F58, `shop.html`·`shop-art.js`·`office.css`·`shop.js`): `.shop-window` 안 층 순서 — 뒤 선반(`#shop-inside`, 2단 작은 상품 줄) → 아주머니(`#shop-keeper`, 창 아랫부분에 서서 가슴 위만 보임) → 매대(`#shop-counter`, 창 너비 전체, `shop-art.js` 의 `COUNTER` 픽셀 지도: 나무 몸통 + 앞으로 기운 진열 칸 셋 + 가격표) → 셔터. 창은 셔터 때문에 넘친 부분을 자르므로 말풍선 `#keeper-bubble` 은 창 밖(가게 층)에서 아주머니 머리 위 자리에 둔다. `#shop-stand`·`#sale-note` 요소와 `shop.js` 의 할인 개수 쓰기를 지운다.
+  - 매점 설비(F59): `shop-art.js` 에 `VENDING`(불빛 2프레임)·`RECYCLE_BINS`·`MICROWAVE`(장 포함) 픽셀 지도, `shop.html` 의 `.shop-hall` 에 `.shop-props` 자리 셋(`aria-hidden`). 사람 자리 표(`shop-people.js` 의 front·seats·standby)는 그대로이고 테이블은 설비 앞 바닥. ≤768px 에서 전자레인지 장 숨김, 설비 칸 크기 줄임. 움직임 줄이기면 불빛 멈춤.
+  - 진열대(F60): `shop.js` 에 `shelfOrder(items)`(안정 정렬, `season` 있는 것 먼저)를 두고 칸 탭·책상 탭이 쓴다. `shop-room.js` 의 `roomShelf` 는 시즌 상품을 `🎄 시즌` 묶음으로 맨 위에. office.css 의 `.shop-shelf .mode-tab[aria-selected="true"]` 에서 옆·위 테두리 그림자(`box-shadow`)를 없앤다(board.css 의 다른 탭 규칙은 그대로).
+  - 책상 물건(F61): office.css `.desk-items` 에 `--item-cell: calc(var(--cell) * 0.6)`, `.desk-item` 너비를 `var(--item-cell) * var(--cells)` 로(김 높이도 함께 줄어듦). 진열대 카드(`.shelf-art`)의 상품 그림 규칙은 그대로.
+  - 모니터 위(F62): `desk-view.js` 의 `deskTopNode` 가 모니터를 `.monitor-slot`(relative)으로 감싸고 topper 그림(`drawDeskItem`, `DESK_ITEMS` 표에 함께)을 `bottom: 100%` 로 얹는다. 크기는 `--topper-cell: calc(var(--cell) * 0.45)`, 가로 자리는 모니터 종류 클래스별(`.monitor-two` 는 오른쪽 모니터 가운데, 나머지는 가운데에서 조금 오른쪽). `NO_DESK` 에 `topper: "none"`, `me.js` 의 `DESK_TITLES`·`DESK_ORDER` 에 `topper`(`모니터 위`). 꼬마전구는 2프레임(`steam` 처럼 두 그룹).
+  - 셋째 묶음(F63): `look-art.js` 에 옷 10·모자 11·이펙트 14(2~3프레임 그룹)·자국 14 그림, `character.css` 에 새 `.trail-<id>` 모양(CSS 도형 또는 작은 픽셀 그림). 움직임 줄이기 규칙은 지금 이펙트·자국 규칙을 그대로 탄다.
+  - 자국 미리보기(F64): `walk.js` 의 `stepTo(node, from, to, speed, trail = {})` — `trail.lifeMs`(기본 지금 600)·`trail.max`(기본 지금 값)를 `leaveTrail`·`dropMark` 에 넘긴다. `shop-art.js` 의 `walkAcross` 는 `{lifeMs: 한 번 건너는 시간, max: 24}` 를 넘긴다. `character.css` 의 `.trail-stage .trail-mark` 는 카드 글자 크기를 따르는 `em` 크기(발 너비쯤)이고 사라지는 시간은 CSS 변수 `--trail-life` 로 같게 맞춘다. 잔상은 지금처럼 그림 너비.
+  - 갸웃(F65): office.css `@keyframes head-tilt` 을 `0–35% translateX(-1px)` → `35–50% 0` → `50–85% translate(1px, 1px)` → `85–100% 0` 으로(SVG 안이라 1px = 그림 칸 하나, 위로는 올리지 않음).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -669,6 +681,15 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | F54 애완동물은 내 것 | B20, B21, B13(복도 사람의 pets), B2(판 14), B6, B9, B10 |
 | F55 상품 둘째 묶음 | B20(데이터), B8(lamp 칸), B10 |
 | F56 매점에 함께 있기 | B13(장소·browsing), B2(판 14), B9, B10 |
+| F57 복도 눈사람 자리 | B10 |
+| F58 매점 창구 | B10 |
+| F59 매점 설비 | B10 |
+| F60 진열대 순서와 탭 | B10 |
+| F61 책상 물건 크기 | B10 |
+| F62 모니터 위 꾸미기 | B20(칸), B8(desk), B10 |
+| F63 상품 셋째 묶음 | B20(데이터), B10 |
+| F64 걸음 자국 미리보기 | B10 |
+| F65 갸웃거리기 | B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -735,10 +756,17 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | Block | B2 db | `tests/block/test_b2_db.py` | (더함) 판 13 → 14: inventory.variant, 교실 동물 줄이 산 사람 inventory 로·room_items 에서 빠짐, 같은 사람 두 교실 같은 동물은 하나, 가구 줄 그대로 |
 | Block | B9 web | `tests/block/test_b9_web.py` | (더함) `/api/shop/buy` 동물 variant, PATCH `/api/me/pets/<id>` 로그인·CSRF·상태 코드, `/api/me` 의 pets, 보드 응답 pets·trash_emptied_at |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) office.html 에 `#open-minutes`·`담당자 관리` 없음·`#copier-menu`, lobby.html 에 `#hall-page` 없음, shop.html 진열대 설명 글 없음·탭 aria-label 일곱, shop.css `.on-sale`·`.seasonal`, janitor.js·memo-board.js 끌기·자국 미리보기·도장의 reduced-motion, 새 상품 id·NPC 모습이 그림 표에 모두 있음, 눈 층 코드·CSS 없음·시즌 장식 요소와 reduced-motion, pet-follow.js reduced-motion |
+| Unit | 책상 검사 (5차) | `tests/unit/test_look_rules.py` | (더함) check_desk 가 topper 를 받음·안 가진 topper 거부·빠지면 none |
+| Block | B8 characters | `tests/block/test_b8_characters.py` | (더함) default_desk 에 topper none, 예전 desk_json(topper 없음)을 읽으면 none, save_desk 의 topper |
+| Block | B20 shop | `tests/block/test_b20_shop.py` | (더함) topper 칸 상품 사기, 옷·모자·이펙트·자국 칸이 21개씩 |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) shop.html 에 `#sale-note`·`#shop-stand` 없음·아주머니와 매대가 `.shop-window` 안·설비 셋, shop.js 에 할인 개수 글 없음·`shelfOrder`, 진열대 고른 탭에 옆줄 그림자 없음, `.desk-item` 이 `--item-cell`, 새 상품·topper id 가 그림 표에, `NO_DESK` 의 topper, `stepTo` 의 trail 선택값·`.trail-stage .trail-mark`, `head-tilt` 에 `var(--px)` 없음, 눈사람이 계단 칸 밖으로 걸치는 규칙 없음, 새 움직임의 reduced-motion |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
+- 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **눈사람을 문보다 앞(z-index 위)에 그리기** (5차 F57): 겹침은 그대로 남고 문 손잡이·창을 가린다. 계단 칸을 넓혀 자리를 주는 쪽을 택했다.
+- **매대를 가게 밖에 그대로 두고 아주머니만 창 안으로** (5차 F58): 가게 앞 바닥이 테이블·사람과 겹쳐 좁은 화면에서 붐빈다(4차 남은 문제). 매대를 창 안 아랫부분에 넣으면 바닥이 비고 실제 학교 매점 창구 모양과도 맞다.
 - **React/Vue SPA + 별도 backend(8006)**: 빌드 도구·Node 의존성이 생기고 터널 주소가 둘이 된다. 화면이 몇 개뿐이라 템플릿 + 순수 JS 로 충분.
 - **WebSocket/SSE 실시간**: waitress 가 장시간 연결에 약하고 터널 재연결 처리까지 필요. 3초 버전 폴링이 단순하고 요구(몇 초 안 반영)를 만족.
 - **SQLAlchemy ORM·Flask-Login·Flask-WTF**: 표가 적고 권한 검사를 도메인 블록에 두려는 구조에서 얻는 것이 적어 의존성만 늘어남. 세션 + 헤더 CSRF 로 충분.
