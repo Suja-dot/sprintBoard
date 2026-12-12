@@ -16,6 +16,7 @@ const CHRISTMAS = "christmas";
 const TOP_BULBS = 8;   // 창문 위 전구 수
 const SIDE_BULBS = 4;  // 창문 양옆 전구 수
 const DECOR = "season-decor";
+const SEASON_HALL = "season-christmas";  // 복도에 다는 시즌 클래스 (눈사람 자리, 5차 F57)
 
 function art(rows, className, swap = {}) {
   const svg = pixelSvg(rows, `season-art ${className}`);
@@ -62,6 +63,8 @@ function decorateHall(list, page) {
   const [first, second] = page % 2 ? ["rudolph", "santa"] : ["santa", "rudolph"];
   rooms[0]?.querySelector(".hall-window")?.append(cutout(first));
   if (rooms.length > 1) rooms[rooms.length - 1].querySelector(".hall-window")?.append(cutout(second));
+  // 눈사람(5차 F57): 시즌이면 복도 첫머리가 넓어지고(CSS .season-christmas) 계단 오른쪽 자기 자리에 선다
+  list.closest(".hallway")?.classList.add(SEASON_HALL);
   const stairs = list.querySelector(":scope > .hall-start");
   if (stairs && !stairs.querySelector(`.${DECOR}`)) stairs.append(snowman("by-stairs"));
 }
@@ -73,6 +76,11 @@ function decorateShop(container) {
     garland));
   container.append(el("span", { class: `${DECOR} shop-xmas`, "aria-hidden": "true" },
     el("span", { class: "xmas-tree" }, drawFurniture("xmas_tree")), snowman("by-tree")));
+}
+
+// 시즌 복도 클래스(5차 F57): 문 자리를 재기 전에 달아야 첫머리가 넓어진 값으로 잰다
+export function markSeasonHall(hallway, season) {
+  hallway?.classList.toggle(SEASON_HALL, season?.id === CHRISTMAS);
 }
 
 // scene: "hall" | "shop". 복도는 container 가 문 목록(ul), page 는 그 쪽 번호. 시즌({id, label})이 아니면 아무것도 넣지 않는다

@@ -19,7 +19,7 @@ DATA_DIR = Path(__file__).with_name("data")
 ITEMS_FILE = DATA_DIR / "shop_items.json"
 SEASONS_FILE = DATA_DIR / "seasons.json"
 WEAR_SLOTS = ("outfit", "hat", "effect", "trail")
-DESK_SLOTS = ("desk_color", "monitor", "figure", "drink", "food", "deco", "lamp")
+DESK_SLOTS = ("desk_color", "monitor", "figure", "drink", "food", "deco", "lamp", "topper")
 # 4차(F54): 애완동물은 내 것 — 캐릭터 치장처럼 사고, 내가 가는 교실·복도·매점에 따라온다
 PET_SLOTS = ("pet",)
 # 3단계(F40): 교실 공용 치장. 사는 법·가짐은 B21 room 이 맡는다

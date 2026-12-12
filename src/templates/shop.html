@@ -17,18 +17,22 @@
       <span class="shop-sign" aria-hidden="true">매점</span>
       {# 시즌이면 간판에 리스 (F39) #}
       <img class="shop-wreath" id="shop-wreath" src="{{ url_for('static', filename='img/wreath.svg') }}" alt="" width="40" height="40" hidden>
-      {# 셔터 칸: 안쪽 진열 선반(과자·음료·컵라면… 그림 줄, shop.js)위로 셔터가 말려 올라간다 #}
+      {# 판매 창구 (5차 F58): 셔터 안쪽에 뒤 선반(상품 그림 두 줄) → 매점 아주머니(창 안쪽, 가슴 위만) → 창 아래 매대.
+         셔터가 말려 올라가면 보인다. 그림은 shop.js 가 그린다 #}
       <div class="shop-window" aria-hidden="true">
         <div class="shop-inside" id="shop-inside"></div>
-        <div class="shop-shutter"></div>
-      </div>
-      <p class="shop-note sale-note" id="sale-note" hidden></p>
-      {# 가게 앞 가판대와 그 뒤의 매점 아주머니 (F52, shop.js 가 그린다). 사면 '고마워요!' 말풍선 #}
-      <div class="shop-stand" id="shop-stand" aria-hidden="true">
         <div class="shop-keeper" id="shop-keeper"></div>
         <div class="shop-counter" id="shop-counter"></div>
-        <span class="keeper-bubble" id="keeper-bubble" hidden></span>
+        <div class="shop-shutter"></div>
       </div>
+      {# 사면 '고마워요!' — 창은 셔터 때문에 넘친 것을 잘라서 말풍선은 창 밖(가게 층)에 둔다 #}
+      <span class="keeper-bubble" id="keeper-bubble" aria-hidden="true" hidden></span>
+    </div>
+    {# 매점 설비 (5차 F59): 계단 — 전자레인지 장 — 가게 — 자판기 — 휴지통. 장식이라 누를 수 없다 #}
+    <div class="shop-props" id="shop-props" aria-hidden="true">
+      <span class="shop-prop prop-slot-microwave" id="prop-microwave"></span>
+      <span class="shop-prop prop-slot-vending" id="prop-vending"></span>
+      <span class="shop-prop prop-slot-bins" id="prop-bins"></span>
     </div>
     {# 매점에 함께 있는 사람들·테이블과 의자·따라온 애완동물 (4차 F56·F54, shop-people.js) #}
     <div class="people-layer shop-people" id="shop-people"></div>

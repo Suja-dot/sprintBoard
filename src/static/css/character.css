@@ -652,16 +652,18 @@
   display: none;
 }
 
-/* 걸음 자국 (F37): walk.js 가 걷는 사람 발밑에 찍고 0.6초 뒤 지운다. 사람 층과 같은 좌표 */
+/* 걸음 자국 (F37): walk.js 가 걷는 사람 발밑에 찍고 0.6초 뒤 지운다. 사람 층과 같은 좌표.
+   도형은 em 이라 글자 크기(복도·교실 1rem)를 따른다. 매점 미리보기는 글자를 키우고 사라지는 시간(--trail-life)을 늘린다 (5차 F64) */
 .trail-mark {
   position: absolute;
+  font-size: 1rem;
   top: 0;
   left: 0;
   z-index: 0;
-  width: 0.5rem;
-  height: 0.25rem;
+  width: 0.5em;
+  height: 0.25em;
   pointer-events: none;
-  animation: trail-fade 0.6s steps(3) forwards;
+  animation: trail-fade var(--trail-life, 0.6s) steps(3) forwards;
 }
 
 @keyframes trail-fade {
@@ -678,16 +680,16 @@
 
 /* 먼지 폴폴: 회색 뭉치 둘 (자리는 walk.js 가 transform 으로 정해서, 사라질 때는 투명도만 바꾼다) */
 .trail-dust {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.5em;
+  height: 0.5em;
   background: var(--line);
   box-shadow: calc(var(--px) * 2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--line);
 }
 
 /* 무지개 꼬리: 일곱 빛 줄 */
 .trail-rainbow {
-  width: 0.75rem;
-  height: 0.5rem;
+  width: 0.75em;
+  height: 0.5em;
   background: linear-gradient(var(--danger) 0 25%, var(--lemon) 25% 50%, var(--mint) 50% 75%, var(--sky) 75%);
 }
 
@@ -699,16 +701,16 @@
 
 /* 꽃잎 (4차 F55): 분홍 꽃잎 둘이 흩날린 자리 */
 .trail-petals {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.5em;
+  height: 0.5em;
   background: var(--rug-pink);
   box-shadow: calc(var(--px) * 2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--accent);
 }
 
 /* 별똥별: 노란 별 머리와 하얗게 사라지는 꼬리 */
 .trail-shooting_star {
-  width: 1rem;
-  height: 0.25rem;
+  width: 1em;
+  height: 0.25em;
   background: linear-gradient(90deg, transparent 0 15%, var(--white) 15% 55%, var(--lemon) 55%);
   box-shadow: calc(var(--px) * 1) calc(var(--px) * -1) 0 0 var(--lemon);
 }
@@ -728,8 +730,8 @@
 
 /* 견본(매점·옷장)은 그림이 없으니 하늘색 사람 그림자로 */
 .trail-sample .trail-afterimage {
-  width: 0.75rem;
-  height: 1.25rem;
+  width: 0.75em;
+  height: 1.25em;
   background: var(--sky);
   translate: none;
 }
@@ -747,9 +749,57 @@
   animation: none;
 }
 
+/* 5차(F63) 픽셀 자국: walk.js·견본이 그림(svg.trail-art)을 넣는다(look-art.js TRAILS 표). 그림 한 칸 = 0.1em */
+.trail-mark:has(> .trail-art) {
+  width: auto;
+  height: auto;
+  line-height: 0;
+}
+
+.trail-art {
+  display: block;
+  width: calc(var(--cells) * 0.1em);
+  height: auto;
+  shape-rendering: crispEdges;
+}
+
+/* 발바닥·연기는 바닥에 옅게 */
+.trail-paw_prints,
+.trail-smoke {
+  opacity: 0.7;
+}
+
+/* 둘째 프레임이 있는 자국(연기·물웅덩이·별가루·동전·번개·불꽃): 사라지는 동안 두 모양이 번갈아 */
+.trail-art .trail-frame-b {
+  opacity: 0;
+}
+
+.trail-art .trail-frame-a {
+  animation: frame-a 0.4s steps(1) infinite;
+}
+
+.trail-art .trail-frame-b {
+  animation: frame-b 0.4s steps(1) infinite;
+}
+
+.trail-sample .trail-art :is(.trail-frame-a, .trail-frame-b) {
+  animation: none;
+}
+
+/* 매점 카드·확인 창의 걷는 미리보기(5차 F64): 작은 캐릭터 발 너비쯤으로 키운다 */
+.trail-stage .trail-mark {
+  font-size: 1.5em;
+}
+
+/* 움직임 줄이기의 멈춘 견본은 다섯 개가 칸에 들어가게 조금 작게 */
+.trail-still .trail-mark {
+  font-size: 1.25em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .char-effect.fx-frame-b,
-  .desk-item .steam-b {
+  .desk-item .steam-b,
+  .desk-item .blink-b {
     display: none;
   }
 
@@ -759,5 +809,9 @@
 
   .trail-sample .trail-mark {
     display: block;
+  }
+
+  .trail-art :is(.trail-frame-a, .trail-frame-b) {
+    animation: none;
   }
 }

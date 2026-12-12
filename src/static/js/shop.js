@@ -1,8 +1,8 @@
 // 매점: 복도 첫머리(첫 쪽 복도 맨 왼쪽) 계단으로 내려오면 있다. 내 캐릭터는 왼쪽 계단을 걸어 내려와 가게 앞에 선다.
 // 셔터가 말려 올라가면 아래에 진열대가 열린다(F35): 칸 탭 일곱(옷·모자·이펙트·자국·책상·애완동물·교실, 4차 F53 부터
-// 글자 대신 픽셀 아이콘), 상품 카드(그림·이름·가격·오늘의 할인 F36·시즌 F39·가짐, 할인은 빨간 테두리·시즌은 초록과
+// 글자 대신 픽셀 아이콘), 상품 카드(그림·이름·가격·그날 할인 F36·시즌 F39·가짐, 할인은 빨간 테두리·시즌은 초록과
 // 금색 테두리). 카드를 누르면 확인 창(내가 입은·내 책상에 놓은 미리보기, 걸음 자국은 걷는 미리보기, 가격, 남을 코인)
-// → 사기 → 위 막대 코인이 줄고 '입어 보기'(꾸미기 화면의 그 탭), 가판대의 매점 아주머니가 '고마워요!'.
+// → 사기 → 위 막대 코인이 줄고 '입어 보기'(꾸미기 화면의 그 탭), 창구 안의 매점 아주머니가 '고마워요!'.
 // 교실 칸(3단계 F40)은 교실 상품: 교실을 골라 사고, 사면 '교실에 가 보기' (shop-room.js).
 // 애완동물 칸(4차 F54)은 내 것: 털색을 골라 산다. 가게 진열장에는 과자·음료 그림 줄(F52).
 // 계단(위 화살표)을 누르면 계단 발치까지 걸어가 계단을 올라가며 사라지고, 복도(/?from=shop)로 돌아간다.
@@ -13,11 +13,11 @@ import { drawCharacter } from "./character.js";
 import { deskPreview } from "./desk-view.js";
 import { NPC_LOOKS } from "./npc.js";
 import { seasonDecor } from "./season.js";
-import { deskArt, drawCounter, snackShelves, tabIcon, trailPreview, wearArt } from "./shop-art.js";
+import { deskArt, drawCounter, shopProps, snackShelves, tabIcon, trailPreview, wearArt } from "./shop-art.js";
 import { startShopPeople } from "./shop-people.js";
 import {
   afterRoomBuy, buyBody, fillRoomBuy, forgetRoomChoice, isPet, isRoomItem, markRoomBought, PET_SLOT, ROOM_TAB, roomArt,
-  roomShelf, whereTag,
+  roomShelf, splitSeason, whereTag,
 } from "./shop-room.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
@@ -145,6 +145,11 @@ async function goUp(event) {
 const isDesk = (slot) => slot in deskKeyOf;
 const priceOf = (item) => item.sale_price ?? item.price;
 
+// 진열 순서 (5차 F60): 시즌 상품을 맨 앞에, 그다음 일반 상품. 같은 무리 안은 데이터 순서 그대로(안정 정렬)
+function shelfOrder(items) {
+  return splitSeason(items).flat();
+}
+
 function cardArt(item) {
   if (isRoomItem(item) || isPet(item)) return roomArt(item);
   if (item.slot === TRAIL_SLOT) return trailPreview(item.id, walker.character);
@@ -188,7 +193,7 @@ function renderShelf() {
     return;
   }
   const onTab = (item) => (shop.tab === DESK_TAB ? isDesk(item.slot) : item.slot === shop.tab);
-  const items = shop.data.items.filter(onTab);
+  const items = shelfOrder(shop.data.items.filter(onTab));
   $("shelf-grid").replaceChildren(...items.map(shelfCard));
 }
 
@@ -205,22 +210,22 @@ function onShelfKey(event) {
   $(`shelf-tab-${next}`).focus();
 }
 
-// 간판 아래 '오늘의 할인' 쪽지 (F36)와 시즌 리스·장식 (F39·F45)
+// 시즌 리스·장식 (F39·F45). 할인 개수 쪽지는 5차 F58 에서 뺐다(할인은 카드의 빨간 테두리·꼬리표)
 function renderSigns() {
-  const { sales, season } = shop.data;
-  const count = Object.keys(sales).length;
-  $("sale-note").hidden = !count;
-  $("sale-note").textContent = `오늘의 할인 ${count}개!`;
+  const { season } = shop.data;
   $("shop-wreath").hidden = !season;
   seasonDecor("shop", $("shop-hall"), season);
 }
 
-// 가게 (F52): 진열장 상품 줄, 가판대와 그 뒤의 매점 아주머니(고개 까딱·가끔 손 흔들기는 CSS 두 장)
+// 판매 창구 (F52·5차 F58): 뒤 선반 상품 줄, 창 안쪽의 매점 아주머니(고개 까딱·가끔 손 흔들기는 CSS 두 장),
+// 창 아래 매대. 매점 설비(5차 F59: 전자레인지 장·자판기·휴지통)도 함께
 function renderStand() {
   $("shop-inside").replaceChildren(...snackShelves());
   $("shop-counter").replaceChildren(drawCounter());
   $("shop-keeper").replaceChildren(drawCharacter(NPC_LOOKS.shopkeeper, "front"),
     drawCharacter(NPC_LOOKS.shopkeeper, "cheer"));
+  const props = shopProps();
+  Object.entries(props).forEach(([key, art]) => $(`prop-${key}`).replaceChildren(art));
 }
 
 let thanksTimer = null;

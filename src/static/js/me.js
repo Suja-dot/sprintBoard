@@ -28,8 +28,8 @@ const LABELS = {
 };
 const WEAR_SLOTS = [["outfit", "옷"], ["hat", "모자·소품"], ["effect", "주변 이펙트"], ["trail", "걸음 자국"]];
 const DESK_TITLES = { desk_color: "책상 색", monitor: "모니터", figure: "피규어", drink: "마실 것", food: "먹을 것",
-  deco: "장식", lamp: "스탠드·화분" };
-const DESK_ORDER = ["color", "monitor", "figure", "drink", "food", "lamp", "deco"];  // 책상 칸 (서버 응답의 키 순서와 상관없이)
+  deco: "장식", lamp: "스탠드·화분", topper: "모니터 위" };
+const DESK_ORDER = ["color", "monitor", "topper", "figure", "drink", "food", "lamp", "deco"];  // 책상 칸 (서버 응답의 키 순서와 상관없이)
 
 const state = { catalog: null, character: null, look: null, desk: null, owned: new Set(), pets: [] };
 

@@ -121,3 +121,23 @@ def test_look_catalog_has_choices_and_eight_quick_starts():
     labels = {entry["id"]: entry for entry in catalog["items"]}
     assert labels["santa_hat"]["slot"] == "hat" and labels["santa_hat"]["label"]
     assert len(labels) == len(shop.catalog())
+
+
+def test_desk_saved_before_topper_reads_as_none(conn, people):
+    # 5차 F62: topper 칸이 생기기 전에 저장한 책상(JSON 에 칸 없음)도 없음으로 읽힌다
+    user_id = people["member"].id
+    characters.save_desk(conn, user_id, {})
+    conn.execute(
+        "UPDATE characters SET desk_json = ? WHERE user_id = ?",
+        ('{"color": "wood", "monitor": "laptop"}', user_id),
+    )
+    conn.commit()
+    assert characters.get_character(conn, user_id)["desk"]["topper"] == "none"
+
+
+def test_bought_topper_sits_on_my_desk(conn, people):
+    user_id = people["member"].id
+    give_coins(conn, user_id, RICH)
+    shop.buy(conn, user_id, shop.Order("topper_cat"), OUTSIDE_SEASON, NOW)
+    desk = characters.save_desk(conn, user_id, {"topper": "topper_cat"})
+    assert desk == {**characters.default_desk(), "topper": "topper_cat"}

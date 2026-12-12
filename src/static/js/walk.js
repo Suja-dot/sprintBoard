@@ -1,6 +1,8 @@
 // 도트 캐릭터 걷기: 발밑 가운데(x, y)를 기준점으로 놓고, 칸 단위(steps)로 뚝뚝 끊어 옮긴다.
 // 교실(wander.js)과 복도(lobby.js)가 함께 쓴다.
 
+import { drawTrailSprite } from "./character.js";
+
 const STEP_MS = 150;
 const SPEED_REM_PER_S = 3.2;
 // 걸음 자국(F37): 걷는 동안 이만큼마다 발밑에 하나 찍고, 0.6초 뒤 지운다. 한 사람 최대 8개
@@ -45,38 +47,47 @@ function addGhost(mark, node) {
   mark.append(ghost);
 }
 
-function dropMark(node, kind, x, y) {
+// trail: { lifeMs, max } — 자국이 남는 시간과 한 사람 최대 개수. 매점 미리보기(5차 F64)는 칸을 건너는 동안 남긴다
+function dropMark(node, kind, point, trail) {
+  const { lifeMs = TRAIL_LIFE_MS, max = TRAIL_MAX } = trail;
   const marks = trailMarks.get(node) || [];
   const mark = document.createElement("span");
   mark.className = `trail-mark trail-${kind}`;
   mark.setAttribute("aria-hidden", "true");
-  mark.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  mark.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+  if (lifeMs !== TRAIL_LIFE_MS) mark.style.setProperty("--trail-life", `${lifeMs}ms`);  // 사라지는 CSS 시간도 같게
   if (kind === GHOST_TRAIL) addGhost(mark, node);
+  else {
+    const art = drawTrailSprite(kind);  // 5차 F63 의 자국은 픽셀 그림, 예전 자국은 CSS 도형
+    if (art) mark.append(art);
+  }
   node.before(mark);
   marks.push(mark);
-  if (marks.length > TRAIL_MAX) marks.shift().remove();
+  if (marks.length > max) marks.shift().remove();
   trailMarks.set(node, marks);
   setTimeout(() => {
     mark.remove();
     const index = marks.indexOf(mark);
     if (index >= 0) marks.splice(index, 1);
-  }, TRAIL_LIFE_MS);
+  }, lifeMs);
 }
 
 // 입은 걸음 자국(캐릭터 SVG 의 data-trail)이 있으면 걷는 동안 지나간 자리에 찍는다. 멈추는 함수를 돌려준다
-function leaveTrail(node, from, to, duration) {
+function leaveTrail(node, path, duration, trail) {
   const kind = node.querySelector(":scope > svg.char")?.dataset.trail;
   if (!kind || reducedMotion.matches) return () => {};
+  const { from, to } = path;
   const started = performance.now();
   const timer = setInterval(() => {
     const progress = Math.min(1, (performance.now() - started) / duration);
-    dropMark(node, kind, from.x + (to.x - from.x) * progress, from.y + (to.y - from.y) * progress);
+    const point = { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress };
+    dropMark(node, kind, point, trail);
   }, TRAIL_EVERY_MS);
   return () => clearInterval(timer);
 }
 
-// from → to 로 걷는다. 끝나면 true, 중간에 취소되면 false
-export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
+// from → to 로 걷는다. 끝나면 true, 중간에 취소되면 false. trail 은 자국 선택값({ lifeMs, max }, 없으면 복도·교실 값)
+export async function stepTo(node, from, to, speed = SPEED_REM_PER_S, trail = {}) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
   if (distance < 1) {
     placeAt(node, to.x, to.y);
@@ -87,7 +98,7 @@ export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
   node.style.setProperty("--z", String(Math.round(Math.max(from.y, to.y))));
   const animation = node.animate([{ transform: anchor(from.x, from.y) }, { transform: anchor(to.x, to.y) }],
     { duration, easing: `steps(${Math.max(1, Math.round(duration / STEP_MS))})` });
-  const stopTrail = leaveTrail(node, from, to, duration);
+  const stopTrail = leaveTrail(node, { from, to }, duration, trail);
   try {
     await animation.finished;
   } catch {

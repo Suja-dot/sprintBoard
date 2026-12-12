@@ -24,7 +24,7 @@ import { drawCharacter } from "./character.js";
 import { createHallPeople } from "./hall-people.js";
 import { createPetFollow } from "./pet-follow.js";
 import { createPresenceLoop } from "./presence-loop.js";
-import { loadSeason, seasonDecor } from "./season.js";
+import { loadSeason, markSeasonHall, seasonDecor } from "./season.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
 const $ = byId;
@@ -435,9 +435,14 @@ function placeWalker(me) {
 }
 
 async function load() {
-  const [{ rooms, me }, { pets }] = await Promise.all([api("/api/lobby"), api("/api/me")]);
-  myPets = pets;
   const first = !walker.node;
+  // 시즌은 처음 한 번만 받는다. 못 받아도 복도는 연다(장식만 빠짐)
+  const [{ rooms, me }, { pets }, season] = await Promise.all([api("/api/lobby"), api("/api/me"),
+    first ? loadSeason().catch(() => null) : hall.season]);
+  myPets = pets;
+  // 시즌 클래스를 먼저 달아야 doorsPerPage 가 눈사람 자리만큼 넓어진 첫머리로 잰다 (5차 F57)
+  hall.season = season;  // 시즌이면 복도에 장식 (F45, showPage 가 단다)
+  markSeasonHall($("hallway"), season);
   hall.rooms = rooms;  // 서버가 정한 순서 그대로 (관리자는 참여한 교실이 먼저)
   hall.perPage = doorsPerPage();
   // 처음 열 때 교실에서 나오는 길이면 그 교실이 있는 쪽부터 본다
@@ -534,14 +539,19 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) window.location.reload();
 });
 
+// 복도 폭이나 첫머리 너비(시즌 눈사람 자리, 5차 F57)가 바뀌면 문 수를 다시 재고 나와 사람들을 제자리에
+function refitHall() {
+  if (refit() && walker.at !== null && !classroom(walker.at)) walker.at = null;
+  settle();
+  crowd.resettle();
+}
+
 let resizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     if (!walker.node || walker.busy) return;
-    if (refit() && walker.at !== null && !classroom(walker.at)) walker.at = null;
-    settle();
-    crowd.resettle();
+    refitHall();
   }, 150);
 });
 
@@ -560,10 +570,5 @@ load()
     if (new URLSearchParams(window.location.search).has("from")) window.history.replaceState(null, "", "/");
     crowd.syncPets();
     presence.start();  // 탭을 닫거나 다른 주소로 가면 바로 복도에서 빠진다
-    return loadSeason();
-  })
-  .then((season) => {
-    hall.season = season;  // 시즌이면 복도에 장식 (F45)
-    seasonDecor("hall", $("doors"), season, hall.page);
   })
   .catch((error) => toast(error.message));

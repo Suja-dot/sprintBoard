@@ -65,6 +65,7 @@ FREE_DESK = {
     "food": ("none",),
     "deco": ("none",),
     "lamp": ("none",),  # 4차(F55): 스탠드·탁상 화분
+    "topper": ("none",),  # 5차(F62): 모니터 위에 얹는 작은 장식
 }
 DESK_KEYS = {
     "color": "desk_color",
@@ -74,6 +75,7 @@ DESK_KEYS = {
     "food": "food",
     "deco": "deco",
     "lamp": "lamp",
+    "topper": "topper",
 }
 if (tuple(FREE_WEAR), tuple(FREE_DESK), tuple(DESK_KEYS.values())) != (
     shop.WEAR_SLOTS,

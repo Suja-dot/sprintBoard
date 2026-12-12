@@ -180,3 +180,18 @@ def test_set_pet_variant_only_for_my_pet(conn, people):
         shop.set_pet_variant(conn, user_id, "dog", "pink")
     with pytest.raises(ValidationError, match="애완동물이 아니"):
         shop.set_pet_variant(conn, user_id, "hoodie", None)
+
+
+def test_topper_is_a_desk_item_i_can_buy(conn, people):
+    # 5차 F62: 모니터 위 칸 상품도 내 것으로 산다
+    user_id = people["member"].id
+    give_coins(conn, user_id, 500)
+    shop.buy(conn, user_id, shop.Order("topper_lights"), SUMMER_DAY, NOW)
+    assert "topper_lights" in shop.owned_items(conn, user_id)
+    assert shop.item("topper_lights").slot in shop.DESK_SLOTS
+
+
+def test_wear_tabs_fill_three_shelf_rows():
+    # 5차 F63: 옷·모자·이펙트·걸음 자국은 칸마다 21개(1440px 진열대 7개 × 3줄)
+    counts = {slot: sum(entry.slot == slot for entry in shop.catalog()) for slot in shop.WEAR_SLOTS}
+    assert counts == dict.fromkeys(shop.WEAR_SLOTS, 21)

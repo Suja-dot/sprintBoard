@@ -20,8 +20,8 @@
 // 새 머리 모양·동물·모자·옷·이펙트·책상 물건 그림은 look-art.js 에 있다.
 
 import {
-  ART_COLORS, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE, HAIR_EXTRA, HATS_EXTRA,
-  HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM, layer,
+  ART_COLORS, BLINKS, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE, HAIR_EXTRA,
+  HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM, TRAILS, layer,
 } from "./look-art.js";
 import { NPC_HATS, NPC_OUTFITS } from "./npc.js";
 
@@ -745,8 +745,10 @@ function effectParts(art, pose) {
   if (effect.workingOnly && !WORKING_POSES.has(pose)) return [];
   // 불꽃처럼 바쁠 때만 보이는 이펙트는 표시만 해 두고 CSS(.on-fire)가 고른다
   const busy = effect.busyOnly ? " fx-busy-only" : "";
+  // spriteB: 둘째 프레임 모양이 다른 이펙트(5차 F63: 날개 접기·전구 번갈아 켜기 등), 없으면 같은 모양
+  const sprites = { a: effect.sprite, b: effect.spriteB || effect.sprite };
   return ["a", "b"].map((key) => group(`char-effect fx-frame-${key}${busy}`, effect[key].map(([x, y]) => {
-    const sprite = group("fx-sprite", mapRects(effect.sprite, art.colors));
+    const sprite = group("fx-sprite", mapRects(sprites[key], art.colors));
     sprite.setAttribute("transform", `translate(${x} ${y})`);
     return sprite;
   })));
@@ -777,6 +779,22 @@ export function drawCharacter(character, pose = "sitting", label = "") {
     svg.setAttribute("overflow", "visible");  // 머리 위·몸 옆으로 나가는 이펙트가 잘리지 않게
     svg.append(...effects);
   }
+  return svg;
+}
+
+// 걸음 자국 픽셀 그림 (5차 F63): walk.js 가 찍는 자국과 매점·옷장 견본이 함께 쓴다. 예전 자국(CSS 도형)이면 null.
+// 둘째 프레임(b)이 있으면 두 그룹을 CSS 가 번갈아 보인다
+export function drawTrailSprite(kind) {
+  const trail = TRAILS[kind];
+  if (!trail) return null;
+  const svg = pixelSvg(trail.a, "trail-art");
+  svg.classList.remove("char");  // 캐릭터 그림 규칙(.char 크기 등)을 타지 않게
+  const colors = { ...FIXED_COLORS, ...ART_COLORS };
+  if (!trail.b) {
+    svg.append(...mapRects(trail.a, colors));
+    return svg;
+  }
+  svg.append(group("trail-frame-a", mapRects(trail.a, colors)), group("trail-frame-b", mapRects(trail.b, colors)));
   return svg;
 }
 
@@ -844,6 +862,10 @@ export function drawDeskItem(itemId) {
       svg.append(puff);
     });
   }
+  // 꼬마전구(5차 F62): 전구 색 두 프레임을 CSS 가 번갈아 보인다 (움직임 줄이기면 첫 프레임만)
+  (BLINKS[itemId] || []).forEach((frame, index) => {
+    svg.append(group(`blink blink-${index ? "b" : "a"}`, mapRects(frame, ITEM_COLORS)));
+  });
   return svg;
 }
 

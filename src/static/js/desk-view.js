@@ -5,9 +5,11 @@ import { el } from "./api.js";
 import { drawCharacter, drawDeskItem, drawMonitor } from "./character.js";
 
 // 서버 default_desk() 와 같다 (Block 시험이 한 줄을 읽어 맞춰 본다)
-export const NO_DESK = { color: "wood", monitor: "laptop", figure: "none", drink: "none", food: "none", deco: "none", lamp: "none" };
+export const NO_DESK = { color: "wood", monitor: "laptop", figure: "none", drink: "none", food: "none", deco: "none", lamp: "none", topper: "none" };
 // 스탠드·탁상 화분(4차 lamp 칸)은 왼쪽 맨 끝에 선다
 const DESK_SIDES = { left: ["lamp", "deco", "food"], right: ["drink", "figure"] };
+// 모니터 위(5차 F62) 칸은 상판 양 끝이 아니라 모니터 윗변에 얹는다
+const ON_MONITOR = ["topper"];
 
 function deskItems(desk, side) {
   const items = DESK_SIDES[side].map((key) => {
@@ -18,9 +20,17 @@ function deskItems(desk, side) {
   return items.length ? el("div", { class: `desk-items desk-items-${side}`, "aria-hidden": "true" }, ...items) : null;
 }
 
+// 모니터와 그 윗변의 작은 장식. 가로 자리는 모니터 종류 클래스(.monitor-slot-<종류>)로 CSS 가 정한다
+function monitorSlot(desk, working) {
+  const toppers = ON_MONITOR.map((key) => drawDeskItem(desk[key])).filter(Boolean);
+  toppers.forEach((art) => art.classList.add("desk-topper"));
+  return el("div", { class: `monitor-slot monitor-slot-${desk.monitor}` }, drawMonitor(working, desk.monitor),
+    ...toppers);
+}
+
 // extra: 상판 위에 더 놓을 것(교실의 서류 더미)
 export function deskTopNode(desk, working, extra = null) {
-  const top = el("div", { class: "desk-top" }, deskItems(desk, "left"), drawMonitor(working, desk.monitor),
+  const top = el("div", { class: "desk-top" }, deskItems(desk, "left"), monitorSlot(desk, working),
     deskItems(desk, "right"), extra);
   if (desk.color !== NO_DESK.color) top.classList.add(`desk-color-${desk.color}`);
   return top;

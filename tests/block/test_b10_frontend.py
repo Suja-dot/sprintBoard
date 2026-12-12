@@ -803,7 +803,6 @@ def test_coins_in_topbar_and_shop_at_hallway_start(app):
         ".stairs-down-arrow {",
         ".hall-me.stairs-out {",
         ".shop-hall {",
-        ".shop-note {",
         ".shop-stairs {",
     ):
         assert piece in office_css, piece
@@ -1080,11 +1079,13 @@ def test_every_shop_item_has_art():
         "monitor": _table(art, "export const MONITORS"),
     }
     desk_items = _table(art, "export const DESK_ITEMS")
+    trails = _table(art, "export const TRAILS")
     for item in shop.catalog():
         if item.slot in shop.ROOM_SLOTS or item.slot in shop.PET_SLOTS:
             continue  # 교실 상품·애완동물(room-art.js)은 test_every_room_item_has_art
-        if item.slot == "trail":
-            assert f".trail-{item.id} {{" in character_css, item.id
+        if item.slot == "trail":  # 예전 자국은 CSS 도형, 5차(F63) 자국은 픽셀 그림 표(TRAILS)
+            drawn = f".trail-{item.id} {{" in character_css or _has_key(trails, item.id)
+            assert drawn, item.id
         elif item.slot == "desk_color":
             assert f".desk-top.desk-color-{item.id} {{" in office_css, item.id
         else:
@@ -1127,7 +1128,8 @@ def test_pixel_maps_keep_their_width():
     pictures += re.findall(
         r"^\s+\w+: \[(.*?)\],$", _table(desk_part, "export const DESK_ITEMS"), re.M
     )
-    assert len(pictures) == 5 + 18  # 모니터 5, 책상 물건 18 (4차 F55 까지)
+    # 모니터 5, 책상 물건 18 (4차 F55 까지), 모니터 위 8 (5차 F62)
+    assert len(pictures) == 5 + 18 + 8
     for picture in pictures:
         widths = {len(row) for row in re.findall(r'"([^"]+)"', picture)}
         assert len(widths) == 1, picture
@@ -1169,7 +1171,10 @@ def test_desk_items_and_new_work_moods():
 
 
 def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
-    """매점(F35·F36·F39): 셔터·진열대·사기 확인 창, 할인 쪽지, 시즌 리스와 장식(4차 F45)."""
+    """매점(F35·F39): 셔터·진열대·사기 확인 창, 시즌 리스와 장식(4차 F45).
+
+    할인 쪽지는 5차 F58 에서 뺐다.
+    """
     page = login(app.test_client(), "member").get("/shop").get_data(as_text=True)
     for piece in (
         'id="shop-shelf"',
@@ -1178,7 +1183,6 @@ def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
         'id="buy-ok"',
         ">입어 보기</a>",
         'class="shop-shutter"',
-        'id="sale-note"',
         "img/wreath.svg",
     ):
         assert piece in page, piece
@@ -1188,14 +1192,14 @@ def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
     labels += re.findall(r'\[PET_SLOT, "([^"]+)"\]', tabs)
     assert sorted(labels) == sorted(["옷", "모자", "이펙트", "자국", "책상", "애완동물", "교실"])
     for piece in (
-        'const body = buyBody(item)',
+        "const body = buyBody(item)",
         "setTopbarCoins(result.coins)",
         "`${-left}코인 더 필요해요.`",
         'seasonDecor("shop", $("shop-hall"), season)',
         '$("shop-front").classList.add("open")',
     ):
         assert piece in shop_js, piece
-    assert 'seasonDecor("hall", $("doors"), season, hall.page)' in _read(JS_DIR / "lobby.js")
+    assert 'seasonDecor("hall", $("doors"), hall.season, hall.page)' in _read(JS_DIR / "lobby.js")
     assert 'shape-rendering="crispEdges"' in _read(SRC / "static" / "img" / "wreath.svg")
 
 

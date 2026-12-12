@@ -548,14 +548,36 @@ body:has(.note.dragging) .wander .person {
   left: 10%;
 }
 
-/* 모니터 뒷면: 상판 가운데에 서서 앉은 사람의 눈 아래(9째 줄부터)를 가린다. 켜져 있으면 전원 불이 깜박 */
-.desk-top .monitor {
+/* 모니터 뒷면: 상판 가운데에 서서 앉은 사람의 눈 아래(9째 줄부터)를 가린다. 켜져 있으면 전원 불이 깜박.
+   모니터는 .monitor-slot 안에 서고, 그 윗변에 모니터 위 장식(5차 F62)이 얹힌다 */
+.desk-top .monitor-slot {
   position: absolute;
   left: 50%;
   bottom: calc(100% - var(--cell));
+  line-height: 0;
+  transform: translateX(-50%);
+}
+
+.desk-top .monitor {
+  display: block;
   width: calc(var(--cell) * var(--cells, 12));
   height: auto;
-  transform: translateX(-50%);
+}
+
+/* 모니터 위 장식: 책상 물건의 반쯤(그림 칸 0.45), 맨 아랫줄 테두리가 모니터 윗변 테두리와 겹치게 앉는다.
+   모니터 윗변은 앉은 사람의 눈 바로 아래라, 눈을 가리지 않게 오른쪽 귀퉁이에 살짝 걸쳐 앉힌다.
+   모니터 2대는 넓어서 오른쪽 모니터의 바깥쪽 위에 */
+.monitor-slot .desk-item.desk-topper {
+  --topper-cell: calc(var(--cell) * 0.45);
+
+  position: absolute;
+  right: calc(var(--cell) * -1.5);
+  bottom: calc(100% - var(--topper-cell));
+  width: calc(var(--topper-cell) * var(--cells));
+}
+
+.monitor-slot-monitor_two .desk-item.desk-topper {
+  right: var(--cell);
 }
 
 /* 내 책상 색 (F38): 상판의 나무색 토큰만 바꾼다 */
@@ -579,14 +601,17 @@ body:has(.note.dragging) .wander .person {
   --wood-dark: var(--desk-black-dark);
 }
 
-/* 책상 위 물건 (F38): 왼쪽 끝(장식·먹을 것)과 오른쪽 끝(마실 것·피규어). 칸 크기는 캐릭터와 같다 */
+/* 책상 위 물건 (F38): 왼쪽 끝(장식·먹을 것)과 오른쪽 끝(마실 것·피규어).
+   그림 칸은 캐릭터 칸의 60%(5차 F61: 캐릭터와 같은 칸이면 컵이 모니터의 반만 해 보였다) */
 .desk-items {
+  --item-cell: calc(var(--cell) * 0.6);
+
   position: absolute;
   z-index: 1;  /* 모니터 두 대처럼 넓어도 모니터 앞에 놓인다 */
   bottom: calc(100% - var(--cell));
   display: flex;
   align-items: flex-end;
-  gap: var(--cell);
+  gap: var(--item-cell);
 }
 
 .desk-items-left {
@@ -599,7 +624,7 @@ body:has(.note.dragging) .wander .person {
 
 .desk-item {
   display: block;
-  width: calc(var(--cell) * var(--cells));
+  width: calc(var(--item-cell, var(--cell)) * var(--cells));
   height: auto;
   overflow: visible;
 }
@@ -621,6 +646,19 @@ body:has(.note.dragging) .wander .person {
 
 .desk-item .steam-b {
   animation: frame-b 1.2s steps(1) infinite;
+}
+
+/* 꼬마전구(5차 F62): 전구 색 두 프레임이 번갈아 */
+.desk-item .blink-b {
+  opacity: 0;
+}
+
+.desk-item .blink-a {
+  animation: frame-a 1s steps(1) infinite;
+}
+
+.desk-item .blink-b {
+  animation: frame-b 1s steps(1) infinite;
 }
 
 /* 피규어가 가끔 고개를 까딱 (모션 figure) */
@@ -1391,6 +1429,13 @@ body:has(.note.dragging) .wander .person {
   height: auto;
 }
 
+/* 크리스마스 시즌 (5차 F57): 첫머리를 눈사람 너비만큼 넓혀 눈사람이 계단 오른쪽 자기 자리에 선다.
+   문 자리·한 쪽 문 수·사람 걷는 범위가 모두 --hall-start 를 읽으므로 문들이 그만큼 오른쪽에서 시작한다.
+   lobby.js 가 숫자로 읽으므로 calc 없이 적는다 (계단 7.5rem + 눈사람 자리 3.5rem) */
+.hallway.season-christmas {
+  --hall-start: 11rem;
+}
+
 /* 오른쪽 화살표는 나가는 화살표 그림을 좌우로 뒤집어 쓴다 */
 .hall-next img {
   transform: scaleX(-1);
@@ -1429,9 +1474,11 @@ body:has(.note.dragging) .wander .person {
   width: var(--hall-start);
 }
 
+/* 계단은 첫머리 왼쪽에 제 너비(계단참 + 6단)만큼만. 시즌에 첫머리가 넓어지면 오른쪽에 눈사람 자리가 남는다 */
 .hall-stairs {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
+  width: calc(var(--landing) + 6 * var(--stair-run));
   display: flex;
   flex-direction: row-reverse;
   color: var(--ink);
@@ -1734,6 +1781,10 @@ a.classroom-door:focus-visible .door-slide {
   --hall-row: 21rem;
   --hall-floor: 3.5rem;
   --front-width: 22rem;
+  --prop-cell: 0.25rem;  /* 매점 설비 그림 칸 하나 (5차 F59) */
+  --prop-gap: 0.75rem;
+  --vending-width: calc(16 * var(--prop-cell));
+  --bins-width: calc(29 * var(--prop-cell));
 
   position: relative;
   height: var(--hall-row);
@@ -1830,41 +1881,6 @@ a.classroom-door:focus-visible .door-slide {
   color: var(--accent-deep);
 }
 
-/* 테이프로 붙인 쪽지 (오늘의 할인) */
-.shop-note {
-  position: absolute;
-  top: 60%;
-  left: 50%;
-  margin: 0;
-  padding: 0.5em 1.1em;
-  background: var(--white);
-  font-family: var(--font-title);
-  font-size: var(--fs-4);
-  white-space: nowrap;
-  box-shadow: var(--pixel-outline);
-  transform: translateX(-50%) rotate(-3deg);
-}
-
-.shop-note::before,
-.shop-note::after {
-  content: "";
-  position: absolute;
-  top: -0.45em;
-  width: 1.6em;
-  height: 0.7em;
-  background: rgb(255 226 122 / 85%);
-}
-
-.shop-note::before {
-  left: -0.5em;
-  transform: rotate(-20deg);
-}
-
-.shop-note::after {
-  right: -0.5em;
-  transform: rotate(20deg);
-}
-
 /* 시즌 리스 (F39): 간판 왼쪽 (글자를 가리지 않게) */
 .shop-wreath {
   position: absolute;
@@ -1874,7 +1890,8 @@ a.classroom-door:focus-visible .door-slide {
   height: auto;
 }
 
-/* 셔터 칸 (그림 64×48 도트 중 x 10~53, y 21~45): 안쪽 선반 위로 셔터가 말려 올라간다 */
+/* 판매 창구 (5차 F58). 셔터 칸 (그림 64×48 도트 중 x 10~53, y 21~45 = 44×25칸) 안에 뒤에서부터
+   벽 선반(상품 두 줄) → 매점 아주머니(가슴 위만 보임) → 매대(창 아래 40%) → 셔터 순서로 겹친다 */
 .shop-window {
   position: absolute;
   top: 43.75%;
@@ -1884,47 +1901,43 @@ a.classroom-door:focus-visible .door-slide {
   overflow: hidden;
 }
 
-/* 안쪽: 크림색 벽에 나무 선반 셋 (윗면 27.6%·58.9%·92%), 선반마다 과자·음료·컵라면·우유·사탕·삼각김밥 그림 줄 (F52) */
+/* 뒤 벽: 크림색 벽에 나무 선반 둘 (윗면 30%·60%), 선반마다 과자·음료·컵라면·우유·사탕·삼각김밥 그림 줄 */
 .shop-inside {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(var(--wood) 0 0) 0 30% / 100% 8% no-repeat,
-    linear-gradient(var(--wood) 0 0) 0 64% / 100% 8% no-repeat,
-    linear-gradient(var(--wood) 0 0) 0 100% / 100% 8% no-repeat,
+    linear-gradient(var(--wood) 0 0) 0 33% / 100% 5% no-repeat,
+    linear-gradient(var(--wood) 0 0) 0 68% / 100% 5% no-repeat,
     var(--cream);
 }
 
 .snack-row {
   position: absolute;
-  left: 3%;
-  right: 3%;
+  left: 2%;
+  right: 2%;
   display: flex;
   align-items: flex-end;
-  justify-content: space-around;
+  justify-content: space-between;
   height: 24%;
 }
 
 .snack-row:nth-child(1) {
-  bottom: 72.4%;
+  bottom: 69%;
 }
 
 .snack-row:nth-child(2) {
-  bottom: 41.1%;
-}
-
-.snack-row:nth-child(3) {
-  bottom: 8%;
+  bottom: 37%;
 }
 
 .shop-goods {
-  width: 9%;
+  width: 8%;
   height: auto;
 }
 
 /* 셔터: 그림의 셔터 줄(밝음·중간·어두움)을 그대로. 열리면 위로 말려 올라가 한 줄만 남는다 */
 .shop-shutter {
   position: absolute;
+  z-index: 3;
   inset: 0;
   background: repeating-linear-gradient(180deg, var(--shutter-light) 0 4%, var(--steel) 4% 8%, var(--shutter-dark) 8% 12%);
   box-shadow: inset 0 calc(var(--px) * -1) 0 0 var(--ink);
@@ -1935,29 +1948,13 @@ a.classroom-door:focus-visible .door-slide {
   transform: translateY(-92%);
 }
 
-/* 오늘의 할인 쪽지 (F36): 차양 오른쪽에 매달린다 */
-.shop-note.sale-note {
-  top: 24%;
-  left: 78%;
-  color: var(--danger);
-  font-size: var(--fs-2);
-  transform: translateX(-50%) rotate(4deg);
-}
-
-/* 가게 앞 가판대 (F52): 셔터 칸 오른쪽 앞 바닥에 서고, 매점 아주머니는 그 뒤에서 가슴 위만 보인다.
-   고개 까딱(앞모습 머리가 한 칸 내려갔다 올라옴)과 가끔 손 흔들기(만세 모습으로 잠깐 바꿈)는 두 장을 CSS 로 번갈아 */
-.shop-stand {
-  position: absolute;
-  right: 4%;
-  bottom: -1rem;
-  z-index: 1;
-  width: 30%;
-  pointer-events: none;
-}
-
+/* 매대: 창 너비 전체, 아래에 붙는다 (그림 44×10칸 = 창 높이의 40%) */
 .shop-counter {
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  left: 0;
   line-height: 0;
 }
 
@@ -1966,12 +1963,15 @@ a.classroom-door:focus-visible .door-slide {
   height: auto;
 }
 
+/* 매점 아주머니: 창 안쪽 가운데, 매대 뒤에 서서 가슴 위만 보인다.
+   고개 까딱(앞모습 머리가 한 칸 내려갔다 올라옴)과 가끔 손 흔들기(만세 모습으로 잠깐 바꿈)는 두 장을 CSS 로 번갈아 */
 .shop-keeper {
   position: absolute;
-  bottom: 62%;
+  z-index: 1;
+  bottom: 15%;
   left: 50%;
   display: grid;
-  width: 46%;
+  width: 24%;
   transform: translateX(-50%);
 }
 
@@ -1994,9 +1994,10 @@ a.classroom-door:focus-visible .door-slide {
   animation: keeper-wave-off 9s steps(1) infinite;
 }
 
+/* 머리는 SVG 안이라 1px = 그림 칸 하나 (화면 픽셀 토큰 --px 를 쓰면 몇 칸씩 움직인다) */
 @keyframes keeper-nod {
   50% {
-    transform: translateY(var(--px));
+    transform: translateY(1px);
   }
 }
 
@@ -2020,12 +2021,12 @@ a.classroom-door:focus-visible .door-slide {
   }
 }
 
-/* 사고 나면 아주머니 머리 위에 '고마워요!' 말풍선 2초 */
+/* 사고 나면 아주머니 머리 위에 '고마워요!' 말풍선 2초. 창은 넘친 것을 잘라서 말풍선은 가게 층에 둔다 */
 .keeper-bubble {
   position: absolute;
-  bottom: calc(100% + 2.5rem);
+  bottom: 36%;
   left: 50%;
-  z-index: 2;
+  z-index: 4;
   padding: 0.2em 0.6em;
   background: var(--white);
   font-family: var(--font-title);
@@ -2043,6 +2044,55 @@ a.classroom-door:focus-visible .door-slide {
   width: calc(var(--px) * 2);
   height: calc(var(--px) * 2);
   background: var(--ink);
+}
+
+/* 매점 설비 (5차 F59): 벽 쪽 바닥에 계단 — 전자레인지 장 — 가게 — 자판기 — 휴지통 (시즌이면 그 오른쪽에 트리·눈사람).
+   칸 하나 = --prop-cell. 자리는 가게 폭(--front-width)을 기준으로 계산한다 */
+.shop-props {
+  pointer-events: none;
+}
+
+.shop-prop {
+  position: absolute;
+  bottom: calc(var(--hall-floor) - 0.5rem);
+  line-height: 0;
+}
+
+.shop-prop-art {
+  width: calc(var(--cells) * var(--prop-cell));
+  height: auto;
+}
+
+.prop-slot-microwave {
+  right: calc(50% + var(--front-width) / 2 + var(--prop-gap));
+}
+
+.prop-slot-vending {
+  left: calc(50% + var(--front-width) / 2 + var(--prop-gap));
+}
+
+.prop-slot-bins {
+  left: calc(50% + var(--front-width) / 2 + var(--prop-gap) * 1.5 + var(--vending-width));
+}
+
+/* 자판기 단추·전자레인지 숫자: 두 장을 번갈아 깜박 */
+.prop-light-b {
+  opacity: 0;
+}
+
+.prop-light-a {
+  animation: frame-a 1.4s steps(1) infinite;
+}
+
+.prop-light-b {
+  animation: frame-b 1.4s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prop-light-a,
+  .prop-light-b {
+    animation: none;
+  }
 }
 
 /* 시즌 장식 (F45): 누를 수 없고 화면 읽기 도구도 읽지 않는다. 칸 하나 = --deco-cell */
@@ -2121,20 +2171,21 @@ a.classroom-door:focus-visible .door-slide {
   --room-cell: var(--deco-cell);
 }
 
+/* 복도 눈사람 (5차 F57): 첫머리 안, 계단참 오른쪽 자기 자리 (첫 문과 겹치지 않는다) */
 .xmas-snowman.by-stairs {
   --deco-cell: 0.2rem;
 
   position: absolute;
+  right: 0.15rem;
   bottom: calc(var(--hall-floor) - 1rem);
-  left: calc(100% + 0.25rem);
   line-height: 0;
 }
 
-/* 매점: 가게 오른쪽 바닥에 트리와 눈사람, 차양 아래 가랜드 */
+/* 매점: 가게 오른쪽(자판기·휴지통 다음) 바닥에 트리와 눈사람, 차양 아래 가랜드 */
 .shop-xmas {
   position: absolute;
   bottom: calc(var(--hall-floor) - 1.25rem);
-  left: calc(50% + var(--front-width) / 2 + 0.75rem);
+  left: calc(50% + var(--front-width) / 2 + var(--prop-gap) * 2.5 + var(--vending-width) + var(--bins-width));
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
@@ -2195,6 +2246,11 @@ a.classroom-door:focus-visible .door-slide {
 .shop-shelf .mode-tab {
   flex: none;
   white-space: nowrap;
+}
+
+/* 고른 칸 탭 (5차 F60): 양옆·위 검은 줄 없이 노란 바탕만 (탭 줄 아래 선은 그대로) */
+.shop-shelf .mode-tab[aria-selected="true"] {
+  box-shadow: none;
 }
 
 /* 탭 단추는 16×16 픽셀 아이콘 (F53): 이름은 aria-label·title, 누르는 칸은 44px 이상 */
@@ -2306,10 +2362,24 @@ a.classroom-door:focus-visible .door-slide {
   width: 2.2em;
 }
 
+/* 넓은 자국(별똥별 등)이 많아도 캐릭터는 칸 안에 남게 오른쪽에 붙이고 넘친 왼쪽 자국은 자른다 (5차 F64) */
 .trail-still {
   display: flex;
   align-items: flex-end;
+  justify-content: flex-end;
   gap: 0.3em;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.trail-still > svg.char {
+  flex: none;
+}
+
+.trail-still .trail-sample {
+  min-width: 0;
+  overflow: hidden;
+  justify-content: flex-end;
 }
 
 .shelf-art .trail-still > svg.char,
@@ -2395,7 +2465,10 @@ a.classroom-door:focus-visible .door-slide {
   box-shadow: var(--pixel-outline);
 }
 
-.buy-preview svg.char {
+/* 입는 것 미리보기만 크게. 책상 미리보기(.desk) 안의 캐릭터·모니터·책상 물건은 교실 책상 규칙을 따른다
+   (예전에는 이 규칙이 모니터·컵까지 5rem 으로 키워 앉은 캐릭터를 가렸다, 5차 F61 확인 중 발견).
+   :where 로 감싸 우선순위를 그대로 둔다 — 자국 미리보기(.trail-walker·.trail-still)의 작은 캐릭터 규칙이 이겨야 한다 */
+.buy-preview svg.char:where(:not(.desk *)) {
   width: 5rem;
   height: auto;
 }
@@ -2431,6 +2504,10 @@ a.classroom-door:focus-visible .door-slide {
     --hall-start: 5.5rem;
   }
 
+  .hallway.season-christmas {
+    --hall-start: 8rem;  /* 계단 5.5rem + 작은 눈사람 자리 2.5rem */
+  }
+
   .classroom {
     gap: 1.25rem;
     padding: 0 0.5rem calc(var(--hall-floor) + var(--door-lift));
@@ -2461,7 +2538,7 @@ a.classroom-door:focus-visible .door-slide {
   /* 좁은 화면: 가게를 조금 작게, 왼쪽 계단과 겹치지 않게 오른쪽으로 */
   .shop-hall {
     --hall-row: 17rem;
-    --front-width: 15rem;
+    --front-width: 12rem;  /* 5차 F59: 계단과 가게 사이에 자판기·휴지통·트리·눈사람이 들어가게 */
   }
 
   .shop-front {
@@ -2502,18 +2579,44 @@ a.classroom-door:focus-visible .door-slide {
     --deco-cell: 0.14rem;
   }
 
+  /* 좁은 화면의 매점 설비 (5차 F59): 전자레인지 장은 빼고 자판기·휴지통을 작게, 가게 왼쪽(계단과 가게 사이)에.
+     트리와 눈사람은 그 왼쪽 */
+  .shop-hall {
+    --prop-cell: 0.09rem;
+    --prop-gap: 0.15rem;
+    --bins-width: calc(29 * 0.07rem);
+  }
+
+  .prop-slot-bins {
+    --prop-cell: 0.07rem;
+  }
+
+  .prop-slot-microwave {
+    display: none;
+  }
+
+  .prop-slot-vending {
+    left: auto;
+    right: calc(0.75rem + var(--front-width) + var(--prop-gap));
+  }
+
+  .prop-slot-bins {
+    left: auto;
+    right: calc(0.75rem + var(--front-width) + var(--prop-gap) * 2 + var(--vending-width));
+  }
+
   .shop-xmas {
     left: auto;
-    right: calc(var(--front-width) + 1rem);
-    gap: 0.25rem;
+    right: calc(0.75rem + var(--front-width) + var(--prop-gap) * 3 + var(--vending-width) + var(--bins-width));
+    gap: 0.15rem;
   }
 
   .shop-xmas .room-art {
-    --room-cell: 0.13rem;
+    --room-cell: 0.1rem;
   }
 
   .shop-xmas .by-tree .room-art {
-    --room-cell: 0.1rem;
+    --room-cell: 0.075rem;
   }
 
   .buy-body {
@@ -2664,14 +2767,26 @@ a.classroom-door:focus-visible .door-slide {
   animation-delay: -0.4s;
 }
 
+/* 갸웃 (5차 F65): 머리만 한 칸 왼쪽 → 가만 → 한 칸 오른쪽·아래(목과 겹치게) → 가만.
+   SVG 안이라 1px = 그림 칸 하나. 위로는 올리지 않는다(목과 몸 사이가 떠 보인다) */
 @keyframes head-tilt {
   0%,
-  45% {
-    transform: translateX(calc(var(--px) * -1));
+  34% {
+    transform: translateX(-1px);
+  }
+
+  35%,
+  49% {
+    transform: none;
   }
 
   50%,
-  95% {
-    transform: translate(var(--px), var(--px));
+  84% {
+    transform: translate(1px, 1px);
+  }
+
+  85%,
+  100% {
+    transform: none;
   }
 }

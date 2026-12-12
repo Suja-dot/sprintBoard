@@ -25,12 +25,22 @@ export function whereTag(item, data) {
   return count ? el("span", { class: "shelf-where", text: `${count}곳에 있음` }) : null;
 }
 
-// 교실 칸: 소제목마다 카드
+// 교실 칸: 소제목마다 카드. 시즌 상품은 칸 묶음 위에 '🎄 시즌' 묶음으로 따로 맨 위에 (5차 F60)
+const SEASON_SECTION = "🎄 시즌";
+
+function section(title, items, card) {
+  return items.length ? [el("h3", { class: "shelf-section", text: title }), ...items.map(card)] : [];
+}
+
+// 시즌 상품과 일반 상품으로 나눈다 (5차 F60, 같은 무리 안은 데이터 순서 그대로)
+export function splitSeason(items) {
+  return [items.filter((item) => item.season), items.filter((item) => !item.season)];
+}
+
 export function roomShelf(items, card) {
-  return ROOM_SECTIONS.flatMap(([key, title]) => {
-    const mine = items.filter((item) => roomSection(item) === key);
-    return mine.length ? [el("h3", { class: "shelf-section", text: title }), ...mine.map(card)] : [];
-  });
+  const [seasonal, regular] = splitSeason(items);
+  return [...section(SEASON_SECTION, seasonal, card),
+    ...ROOM_SECTIONS.flatMap(([key, title]) => section(title, regular.filter((item) => roomSection(item) === key), card))];
 }
 
 function renderCoats(item, onVariant) {

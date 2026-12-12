@@ -67,3 +67,13 @@ def test_legacy_preset_becomes_same_look():
     )
     animal = look_from_preset("kitty", COLORS, "ribbon")
     assert (animal["base"], animal["hair"], animal["hat"]) == ("cat", "none", "ribbon")
+
+
+def test_monitor_topper_slot():
+    # 5차 F62: 모니터 위 칸은 산 topper 만, 빠지면 없음
+    assert check_desk({}, set())["topper"] == "none"
+    assert check_desk({"topper": "topper_duck"}, {"topper_duck"})["topper"] == "topper_duck"
+    with pytest.raises(ValidationError):
+        check_desk({"topper": "topper_duck"}, set())
+    with pytest.raises(ValidationError):
+        check_desk({"topper": "coffee"}, {"coffee"})

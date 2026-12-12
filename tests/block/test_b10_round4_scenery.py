@@ -90,9 +90,12 @@ def test_hall_fixes_page_number_door_and_stairs_arrow(app):
 
 
 def test_shop_stand_keeper_and_snack_shelves(app):
-    """F52: 가판대 뒤 매점 아주머니(NPC 모습), 진열장은 상품 그림 줄, 사면 '고마워요!'."""
+    """F52: 매점 아주머니(NPC 모습)와 매대, 진열장은 상품 그림 줄, 사면 '고마워요!'.
+
+    5차 F58 부터 가판대(#shop-stand)는 없고 아주머니·매대는 창 안쪽에 있다(test_b10_round5_shop).
+    """
     page = login(app.test_client(), "member").get("/shop").get_data(as_text=True)
-    for piece in ('id="shop-stand"', 'id="shop-keeper"', 'id="shop-counter"', 'id="keeper-bubble"'):
+    for piece in ('id="shop-keeper"', 'id="shop-counter"', 'id="keeper-bubble"'):
         assert piece in page, piece
     shop_js = _read(JS_DIR / "shop.js")
     for piece in (
