@@ -65,7 +65,8 @@ def test_every_trail_is_a_flying_pixel_sprite():
 def test_walk_flings_marks_behind_the_walker():
     """F72: 걷는 방향 반대쪽 뒤에 놓고, 흩날림은 CSS 변수로(CSSOM). 간격·수명·최대는 미정 55."""
     walk = read(JS_DIR / "walk.js")
-    constants = ("TRAIL_EVERY_MS = 150", "TRAIL_LIFE_MS = 700", "TRAIL_MAX = 10",
+    constants = ("TRAIL_GAP_REM = 0.8", "TRAIL_MIN_MS = 150", "TRAIL_MAX_MS = 400",
+                 "TRAIL_LIFE_MS = 700", "TRAIL_MAX = 10",
                  "BEHIND_REM = 0.6", "DRIFT_REM = 1.2")
     for constant in constants:
         assert f"const {constant};" in walk, constant
@@ -75,6 +76,17 @@ def test_walk_flings_marks_behind_the_walker():
     assert "trail-${TRAILS[kind]?.motion" in walk
     assert 'const small = count % 2 ? "" : " trail-small";' in walk  # 날린 수로 둘에 하나
 
+
+
+def test_trail_spacing_follows_distance_walked():
+    """7차 추가 2 F77: 고정 시간 대신 걸은 거리마다, 0.15~0.4초로 묶는다. 잔상은 제 간격 그대로."""
+    walk = read(JS_DIR / "walk.js")
+    assert "TRAIL_EVERY_MS" not in walk
+    every = walk[walk.index("function trailEveryMs(speed) {") :]
+    every = every[: every.index("\n}\n")]
+    assert "(TRAIL_GAP_REM * remPx()) / speed" in every
+    assert "Math.min(TRAIL_MAX_MS, Math.max(TRAIL_MIN_MS, everyMs))" in every
+    assert "ghost ? GHOST.everyMs : trailEveryMs(length / duration)" in walk
 
 def test_afterimage_is_an_own_color_copy_sliding_back():
     """7차 추가 F76: 제 색 그대로 지나간 자리에, 넷까지 0.44초, 뒤로 밀리며 옅어진다."""

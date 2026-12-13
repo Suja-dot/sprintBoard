@@ -6,8 +6,12 @@ import { TRAILS } from "./look-art.js";
 
 const STEP_MS = 150;
 const SPEED_REM_PER_S = 3.2;
-// 걸음 자국(F37 · 7차 F72): 걷는 동안 이만큼마다 발 뒤쪽에 하나 날리고, 0.7초 뒤 지운다. 한 사람 최대 10개
-const TRAIL_EVERY_MS = 150;
+// 걸음 자국(F37 · 7차 F72): 걷는 동안 발 뒤쪽에 하나씩 날리고, 0.7초 뒤 지운다. 한 사람 최대 10개.
+// 7차 추가 2(F77): 시간 대신 걸은 거리 0.8rem 마다 찍어 빠르기와 상관없이 사이가 고르게. 다만 0.15초보다 자주
+// (빠른 복도)·0.4초보다 드물게(느린 걸음, 그보다 드물면 0.7초 수명 안에 자국이 거의 안 보인다) 찍지 않는다
+const TRAIL_GAP_REM = 0.8;
+const TRAIL_MIN_MS = 150;
+const TRAIL_MAX_MS = 400;
 const TRAIL_LIFE_MS = 700;
 const TRAIL_MAX = 10;
 // 흩날림 (rem): 발밑에서 걷는 반대쪽으로 BEHIND 뒤·LIFT 위에서 생겨, 뒤쪽으로 DRIFT 만큼 날린다. 옆으로는 조금씩 흔들린다
@@ -126,6 +130,12 @@ function dropMark(node, kind, at, trail) {
   }, lifeMs);
 }
 
+// 걸은 거리 TRAIL_GAP_REM 마다 하나가 되는 간격(ms). speed 는 px/ms
+function trailEveryMs(speed) {
+  const everyMs = (TRAIL_GAP_REM * remPx()) / speed;
+  return Math.min(TRAIL_MAX_MS, Math.max(TRAIL_MIN_MS, everyMs));
+}
+
 // 입은 걸음 자국(캐릭터 SVG 의 data-trail)이 있으면 걷는 동안 지나간 자리에 찍는다. 멈추는 함수를 돌려준다
 function leaveTrail(node, path, duration) {
   const kind = node.querySelector(":scope > svg.char")?.dataset.trail;
@@ -140,7 +150,7 @@ function leaveTrail(node, path, duration) {
     const progress = Math.min(1, (performance.now() - started) / duration);
     const point = { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress };
     dropMark(node, kind, { point, dir }, options);
-  }, ghost ? GHOST.everyMs : TRAIL_EVERY_MS);
+  }, ghost ? GHOST.everyMs : trailEveryMs(length / duration));
   return () => clearInterval(timer);
 }
 
