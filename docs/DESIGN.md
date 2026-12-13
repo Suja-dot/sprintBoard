@@ -531,6 +531,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 셋째 묶음(F63): `look-art.js` 에 옷 10·모자 11·이펙트 14(2~3프레임 그룹)·자국 14 그림, `character.css` 에 새 `.trail-<id>` 모양(CSS 도형 또는 작은 픽셀 그림). 움직임 줄이기 규칙은 지금 이펙트·자국 규칙을 그대로 탄다.
   - 자국 미리보기(F64): `walk.js` 의 `stepTo(node, from, to, speed, trail = {})` — `trail.lifeMs`(기본 지금 600)·`trail.max`(기본 지금 값)를 `leaveTrail`·`dropMark` 에 넘긴다. `shop-art.js` 의 `walkAcross` 는 `{lifeMs: 한 번 건너는 시간, max: 24}` 를 넘긴다. `character.css` 의 `.trail-stage .trail-mark` 는 카드 글자 크기를 따르는 `em` 크기(발 너비쯤)이고 사라지는 시간은 CSS 변수 `--trail-life` 로 같게 맞춘다. 잔상은 지금처럼 그림 너비.
   - 갸웃(F65): office.css `@keyframes head-tilt` 을 `0–35% translateX(-1px)` → `35–50% 0` → `50–85% translate(1px, 1px)` → `85–100% 0` 으로(SVG 안이라 1px = 그림 칸 하나, 위로는 올리지 않음).
+- (2026-12-13 6차 피드백) 서버(B8·B20·B9)는 바뀌지 않는다 — 화면(B10)만.
+  - 책상 물건 실제 크기(F66, `look-art.js`·`character.js`·`office.css`): `look-art.js` 에 `DESK_ITEM_HEIGHT`(물건 id → 모니터 칸 단위 높이, 미정 50 의 표)를 둔다. `drawDeskItem` 은 그림 줄 수로 나눈 비율을 SVG 에 CSS 변수 `--item-scale`(CSSOM `style.setProperty`, CSP 그대로)로 단다. `office.css` 는 책상 안의 물건(`.desk-items .desk-item`, `.monitor-slot .desk-topper`) 너비를 `var(--cell) * var(--item-scale) * var(--cells)` 로 — 일괄 `--item-cell`(F61)·`--topper-cell`(F62)을 지운다. 표에 없는 id 는 예전 60% 비율. 물건 사이 간격은 고정 `calc(var(--cell) * 0.5)`. 진열대 카드(`.shelf-art`)·꾸미기 고르기 칸(`.choice-grid`)의 그림 규칙은 그대로(그쪽이 더 구체적인 선택자). 모니터 위 장식의 자리 규칙(오른쪽 귀퉁이)은 그대로이고 크기만 표를 따른다.
+  - 피규어·인형(F67, `look-art.js`): `DESK_ITEMS` 의 `figure_cat`·`figure_duck`·`topper_cat` 지도를 다시 그린다(가로 8~10칸). 피규어 둘은 맨 아래 두 줄이 받침대(`K` 밝은 회색 윗면 + `D` 어두운 옆면), 몸에 밝은 면 한 줄. 새 색이 필요하면 `ART_COLORS` 에 글자를 더한다(지금 글자와 겹치지 않게).
+  - 사기 창(F68, `shop.js`): `fillBuy` 의 `#buy-left` 를 막힘 안내가 없으면 `내 코인 ${coins}` 로, 모자라면 `#buy-ok` 의 글을 `코인이 모자라요`(아니면 `사기`)로 바꾸고 disabled. 산 뒤(`buy()`)의 '○코인에 샀어요!' 는 그대로.
+  - 내 정보 한 장(F69, `account.html`·`account.js`·`base.css`·`office.html`): 카드 하나에 `<dl class="account-rows">` — 줄마다 `dt`(이름표)·`dd`(값)·연필 단추(`button.edit-pencil`, 안에 8×8 도트 연필 `<svg>`, `aria-label="이름 고치기"` 등, `aria-expanded`). 연필을 누르면 그 줄 아래 숨겨 둔 `<form>`(지금 쓰는 name·password·email 폼과 입력 id 그대로)이 열리고 값 줄은 숨는다. 다른 줄을 열면 열린 줄은 닫히고 입력은 비운다. `취소`·Esc 로 닫는다. 저장하면 지금 API(`PUT /api/me/name`·`/password`·`/email`) 그대로 부르고, 값 줄을 새 값으로 바꾼 뒤 닫는다. 오류는 그 폼 안 `.error-text`. AI 키 카드(`#ai-key`)와 `account.js` 의 키 함수들을 지운다(서버 API 는 남김, 미정 51). `office.html` 의 `#organize-key-hint`·`#minutes-key-hint` 는 링크 없이 'AI 정리를 쓸 수 없어 한 줄을 할 일 하나로 나눠요' 같은 글로.
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -690,6 +695,10 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | F63 상품 셋째 묶음 | B20(데이터), B10 |
 | F64 걸음 자국 미리보기 | B10 |
 | F65 갸웃거리기 | B10 |
+| F66 책상 물건 실제 크기 | B10 |
+| F67 피규어·인형 다시 그리기 | B10 |
+| F68 사기 창 코인 | B10 |
+| F69 내 정보 한 장 | B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -760,11 +769,16 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | Block | B8 characters | `tests/block/test_b8_characters.py` | (더함) default_desk 에 topper none, 예전 desk_json(topper 없음)을 읽으면 none, save_desk 의 topper |
 | Block | B20 shop | `tests/block/test_b20_shop.py` | (더함) topper 칸 상품 사기, 옷·모자·이펙트·자국 칸이 21개씩 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) shop.html 에 `#sale-note`·`#shop-stand` 없음·아주머니와 매대가 `.shop-window` 안·설비 셋, shop.js 에 할인 개수 글 없음·`shelfOrder`, 진열대 고른 탭에 옆줄 그림자 없음, `.desk-item` 이 `--item-cell`, 새 상품·topper id 가 그림 표에, `NO_DESK` 의 topper, `stepTo` 의 trail 선택값·`.trail-stage .trail-mark`, `head-tilt` 에 `var(--px)` 없음, 눈사람이 계단 칸 밖으로 걸치는 규칙 없음, 새 움직임의 reduced-motion |
+| Block | B10 frontend (6차) | `tests/block/test_b10_round6.py` (새) | 높이 표에 `DESK_ITEMS` 의 모든 id·스탠드 ≥ 11·`drawDeskItem` 이 `--item-scale` 을 닮·office.css 에 `--item-cell`·`--topper-cell` 없음, 피규어 둘의 받침대 줄·세 그림 줄 길이 고름, shop.js 에 `남아요` 없고 `내 코인`·`코인이 모자라요`, account.html 카드 하나·`#ai-key` 없음·연필 단추 셋(aria-label)·account.js 에 `/api/me/ai-key` 없음, office.html 에 `#ai-key` 링크 없음 |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5_desk.py` | (바꿈) AI 키 화면 시험(account 에 `#ai-key` 있음)은 F69 로 '없음'으로, F61 의 `--item-cell` 시험은 F66 의 높이 표 시험으로 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
+- 6차 화면 확인(Playwright, PROGRESS.md 에 기록): 물건을 다 놓은 책상(모니터 1대·2대) 1440·390, 피규어·인형 확대, 사기 창(살 수 있음·모자람), 내 정보 1440·390(보기·한 줄 고치기·틀린 비밀번호 오류).
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **책상 물건을 다시 일괄 비율로(60% → 80%)** (6차 F66): 컵은 맞아도 스탠드·트리는 여전히 작다. 물건마다 실제 높이가 달라 표로 정하는 쪽을 택했다.
+- **내 정보를 모달 창으로 고치기** (6차 F69): 창을 하나 더 열면 '복잡하다'는 느낌이 남는다. 줄 안에서 바로 고치는 쪽이 짧다.
 - **눈사람을 문보다 앞(z-index 위)에 그리기** (5차 F57): 겹침은 그대로 남고 문 손잡이·창을 가린다. 계단 칸을 넓혀 자리를 주는 쪽을 택했다.
 - **매대를 가게 밖에 그대로 두고 아주머니만 창 안으로** (5차 F58): 가게 앞 바닥이 테이블·사람과 겹쳐 좁은 화면에서 붐빈다(4차 남은 문제). 매대를 창 안 아랫부분에 넣으면 바닥이 비고 실제 학교 매점 창구 모양과도 맞다.
 - **React/Vue SPA + 별도 backend(8006)**: 빌드 도구·Node 의존성이 생기고 터널 주소가 둘이 된다. 화면이 몇 개뿐이라 템플릿 + 순수 JS 로 충분.
