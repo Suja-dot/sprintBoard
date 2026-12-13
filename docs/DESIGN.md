@@ -82,6 +82,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 의존: 없음
 - (2026-12-11 4차) `SCHEMA_VERSION = 14`: `inventory.variant TEXT`, `hall_presence.place`·`browsing` 칸을 더하고(`ALTER TABLE`), `room_items` 의 동물 줄을 `INSERT OR IGNORE INTO inventory(user_id=bought_by, item_id, variant, price_paid, bought_at)` 로 옮긴 뒤 지운다(같은 사람·같은 동물이 둘이면 먼저 산 것). 한 트랜잭션.
 - (2026-12-13 8차 2단계, F87) `SCHEMA_VERSION = 15`: `room_items.pos_x INTEGER`·`pos_y INTEGER`(NULL = 자리 없음)를 더하고(`ALTER TABLE`), 교실마다 놓인 가구 줄을 데이터 파일 순서로 B21 `free_spot` 에 넣어 자리를 채운다(자리가 없으면 넣어 둔 것으로 — 8개 상한이라 64×12 바닥에서는 생기지 않지만 규칙으로 둔다). 바닥재·벽지·러그·넣어 둔 가구는 NULL. 한 트랜잭션.
+- (2026-12-13 8차 3단계, F92) `SCHEMA_VERSION = 16`: `room_items.facing TEXT NOT NULL DEFAULT 'front'`(`front`·`right`·`left`)를 더한다(`ALTER TABLE`, 있던 줄은 모두 앞모습). 한 트랜잭션.
 
 ### B3. accounts
 - 책임: 사용자 가입·로그인 검증·비밀번호 변경·관리자 사용자 관리·로그인 실패 잠금
@@ -381,6 +382,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - (2026-12-12 5차, F62·F63) `DESK_SLOTS` 에 `topper` 를 더한다(데이터 파일 검사의 칸 목록도 이것을 따른다). 상품 줄 57개(미정 46)를 데이터 파일에 더한다. 사기·할인·시즌 규칙은 그대로.
 - (2026-12-13 8차 1단계, F85·F86) `DESK_SLOTS` 에 `side` 를 더한다(데이터 파일 검사 칸 목록도 따른다). 데이터 파일에 책상 옆 가구 4종(미정 58)과 크리스마스 상품 12개(미정 57, `season: "christmas"`)를 더한다. 사기·할인·시즌 규칙은 그대로.
 - (2026-12-13 7차, F72) 데이터 파일의 자국 이름 셋만 바꾼다: `footprints` → `흙먼지`, `snow_steps` → `눈가루`, `puddles` → `물방울`(미정 53). id·값·시즌·가진 것은 그대로.
+- (2026-12-13 8차 3단계, F92) 데이터 파일 가구 줄에 `sides: true`(옆모습 그림이 있어 돌릴 수 있음, 미정 62 의 4종) — `Item.sides: bool`(기본 false). 가구가 아닌 줄에 있으면 시작할 때 SystemExit(지금 `size` 검사처럼).
 
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
 - 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
@@ -424,6 +426,12 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 자리 정하기: `buy_for_room` 과 `set_item(placed=True)` 가 가구를 놓을 때 `free_spot` 으로 `pos_x`·`pos_y` 를 채운다. 자리가 없으면 사기는 넣어 둔 채로(`placed: false`), 꺼내 놓기는 400 '쉼터에 빈자리가 없어요. 다른 가구를 옮기거나 넣어 두세요.'. 넣어 두면 자리를 NULL 로.
   - `move_furniture(conn, actor_id, project_id, moves: list[tuple[str, int, int]]) -> list[dict]` — 한 트랜잭션: `require_participant`(교실 참여자 누구나, 2026-12-13 사용자 결정, 아니면 403) → 모두 그 교실에 **놓인 가구**인지(아니면 400, 없는 id 는 404) → 옮긴 뒤 모습을 `check_layout`(옮긴 것끼리 겹치거나 바닥 밖이면 400) → 옮기지 않은 가구와 겹치면 409 '그사이 다른 사람이 가구를 옮겼어요. 다시 불러올게요.' → 저장, `bump_version` → `decor_of`. 빈 목록·같은 id 두 번은 400.
   - `decor_of` 의 가구 줄에 `x`·`y`·`w`·`d` 를 싣는다(바닥재·벽지·러그는 없음).
+- (2026-12-13 8차 3단계, F92) 가구 옆모습으로 돌리기.
+  - 방향 `FACINGS = ("front", "right", "left")`. 순수 함수(`room_layout.py`): `turned(size: tuple[int, int], facing: str) -> tuple[int, int]` — 옆(`right`·`left`)이면 (깊이, 너비)로 바꾼다. 칸 묶음(`Box`)은 늘 돌린 뒤 크기.
+  - `move_furniture(conn, actor_id, project_id, moves: list[Move])` — `@dataclass(frozen=True) class Move: item_id: str; x: int; y: int; facing: str | None = None`(None 이면 지금 방향 그대로). 검사 순서는 지금 그대로에 더해: 방향이 셋 밖이면 400 '방향은 앞·오른쪽·왼쪽 중 하나예요.', 앞이 아닌데 `sides` 가 없는 가구면 400 '이 가구는 돌릴 수 없어요.'. 겹침·바닥 밖 판정은 돌린 크기로(옮긴 것끼리 400, 그대로 둔 것과 409).
+  - 넣어 두면 자리 NULL 과 함께 방향을 `front` 로. 사기·꺼내 놓기는 늘 앞모습으로 `free_spot`.
+  - `decor_of` 의 가구 줄에 `facing` 을 더하고 `w`·`d` 는 돌린 크기로 싣는다. 판 15 → 16 이주의 `fill_positions` 는 바뀌지 않는다(모두 앞).
+  - 모듈 나누기: 8차 2단계에서 room.py 가 387줄로 '300줄을 넘지 않게'를 넘었으므로, 자리·방향을 다루는 DB 함수(`_box`·`_furniture_boxes`·`_spot_for`·`_set_spot`·`fill_positions`·`_place` 의 자리 부분·`move_furniture`)를 **`src/room_spots.py`**(B21 안, 새 파일)로 옮긴다. 공개 이름은 `room.move_furniture`·`room.fill_positions` 로 그대로 다시 내보내 B2·B9·시험의 import 를 바꾸지 않는다.
 
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
@@ -459,6 +467,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/api/projects/<id>/room` → `room_items` · PATCH `/api/projects/<id>/room/<item_id> {placed?, variant?}` | 교실 꾸미기 창 (F40) |
   | GET `/api/me/room-items` → `{rooms: my_room_items}` (로그인 필요, 2026-12-13 F71) | 내 교실 물건 |
   | (2026-12-13 8차 2단계) PUT `/api/projects/<id>/room/layout {moves: [{item_id, x, y}]}` → `{decor}` (B21 `move_furniture`, 로그인·CSRF, x·y 는 정수만) · 보드 응답 `decor` 의 가구에 `x, y, w, d` | 쉼터 가구 옮기기 (F87) |
+  | (2026-12-13 8차 3단계) 같은 PUT 의 moves 줄에 `facing?`(`front`·`right`·`left`, 글자가 아니면 400) · 보드 응답 decor 가구에 `facing` | 가구 돌리기 (F92) |
   | 보드 응답에 `decor: [{item_id, slot, variant}]` | 교실에 놓인 것 (F41~F44) |
   | (2026-12-11 4차) POST `/api/shop/buy {item_id, variant?}` — 동물은 `variant` 필수, `project_id` 는 교실 칸(가구·바닥·벽·러그)만 · PATCH `/api/me/pets/<item_id> {variant}` · GET `/api/me` 에 `pets` | 애완동물 사기·털색 (F54) |
   | 보드 응답에 `pets: [{owner_id, item_id, variant}]`·`trash_emptied_at` | 따라온 동물·청소부 (F54·F47) |
@@ -602,6 +611,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 상호작용(F89, `wander.js`·`room-art.js`·`room.css`): `USES` 에 미정 60 의 가구를 더하고 `CHOICES` 의 `use` 3 → 5. 새 필드 — `face: true`(둘이 마주 봄: 탁구대·둥근 테이블, `together` 처럼 둘째 사람을 기다림), `chat: true`(둘 다 앉으면 말풍선 점), `inPlace: "walking-side"`(러닝머신: 자리에서 걷는 자세), `then` 은 지금처럼(자판기 → sipping, 냉장고 → eating). 쓰는 중 움직임은 지금 TV·김처럼 가구 노드 `.in-use` + 그림의 `anim` 두 프레임(사물함 문·지구본·선물 흔들림·피아노 음표·탁구공·오락기 화면·러닝머신 벨트). 안락의자는 `TV_WITH` 를 소파와 함께 본다(`["sofa", "armchair"]`). 고양이 `perches` 를 안락의자에.
   - 가구 10종(F90, `room-art.js`·`shop_items.json`): 미정 59 의 그림을 지금 `FURNITURE` 형식(`rows`·`seats`·`perches`·`anim`)으로, 4픽셀 칸에 맞춘 너비. 데이터 파일 가구마다(예전 20종 포함) `size: [w, d]`(미정 61).
   - 바닥과 벽(F91, `room-view.js`): `ROOM_SECTIONS = [["furniture", "가구"], ["floor", "바닥"], ["wall", "벽"], ["deco", "장식"]]`, `roomSection` 은 floor·rug → `floor`, wall → `wall`. 꾸미기 창(`decor.js`)과 매점 교실 칸(`shop-room.js`)이 이 표를 그대로 쓴다.
+- (2026-12-13 8차 3단계, F92) 가구 옆모습으로 돌리기.
+  - 그림(`room-art.js`): 미정 62 의 4종에 `side: { rows, seats?, perches?, anim? }` — 옆모습 너비 = 앞모습 깊이 × 4픽셀(소파 12·안락의자·TV·피아노 8), 세로는 바닥 칸(앞모습 너비 × 4) + 높이. `seats`·`perches` 는 옆모습에서는 `[x, y]` 그림 점(자리가 위아래로 늘어서므로). `왼쪽 보기` 는 같은 그림을 뒤집는다 — `drawFurniture(id, { facing })` 가 옆이면 `side.rows` 로 그리고, 노드에 `facing-left` 클래스면 CSS `transform: scaleX(-1)`(CSSOM·인라인 없음, 픽셀 그대로).
+  - 쉼터(`lounge.js`): 보드 decor 의 `facing`·돌린 `w`·`d` 로 놓는다(그 밖은 그대로). 자리를 재는 `useSpots(piece, art, ok)` 가 옆모습이면 `side` 의 점을 쓰고, 왼쪽 보기는 x 를 거울로(그림 너비 − 1 − x). 앉는 사람이 내려서는 칸은 보는 쪽 옆 칸(같은 줄), 막혔으면 그 자리는 뺀다.
+  - 쓰기(`wander.js`): `USES` 의 소파·안락의자·피아노에 옆모습일 때의 값 `sideways: { pose: "sitting-side", seats? }` — 보는 방향(`facing`)으로 `left` 를 정한다(소파·안락의자는 보는 쪽, 피아노는 건반 쪽을 봄). TV 는 그대로(쓰는 사람 없음, 소파·안락의자에 앉으면 켜짐). 고양이(`pets.js`)는 옆모습 `perches` 로 올라간다.
+  - 옮기기 모드(`lounge-edit.js`·`office.html`): 띠에 `돌리기` 단추(`#lounge-edit-turn`, 44px, 고른 가구가 돌릴 수 있을 때만 켜짐, `aria-label="<이름> 돌리기"`)와 `R` 키. 앞 → 오른쪽 → 왼쪽 → 앞. 그 자리(왼쪽 위 칸 그대로)에서 돌린 크기가 `fits` 하지 않으면 돌리지 않고 띠 오류 칸에 '여기서는 돌릴 수 없어요. 빈 곳으로 옮긴 뒤 돌려 주세요.'. 돌릴 때는 그 노드의 그림만 바꿔 그린다(`drawFurniture` 다시). 저장은 자리나 방향이 바뀐 것만 `{item_id, x, y, facing}`. 가구 `aria-label` 에 방향을 더한다('소파 옮기기, 오른쪽 보기, 가로 3 세로 2').
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -660,6 +674,8 @@ inventory.variant TEXT        -- F54 동물 털색 (동물 말고는 NULL). room
 hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매점에 함께 있기
 -- 판 15 (2026-12-13, 8차 2단계)
 room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리(칸, 64×12). 놓인 가구만, 나머지는 NULL
+-- 판 16 (2026-12-13, 8차 3단계)
+room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'. 넣어 두면 front
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
 - 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
@@ -694,6 +710,7 @@ room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리
 | 상품·시즌 데이터 파일 형식 틀림 | B20 시작 시 | SystemExit + 틀린 줄 |
 | 교실 상품 사기: 그 교실 참여자 아님·교실 안 고름·털색 틀림·그 교실에 이미 있음 (3단계) | B21 | 403·400·400·409, 확인 창 안에 안내, 코인은 안 빠짐 |
 | 넣어 두기·꺼내기 권한 없음, 가구 8·동물 4 넘게 꺼내기 | B21 | 403 '산 사람이나 담당자만 바꿀 수 있어요' / 400 '하나를 넣어 두고 놓아 주세요' |
+| 가구 옮기기·돌리기: 참여자 아님·겹침·바닥 밖·그사이 다른 사람이 옮김·돌릴 수 없는 가구·이상한 방향 (8차 2·3단계) | B21 | 403·400·400·409·400·400, 옮기기 띠 오류 칸(409 는 알림 후 다시 불러와 모드 다시 열기) |
 | 동물 사기·털색: 털색 없음·틀림, 안 가진 동물 털색 바꾸기, 동물을 교실 칸으로 사기 (4차) | B20·B21 | 400·404·400, 확인 창·꾸미기 칸 안에 안내 |
 | 예상 못 한 오류 | B9 errorhandler | 500 + "잠시 후 다시", 로그에 스택 (요청 본문·비밀번호는 로그에 남기지 않음) |
 
@@ -789,6 +806,7 @@ room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리
 | F89 가구 상호작용 더 | B10 |
 | F90 가구 종류 더 | B20·B10 |
 | F91 바닥과 벽 칸 나누기 | B10 |
+| F92 가구 옆모습으로 돌리기 | B2·B20(sides)·B21·B9·B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -878,11 +896,18 @@ room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리
 | Block | B9 web (8차 2단계) | `tests/block/test_b9_web.py` | (더함) PUT `/room/layout` 로그인 401·CSRF 403·x 가 정수 아님 400·성공 응답 decor, 보드 응답 decor 의 x·y |
 | Block | B20 shop (8차 2단계) | `tests/block/test_b20_shop.py` | (더함) 가구 30종 모두 `size` 두 정수(1 ≤ 깊이 ≤ 3, 너비 = 그림 너비 ÷ 4 올림 — room-art.js 에서 읽어 비교), 새 가구 10종 |
 | Block | B10 frontend (8차 2단계) | `tests/block/test_b10_round9.py` (새) | `lounge-grid.js` 의 내보내는 함수(`blockedCells`·`packLayout`·`findPath`·`corners`·`nearestFree`·`useSpots`), wander·pets 에 `levels`·`gates` 없음·`findPath` 씀, `lounge-edit.js` 의 포인터·키보드·`/room/layout`, 옮기기 띠 단추·aria-label, `.lounge-bad`·`.lounge-editing` CSS, `USES` 에 미정 60 가구·자세가 그릴 수 있는 것(`BODY_POSES` 의 이름 또는 서기 `standing`·`front`), 쓰는 중 움직임 가구에 `anim`, `ROOM_SECTIONS` 넷·러그는 바닥, 새 가구 그림 10종 |
+| Unit | room_layout (8차 3단계) | `tests/unit/test_room_layout.py` | (더함) `turned`: 앞은 그대로·오른쪽·왼쪽은 가로·세로 바뀜 |
+| Block | B21 room (8차 3단계) | `tests/block/test_b21_room.py` | (더함) 소파를 오른쪽으로 돌려 저장하면 decor 의 facing·w·d 가 바뀜, facing 없이 옮기면 방향 그대로, `sides` 없는 가구 돌리기 400, 이상한 방향 400, 돌린 크기로 바닥 밖 400·그대로 둔 것과 겹침 409, 넣어 두면 front 로·꺼내면 앞모습 자리 |
+| Block | B2 db (8차 3단계) | `tests/block/test_b2_db.py` | (더함) 판 15 → 16: 있던 가구 줄 facing 'front', 자리 그대로 |
+| Block | B9 web (8차 3단계) | `tests/block/test_b9_web.py` | (더함) PUT `/room/layout` 의 facing 이 글자가 아니면 400, 돌린 응답 decor, 보드 응답 decor 의 facing |
+| Block | B20 shop (8차 3단계) | `tests/block/test_b20_shop.py` | (더함) `sides` 는 가구에만, 미정 62 의 4종, 옆모습 그림이 있고 그 너비 = 깊이 × 4(room-art.js 에서 읽어 비교), 가구 아닌 줄의 `sides` 는 데이터 오류 |
+| Block | B10 frontend (8차 3단계) | `tests/block/test_b10_round10.py` (새) | 4종 `side` 그림(줄 너비 같음), `drawFurniture` 의 facing, `.facing-left` 의 `scaleX(-1)`, 옮기기 띠 `#lounge-edit-turn`·`R` 키·'여기서는 돌릴 수 없어요', 저장 본문에 facing, `USES` 의 `sideways` 자세가 그릴 수 있는 것 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5*.py` | (바꿈) 예전 CSS 도형 자국·이펙트 두 자리(`a`·`b`)·음표 일할 때만을 단언하던 시험은 F72~F74 모양으로 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
 - 8차 1단계 화면 확인(Playwright, PROGRESS.md 에 기록): 옷 21종 × 앞·옆·뒤·걷기·앉기(바꾸기 전·후), 같은 옷 × 색 셋, 모자 21종 × 앞·옆·뒤, 이펙트 21종 × 서 있기·일하기, 걷는 중 자국, 책상 확대(모니터 다섯 × 장식, 책상 옆 가구), 매점 책상·입는 칸·교실 칸 1440·390, 내 캐릭터 색 견본 1440·390.
 - 8차 2단계 화면 확인(Playwright, PROGRESS.md 에 기록): 1440 에서 옮기기 모드(끌기·화살표·겹침 빨간 테두리·저장·취소), 두 브라우저에서 저장 뒤 같은 자리, 사람·동물 30초 걷기 동안 발 자리가 가구 칸 안에 들어가지 않음(스크립트로 재어 0 건), 가구마다 쓰는 모습, 새 가구 10종, 꾸미기 창·매점 바닥·벽 묶음 1440·390, 390 접은 쉼터와 막힌 단추. JS 길 찾기는 자동 시험 대신 화면 스크립트에서 `findPath` 를 불러 막힌 칸을 지나지 않는지 몇 가지 바닥으로 확인한다(위 'JS 자동 시험' 결정 그대로).
+- 8차 3단계 화면 확인(Playwright, PROGRESS.md 에 기록): 1440 옮기기 모드에서 4종 × 앞·오른쪽·왼쪽(단추·R 키), 막힌 자리에서 돌리기 안내, 저장 뒤 다른 사람 화면에 같은 방향, 소파를 TV 쪽으로 돌려 사람이 옆으로 앉는 모습·고양이, 돌린 가구 칸을 30초 걷기 동안 지나지 않음, 390 접은 쉼터에 돌린 가구.
 - 7차 화면 확인(Playwright, PROGRESS.md 에 기록): 이펙트 21종 × 서 있기·일하기 확대(바꾸기 전·후 나란히), 걷는 중 자국 21종·잔상 확대, 교실·매점 카드·꾸미기 미리보기에서 이펙트가 잘리지 않음, 1440·390.
 - 6차 화면 확인(Playwright, PROGRESS.md 에 기록): 물건을 다 놓은 책상(모니터 1대·2대) 1440·390, 피규어·인형 확대, 사기 창(살 수 있음·모자람), 내 정보 1440·390(보기·한 줄 고치기·틀린 비밀번호 오류).
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
@@ -937,6 +962,9 @@ room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리
 - **청소부를 서버 사건으로 보내기** (F47): 폴링 구조에서 `trash_emptied_at` 비교로 같은 정보를 얻는다(F22 와 같은 까닭).
 - **성적 도장을 사람마다** (F48): 미정 41.
 - **0.0.0.0 으로 열고 공유기 포트포워딩**: 사용자 결정(2026-12-04)으로 Cloudflare Tunnel. 서버는 127.0.0.1 에만 묶어 터널 외 경로를 막는다.
+- **왼쪽 보기 그림을 따로 그리기** (F92): 손으로 그리면 빛 방향 등을 맞출 수 있지만 그림이 두 배다. 픽셀 그림이라 거울 뒤집기로 충분하다 (미정 63).
+- **네 방향(뒷모습 포함)** (F92): 뒷모습 그림과 등 돌린 채 쓰는 모습이 더 필요하다. 이번에는 앞·옆 셋만.
+- **CSS 로 그림 돌리기(rotate)** (F92): 정면 그림을 90도 돌리면 옆모습이 아니라 누운 그림이 된다.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
 - `cloudflared` 는 밖으로 나가는 연결만 하는 클라이언트라 포트를 열지 않는다.
