@@ -137,14 +137,11 @@
     var(--sky) 67% 83%, var(--lavender) 83%);
 }
 
-/* --- 쉼터 (F42): 책상 바닥 아래 띠. 가구가 바닥 선에 맞춰 서고, 앞 통로(아래 여백)에서 쓴다 -------- */
+/* --- 쉼터 (F42 → 8차 F87): 책상 바닥 아래 칸 바닥(.lounge-floor, --cols × --rows 칸, 한 칸 1rem).
+   가구는 lounge.js 가 CSSOM 으로 준 칸 --x·--y·깊이 --d 에서, 차지한 칸의 아랫줄에 그림 밑선이 닿게 선다.
+   위 여백은 맨 윗줄 가구의 키 큰 그림(큰 화분 5칸 + 움직임 줄)이 들어갈 자리 -------- */
 .lounge {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-evenly;
-  align-items: flex-end;
-  gap: 2.25rem 2rem;
-  padding: var(--space-4) var(--space-6) 2.25rem;
+  padding: 5.5rem 0 var(--space-4);
   background: var(--floor-pattern);
   box-shadow: inset 0 var(--px) 0 0 var(--floor-dark);
 }
@@ -153,8 +150,81 @@
   display: none;
 }
 
+.lounge-floor {
+  position: relative;
+  width: calc(var(--cols, 64) * 1rem);
+  height: calc(var(--rows, 12) * 1rem);
+  margin-inline: auto;
+}
+
 .lounge-piece {
+  position: absolute;
+  left: calc(var(--x) * 1rem);
+  top: calc((var(--y) + var(--d)) * 1rem);
+  z-index: calc(var(--y) + var(--d));
   line-height: 0;
+  transform: translateY(-100%);
+}
+
+/* 옮기기 모드 (F87, lounge-edit.js): 칸 선, 고른 가구 점선, 놓을 수 없으면 빨간 픽셀 테두리 */
+.lounge-editing .lounge-floor {
+  background:
+    repeating-linear-gradient(90deg, var(--floor-dark) 0 var(--px), transparent 0 1rem),
+    repeating-linear-gradient(var(--floor-dark) 0 var(--px), transparent 0 1rem);
+  box-shadow: 0 0 0 var(--px) var(--floor-dark);
+}
+
+.lounge-editing .lounge-piece[role="button"] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.lounge-editing .lounge-piece:focus-visible {
+  outline: var(--px) dashed var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+.lounge-editing .lounge-piece.lounge-bad {
+  outline: var(--px) solid var(--danger);
+  outline-offset: var(--px);
+  cursor: not-allowed;
+}
+
+/* 어항 금붕어 프레임은 움직임이 visibility 를 다시 켜므로 통째로 뺀다 */
+.lounge-editing .lounge-auto {
+  display: none;
+}
+
+.lounge-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  background: var(--paper);
+  box-shadow: var(--pixel-outline);
+}
+
+.lounge-edit-hint {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.lounge-edit-bar .error-text:empty {
+  display: none;
+}
+
+.lounge-edit-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.decor-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 .room-art,
@@ -202,10 +272,8 @@
   }
 }
 
-.piece-tv:not(.in-use) :is(.room-frame-a, .room-frame-b),
-.piece-pantry:not(.in-use) :is(.room-frame-a, .room-frame-b),
-.piece-water_cooler:not(.in-use) :is(.room-frame-a, .room-frame-b),
-.piece-game_console:not(.in-use) :is(.room-frame-a, .room-frame-b) {
+/* use: true 가구(room-art.js)는 누가 쓸 때만 움직인다 — 그림에 room-use (room-view.js drawFurniture) */
+.lounge-piece:not(.in-use) .room-use :is(.room-frame-a, .room-frame-b) {
   display: none;
 }
 

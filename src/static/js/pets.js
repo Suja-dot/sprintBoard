@@ -1,5 +1,5 @@
 // 애완동물 (2026-12-10 3단계, F41): 교실에 놓인 고양이·강아지·햄스터·순록이 사람과 같은 바닥 길(책상 사이 통로·
-// 쉼터 앞 통로, wander.js routeAll)로 다니며, 동물마다 행동 목록 BEHAVIORS 의 [행동, 무게, 조건] 에서 무작위로 고른다.
+// 쉼터 칸 바닥에서 가구를 피하는 길 — 8차 F88, wander.js routeAll)로 다니며, 동물마다 행동 목록 BEHAVIORS 의 [행동, 무게, 조건] 에서 무작위로 고른다.
 //   고양이: 걷기·식빵·꾹꾹이·하품, 소파가 있으면 올라가 자기, 캣타워가 있으면 올라가기, 일하는 사람 책상(노트북 위)에 눕기
 //   강아지: 걷기·꼬리 흔들기·돌아다니는 사람 따라가기·엎드려 자기(강아지 집이 있으면 그 앞에서)
 //   햄스터: 케이지가 있으면 케이지 안에서 쳇바퀴·볼 부풀리기(케이지 그림의 ham-* 클래스), 없으면 바닥을 종종걸음
@@ -13,6 +13,7 @@
 // 토끼는 바닥을 깡충깡충. 금붕어 어항·케이지 안 햄스터는 쉼터(lounge.js)가 그린다.
 
 import { el } from "./api.js";
+import { cellKey } from "./lounge-grid.js";
 import { drawPet, PET_OF_ITEM } from "./room-view.js";
 import { between, LANE_EPS_PX, pathLength, pick, placeAt, stepTo, walkPath, watchResize, weightedChoice }
   from "./walk.js";
@@ -34,6 +35,9 @@ const CUDDLE_GAP_REM = 0.9;  // 나란히 잘 때
 const FOLLOW_GAP_REM = 2;    // 따라간 사람 옆 이만큼
 const TRIP_REM = 22;         // 걷기는 이 거리 안쪽 자리를 먼저 고른다
 const SPOT_TRIES = 6;
+// 올라가 쉬는 자리(pet.at) → 그 자리가 있는 쉼터 가구
+const PERCH_PIECES = { sofa: ["sofa"], armchair: ["armchair"], tower: ["cat_tower"], house: ["dog_house"] };
+const LOUNGE_SHARE = 0.4;  // 바닥 자리를 고를 때 쉼터 칸 바닥을 고르는 몫 (8차 F88)
 const DESK_LIE_REM = 0.35;   // 책상 상판 윗선에서 이만큼 아래가 고양이 밑선 (노트북 위에 엎드림)
 const SHOULDER_EPS_REM = 0.5;  // 주인 어깨에서 이만큼 넘게 벗어나면 다시 날아가 앉는다
 const LOOP_REM = 2;            // 앵무새가 한 바퀴 날 때 어깨에서 벗어나는 거리
@@ -76,6 +80,7 @@ export const petKey = (pet) => `${pet.owner_id}:${pet.item_id}`;
 export function createPets({ layer, places, lounge, desks, people, reduced, owner, ownerName, perch }) {
   const herd = new Map();  // "주인:상품 id" → 동물
   const cage = { mode: "", until: 0 };
+  let paused = false;  // 쉼터 가구 옮기기 모드(8차 F87) 동안
 
   function setPose(pet, pose, left = pet.left) {
     pet.left = left;
@@ -117,14 +122,18 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
     return walk(pet, routeAll(pet, target, geo));
   }
 
-  // 바닥 통로(책상 줄 사이·맨 뒤)와 쉼터 앞 통로 위의 자리. 가까운 곳을 먼저 고른다
+  // 바닥 통로(책상 줄 사이·맨 뒤) 위의 자리, 또는 쉼터 칸 바닥의 갈 수 있는 빈 칸. 가까운 곳을 먼저 고른다
   function floorSpot(pet, geo) {
-    const ways = [...geo.corridors.slice(1).map((y) => ({ y, x0: geo.floorX[0], x1: geo.floorX[1] })),
-      ...(geo.lounge?.levels || [])];
+    const ways = geo.corridors.slice(1).map((y) => ({ y, x0: geo.floorX[0], x1: geo.floorX[1] }));
+    const somewhere = () => {
+      const inLounge = geo.lounge && Math.random() < LOUNGE_SHARE ? geo.lounge.randomSpot() : null;
+      if (inLounge) return inLounge;
+      const way = pick(ways);
+      return { x: between(way.x0, way.x1), y: way.y };
+    };
     let best = null;
     for (let tries = 0; tries < SPOT_TRIES; tries += 1) {
-      const way = pick(ways);
-      const spot = { x: between(way.x0, way.x1), y: way.y };
+      const spot = somewhere();
       const length = pathLength(pet, routeAll(pet, spot, geo));
       if (length <= geo.rem * TRIP_REM) return spot;
       if (!best || length < best.length) best = { ...spot, length };
@@ -183,23 +192,22 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
       if (await travel(pet, floorSpot(pet, geo), geo)) stay(pet, REST_POSE[pet.kind], "rest");
     },
     sofa(pet, geo) {
-      const sofa = geo.lounge.pieces.get("sofa");
-      const perch = sofa.perches[0];
-      return climb(pet, geo, { place: "sofa", perch, ground: { x: perch.x, y: sofa.walkY }, pose: "sleep", kind: "nap" });
+      // 8차(F89): 안락의자에서도 잔다 — 둘 다 있으면 비어 있는 쪽
+      const seats = ["sofa", "armchair"].filter((id) => perchOf(geo, id));
+      const place = seats.find((id) => !taken(id, pet)) || seats[0];
+      const perch = perchOf(geo, place);
+      return climb(pet, geo, { place, perch, ground: perch.ground, pose: "sleep", kind: "nap" });
     },
     tower(pet, geo) {
-      const tower = geo.lounge.pieces.get("cat_tower");
-      const perch = pick(tower.perches);
-      return climb(pet, geo, { place: "tower", perch, ground: { x: perch.x, y: tower.walkY }, pose: "loaf",
-        kind: "perch" });
+      const perch = pick(geo.lounge.pieces.get("cat_tower").perches);
+      return climb(pet, geo, { place: "tower", perch, ground: perch.ground, pose: "loaf", kind: "perch" });
     },
     desk(pet, geo) {
       return climb(pet, geo, deskSpot(geo));
     },
     house(pet, geo) {
-      const house = geo.lounge.pieces.get("dog_house");
-      return climb(pet, geo, { place: "house", perch: house.den, ground: { x: house.den.x, y: house.walkY },
-        pose: "sleep", kind: "nap" });
+      const { den } = geo.lounge.pieces.get("dog_house");
+      return climb(pet, geo, { place: "house", perch: den, ground: den.ground, pose: "sleep", kind: "nap" });
     },
     async follow(pet, geo) {
       const person = pick(people());
@@ -281,9 +289,15 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
     }
   }
 
+  // 올라갈 자리(가구에 막혀 갈 수 없는 자리는 lounge.js 가 빼 둔다): 소파·안락의자 첫 자리, 캣타워 아무 자리, 강아지 집
+  function perchOf(geo, id) {
+    const piece = geo.lounge?.pieces.get(id);
+    return piece ? piece.den || piece.perches[0] || null : null;
+  }
+
   function choose(pet, geo) {
     const ctx = {
-      has: (id) => Boolean(geo.lounge?.pieces.has(id)),
+      has: (id) => Boolean(perchOf(geo, id) || (id === "sofa" && perchOf(geo, "armchair"))),
       desks,
       people: () => people().filter((person) => geo.corridors.some((y) => Math.abs(y - person.y) < LANE_EPS_PX)),
       other: (kind) => [...herd.values()].some((other) => other.kind === kind),
@@ -305,7 +319,7 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
   }
 
   function tick() {
-    if (document.hidden) return;
+    if (paused || document.hidden) return;
     const now = performance.now();
     tickCage(now);
     if (reduced()) {
@@ -325,14 +339,13 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
 
   // 움직임 줄이기: 각자 집에서 자는 모습 (고양이는 소파, 강아지는 강아지 집 앞, 나머지는 바닥)
   function home(pet, geo) {
-    const pieces = geo.lounge?.pieces;
-    if (pet.kind === "cat" && pieces?.has("sofa") && !taken("sofa", pet)) {
+    if (pet.kind === "cat" && perchOf(geo, "sofa") && !taken("sofa", pet)) {
       pet.at = "sofa";
-      return pieces.get("sofa").perches[0];
+      return perchOf(geo, "sofa");
     }
-    if (pet.kind === "dog" && pieces?.has("dog_house")) {
+    if (pet.kind === "dog" && perchOf(geo, "dog_house")) {
       pet.at = "house";
-      return pieces.get("dog_house").den;
+      return perchOf(geo, "dog_house");
     }
     return floorSpot(pet, geo);
   }
@@ -414,10 +427,10 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
   // wander.js 가 쓰다듬을 동물: 바닥 통로에 쉬고 있는(걷지도, 올라가 있지도 않은) 동물
   function restingOnFloor() {
     const geo = places();
-    const ways = [...geo.corridors, ...(geo.lounge?.levels.map((level) => level.y) || [])];
     const now = performance.now();
+    const onFloor = (pet) => geo.corridors.some((y) => Math.abs(y - pet.y) < LANE_EPS_PX) || geo.lounge?.onFloor(pet);
     return [...herd.values()].filter((pet) => !pet.busy && !pet.ground && !pet.at && now >= pet.heldUntil
-      && ways.some((y) => Math.abs(y - pet.y) < LANE_EPS_PX)).map((pet) => ({ key: pet.key, x: pet.x, y: pet.y }));
+      && onFloor(pet)).map((pet) => ({ key: pet.key, x: pet.x, y: pet.y }));
   }
 
   function hold(key, ms) {
@@ -436,6 +449,32 @@ export function createPets({ layer, places, lounge, desks, people, reduced, owne
   });
   setInterval(tick, TICK_MS);
 
-  return { sync, restingOnFloor, hold };
+  // 쉼터 가구 옮기기 모드(8차 F87): 쉼터에 있는 동물은 숨기고 멈춘다. 끝나면 그 동물들은 바닥에 다시 자리 잡는다
+  function pause(on) {
+    paused = on;
+    const geo = places();
+    herd.forEach((pet) => {
+      const inLounge = Boolean(geo.lounge?.cellOf(pet)) || Boolean(PERCH_PIECES[pet.at]);
+      if (on) pet.node.hidden = inLounge;
+      else if (pet.node.hidden) {
+        pet.node.hidden = false;
+        settle(pet, geo);
+      }
+    });
+  }
+
+  // 다른 사람이 가구를 옮기거나 넣어 두면: 그 가구 위에서 쉬던 동물과 새 가구 칸에 선 동물은 다시 자리 잡는다
+  function refit(moved) {
+    if (paused) return;
+    const geo = places();
+    const lounge = geo.lounge;
+    herd.forEach((pet) => {
+      const cell = !pet.at && lounge?.cellOf(pet);
+      const blocked = cell && !lounge.ok.has(cellKey(cell));
+      if (blocked || (PERCH_PIECES[pet.at] || []).some((id) => moved.has(id))) settle(pet, geo);
+    });
+  }
+
+  return { sync, restingOnFloor, hold, pause, refit };
 }
 

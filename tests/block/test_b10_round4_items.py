@@ -74,7 +74,9 @@ def test_game_console_is_used_by_two_together():
     console = console[: console.index("\n  },")]
     assert "use: true" in console and "seats: [3, 24]" in console
     room_css = _read(CSS_DIR / "room.css")
-    assert ".piece-game_console:not(.in-use) :is(.room-frame-a, .room-frame-b)" in room_css
+    # 8차 F87: 가구마다 적던 규칙을 use: true 그림의 room-use 한 규칙으로 묶었다
+    assert ".lounge-piece:not(.in-use) .room-use :is(.room-frame-a, .room-frame-b)" in room_css
+    assert '" room-use"' in _read(JS_DIR / "room-view.js")
 
 
 def test_new_pets_have_poses_and_every_fur_colour():

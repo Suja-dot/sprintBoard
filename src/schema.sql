@@ -252,5 +252,7 @@ CREATE TABLE IF NOT EXISTS room_items (
     price_paid INTEGER NOT NULL,
     bought_at  TEXT NOT NULL,
     placed     INTEGER NOT NULL DEFAULT 1 CHECK (placed IN (0, 1)),
+    pos_x      INTEGER,  -- 판 15 (8차 F87): 쉼터 바닥 칸 자리, 놓인 가구만 (나머지 NULL)
+    pos_y      INTEGER,
     PRIMARY KEY (project_id, item_id)
 );

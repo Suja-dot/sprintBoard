@@ -1057,7 +1057,9 @@ def test_buy_room_item_for_a_classroom(app):
     assert _room_buy(member, project_id, "sofa").status_code == 409
     assert member.get("/api/shop").get_json()["in_rooms"] == {"sofa": [project_id]}
     board = member.get(f"/api/projects/{project_id}/board").get_json()
-    assert board["decor"] == [{"item_id": "sofa", "slot": "furniture", "variant": None}]
+    assert board["decor"] == [
+        {"item_id": "sofa", "slot": "furniture", "variant": None, "x": 0, "y": 0, "w": 7, "d": 3}
+    ]
     outsider = login(app.test_client(), "outsider")
     assert _room_buy(outsider, project_id).status_code == 403  # 코인보다 참여 여부가 먼저
 
@@ -1119,3 +1121,25 @@ def test_my_room_items_api(app):
     item = rooms[0]["items"][0]
     assert item["item_id"] == "sofa" and item["placed"] is True and item["can_manage"] is True
     assert login(app.test_client(), "owner").get(url).get_json() == {"rooms": []}  # 남이 산 것 X
+
+
+def test_move_room_furniture_api(app):
+    # 8차 2단계(F87): PUT /room/layout — 로그인·CSRF·정수 자리·응답 decor
+    project_id = ids(app)["project"]
+    url = f"/api/projects/{project_id}/room/layout"
+    body = {"moves": [{"item_id": "sofa", "x": 20, "y": 4}]}
+    assert app.test_client().put(url, headers=HEADERS, json=body).status_code == 401
+    member = login(app.test_client(), "member")
+    _give_coins(app, ids(app)["member"], 500)
+    assert _room_buy(member, project_id).status_code == 200
+    assert member.put(url, json=body).status_code == 403  # CSRF 머리말 없음
+    bad = {"moves": [{"item_id": "sofa", "x": "20", "y": 4}]}
+    assert member.put(url, headers=HEADERS, json=bad).status_code == 400
+    assert member.put(url, headers=HEADERS, json={"moves": "sofa"}).status_code == 400
+    moved = member.put(url, headers=HEADERS, json=body)
+    assert moved.status_code == 200
+    sofa = {"item_id": "sofa", "slot": "furniture", "variant": None}
+    sofa.update(x=20, y=4, w=7, d=3)
+    assert moved.get_json() == {"decor": [sofa]}
+    board = member.get(f"/api/projects/{project_id}/board").get_json()
+    assert board["decor"] == [sofa]

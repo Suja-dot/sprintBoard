@@ -25,6 +25,8 @@ PET_SLOTS = ("pet",)
 # 3단계(F40): 교실 공용 치장. 사는 법·가짐은 B21 room 이 맡는다
 ROOM_SLOTS = ("furniture", "floor", "wall", "rug")
 VARIANT_SLOTS = ("pet",)  # 털색(variants)을 고르는 칸
+FURNITURE_SLOT = "furniture"  # 쉼터 바닥에 자리를 차지하는 칸 (8차 F87)
+SIZE_PARTS = 2
 SLOTS = WEAR_SLOTS + DESK_SLOTS + PET_SLOTS + ROOM_SLOTS
 ROOM_ONLY_MSG = "교실 상품은 교실을 골라 사요."
 NOT_OWNED_MSG = "아직 가지고 있지 않아요."
@@ -43,6 +45,7 @@ class Item:
     price: int
     season: str | None
     variants: tuple[tuple[str, str], ...] = ()  # (id, 이름) — 고양이·강아지 털색
+    size: tuple[int, int] | None = None  # 8차 F87: 가구가 쉼터 바닥에서 차지하는 칸 (너비, 깊이)
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,23 @@ def _parse_variants(entry: dict, where: str) -> tuple[tuple[str, str], ...]:
     return tuple(pairs)
 
 
+def _parse_size(entry: dict, where: str) -> tuple[int, int] | None:
+    """가구는 size [너비, 깊이] (1 이상 정수 둘)가 꼭 있고, 다른 칸에는 두지 않는다."""
+    raw = entry.get("size")
+    if entry.get("slot") != FURNITURE_SLOT:
+        if raw is not None:
+            raise SystemExit(f"{where}: size 는 가구에만 둬요.")
+        return None
+    valid = (
+        isinstance(raw, list)
+        and len(raw) == SIZE_PARTS
+        and all(isinstance(part, int) and not isinstance(part, bool) and part >= 1 for part in raw)
+    )
+    if not valid:
+        raise SystemExit(f"{where}: 가구에는 size [너비, 깊이] (1 이상 정수 둘)가 필요해요.")
+    return raw[0], raw[1]
+
+
 def _parse_item(entry: object, where: str, season_ids: set[str]) -> Item:
     if not isinstance(entry, dict) or not entry.get("id") or not entry.get("label"):
         raise SystemExit(f"{where}: id·label 이 필요해요.")
@@ -118,7 +138,8 @@ def _parse_item(entry: object, where: str, season_ids: set[str]) -> Item:
     if season is not None and season not in season_ids:
         raise SystemExit(f"{where}: seasons.json 에 없는 시즌이에요 ({season!r}).")
     variants = _parse_variants(entry, where)
-    return Item(str(entry["id"]), entry["slot"], str(entry["label"]), price, season, variants)
+    size = _parse_size(entry, where)
+    return Item(str(entry["id"]), entry["slot"], str(entry["label"]), price, season, variants, size)
 
 
 def _parse_items(raw: object, seasons: tuple[Season, ...]) -> tuple[Item, ...]:

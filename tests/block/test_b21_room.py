@@ -6,7 +6,7 @@ import pytest
 
 from src import coins, shop
 from src import room as room_block
-from src.errors import Conflict, PermissionDenied, ValidationError
+from src.errors import Conflict, NotFound, PermissionDenied, ValidationError
 from src.projects import create_project, delete_project, get_project, remove_member
 from src.room import RoomChange, RoomOrder
 from tests.conftest import add_member, give_coins, make_user
@@ -44,7 +44,7 @@ def test_participant_buys_once_and_it_is_placed(conn, rich, room):
     spent = conn.execute("SELECT amount, item_id FROM coin_ledger WHERE reason = 'purchase'")
     assert [tuple(row) for row in spent] == [(-result["paid"], "sofa")]
     assert room_block.decor_of(conn, room["id"]) == [
-        {"item_id": "sofa", "slot": "furniture", "variant": None}
+        {"item_id": "sofa", "slot": "furniture", "variant": None, "x": 0, "y": 0, "w": 7, "d": 3}
     ]
     assert _version(conn, room) == before + 1
     assert shop.owned_items(conn, rich["member"].id) == set()  # 내 것이 아니라 교실 것
@@ -90,18 +90,19 @@ def test_new_floor_puts_the_old_one_away(conn, rich, room):
     assert placed == {"floor_marble", "wall_brick"}
 
 
-def test_ninth_furniture_arrives_stored_and_cannot_be_taken_out(conn, rich, room):
+def test_thirteenth_furniture_arrives_stored_and_cannot_be_taken_out(conn, rich, room):
+    # 8차(F87): 쉼터 바닥이 넓어져 12개까지
     furniture = [e.id for e in shop.on_shelf(SUMMER_DAY) if e.slot == "furniture"]
-    results = [_buy(conn, rich["member"], room, item_id) for item_id in furniture[:9]]
-    assert [result["placed"] for result in results] == [True] * 8 + [False]
+    results = [_buy(conn, rich["member"], room, item_id) for item_id in furniture[:13]]
+    assert [result["placed"] for result in results] == [True] * 12 + [False]
     with pytest.raises(ValidationError, match="넣어 두고"):
         room_block.set_item(
-            conn, rich["member"].id, room["id"], furniture[8], RoomChange(True, None)
+            conn, rich["member"].id, room["id"], furniture[12], RoomChange(True, None)
         )
     room_block.set_item(conn, rich["member"].id, room["id"], furniture[0], RoomChange(False, None))
-    room_block.set_item(conn, rich["member"].id, room["id"], furniture[8], RoomChange(True, None))
+    room_block.set_item(conn, rich["member"].id, room["id"], furniture[12], RoomChange(True, None))
     placed = [entry["item_id"] for entry in room_block.decor_of(conn, room["id"])]
-    assert len(placed) == 8 and furniture[0] not in placed and furniture[8] in placed
+    assert len(placed) == 12 and furniture[0] not in placed and furniture[12] in placed
 
 
 def test_only_buyer_owner_and_admin_change_items(conn, rich, room):
@@ -217,3 +218,85 @@ def test_my_room_items_lists_only_what_i_bought_in_my_rooms(conn, rich, room):
     remove_member(conn, rich["owner"].id, room["id"], rich["member"].id)
     assert room_block.my_room_items(conn, rich["member"].id) == []
     assert room_block.my_room_items(conn, rich["outsider"].id) == []
+
+
+# --- 8차 2단계 (F87): 쉼터 바닥 자리 ----------------------------------------------------------
+def _spots(conn, project):
+    return {
+        piece["item_id"]: (piece["x"], piece["y"])
+        for piece in room_block.decor_of(conn, project["id"])
+        if "x" in piece
+    }
+
+
+def _move(conn, user, project, *moves):
+    return room_block.move_furniture(conn, user.id, project["id"], list(moves))
+
+
+def test_bought_furniture_gets_free_spots_and_stored_loses_it(conn, rich, room):
+    for item_id in ("sofa", "tv", "floor_wood"):
+        _buy(conn, rich["member"], room, item_id)
+    assert _spots(conn, room) == {"sofa": (0, 0), "tv": (8, 0)}  # 한 칸 띄움, 바닥재는 자리 없음
+    room_block.set_item(conn, rich["member"].id, room["id"], "sofa", RoomChange(False, None))
+    row = conn.execute("SELECT pos_x, pos_y FROM room_items WHERE item_id = 'sofa'").fetchone()
+    assert tuple(row) == (None, None)
+    room_block.set_item(conn, rich["member"].id, room["id"], "sofa", RoomChange(True, None))
+    assert _spots(conn, room)["sofa"] == (0, 0)
+
+
+def test_no_free_spot_buys_stored_and_taking_out_is_400(conn, rich, room, monkeypatch):
+    # 옮기기로 가구를 흩어 놓으면 12개가 안 돼도 한 칸 띄운 빈자리가 없을 수 있다
+    # — 바닥이 꽉 찬 셈으로
+    _buy(conn, rich["member"], room, "sofa")
+    monkeypatch.setattr(room_block, "free_spot", lambda taken, size: None)
+    assert _buy(conn, rich["member"], room, "tv")["placed"] is False
+    row = conn.execute("SELECT pos_x, pos_y FROM room_items WHERE item_id = 'tv'").fetchone()
+    assert tuple(row) == (None, None)
+    with pytest.raises(ValidationError, match="빈자리"):
+        room_block.set_item(conn, rich["member"].id, room["id"], "tv", RoomChange(True, None))
+    assert set(_spots(conn, room)) == {"sofa"}
+
+
+def test_any_participant_moves_furniture_and_version_rises(conn, rich, room):
+    other = make_user(conn, "member2", "참여2")
+    add_member(conn, rich["owner"].id, room["id"], other.id)
+    _buy(conn, rich["member"], room, "sofa")
+    _buy(conn, rich["member"], room, "tv")
+    before = _version(conn, room)
+    decor = _move(conn, other, room, ("sofa", 20, 5), ("tv", 0, 9))
+    assert {p["item_id"]: (p["x"], p["y"]) for p in decor} == {"sofa": (20, 5), "tv": (0, 9)}
+    assert _version(conn, room) == before + 1
+    with pytest.raises(PermissionDenied):
+        _move(conn, rich["outsider"], room, ("sofa", 30, 5))
+
+
+def test_moves_that_overlap_each_other_or_leave_the_floor_are_400(conn, rich, room):
+    _buy(conn, rich["member"], room, "sofa")
+    _buy(conn, rich["member"], room, "tv")
+    with pytest.raises(ValidationError, match="겹쳐요"):
+        _move(conn, rich["member"], room, ("sofa", 10, 0), ("tv", 12, 1))
+    with pytest.raises(ValidationError, match="바닥 밖"):
+        _move(conn, rich["member"], room, ("tv", 60, 0))
+    with pytest.raises(ValidationError):
+        _move(conn, rich["member"], room)
+    with pytest.raises(ValidationError, match="두 번"):
+        _move(conn, rich["member"], room, ("tv", 20, 0), ("tv", 30, 0))
+    assert _spots(conn, room) == {"sofa": (0, 0), "tv": (8, 0)}  # 하나도 바뀌지 않음
+
+
+def test_moving_onto_furniture_that_stayed_is_conflict(conn, rich, room):
+    _buy(conn, rich["member"], room, "sofa")
+    _buy(conn, rich["member"], room, "tv")
+    with pytest.raises(Conflict, match="그사이"):
+        _move(conn, rich["member"], room, ("tv", 2, 1))
+
+
+def test_only_placed_furniture_in_this_room_can_move(conn, rich, room):
+    _buy(conn, rich["member"], room, "sofa")
+    _buy(conn, rich["member"], room, "floor_wood")
+    room_block.set_item(conn, rich["member"].id, room["id"], "sofa", RoomChange(False, None))
+    for item_id in ("sofa", "floor_wood"):
+        with pytest.raises(ValidationError, match="놓여 있는 가구"):
+            _move(conn, rich["member"], room, (item_id, 20, 0))
+    with pytest.raises(NotFound):
+        _move(conn, rich["member"], room, ("piano", 20, 0))

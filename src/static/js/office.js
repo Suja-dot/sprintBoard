@@ -13,6 +13,7 @@ import { initDecor } from "./decor.js";
 import { deskTopNode, NO_DESK } from "./desk-view.js";
 import { enableDrag } from "./drag.js";
 import { createLounge } from "./lounge.js";
+import { createLoungeEdit } from "./lounge-edit.js";
 import { createJanitor, janitorDue } from "./janitor.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
@@ -262,6 +263,9 @@ const POSE_LABELS = {
   sipping: (member) => `${member.name}, 커피를 마시는 중`,
   reading: (member) => `${member.name}, 책을 읽는 중`,
   warming: (member) => `${member.name}, 벽난로 앞에서 불을 쬐는 중`,
+  "sitting-side": (member) => `${member.name}, 쉼터에 앉아 있는 중`,
+  eating: (member) => `${member.name}, 간식을 먹는 중`,
+  "eating-side": (member) => `${member.name}, 간식을 먹는 중`,
 };
 
 function personNode(member, pose) {
@@ -515,8 +519,10 @@ function deskSpot(memberId) {
   return { x: (box.left + box.right) / 2, y: box.bottom };
 }
 
-const lounge = createLounge({ room: $("room"), lounge: $("lounge") });
 let pets = null;
+// 다른 사람이 가구를 옮기거나 넣어 두면 그 칸에 있던 사람·동물이 비켜 선다 (8차 F88)
+const lounge = createLounge({ room: $("room"), lounge: $("lounge"),
+  onLayout: (moved) => [wander, pets].forEach((target) => target?.refit(moved)) });
 const wander = createWander({
   layer: $("wander"),
   places: wanderPlaces,
@@ -1045,7 +1051,9 @@ $("columns").addEventListener("scroll", (event) => {
 window.addEventListener("resize", () => markHiddenNotes());
 
 const memoBoard = initMemoBoard({ projectId, getData: () => state.data, reload: loadBoard });
-const decor = initDecor({ projectId, onChanged: loadBoard });
+const loungeEdit = createLoungeEdit({ room: $("room"), lounge, projectId, pausers: [wander, pets], reload: loadBoard });
+const decor = initDecor({ projectId, onChanged: loadBoard,
+  mover: { packed: () => lounge.layout().packed, start: loungeEdit.start } });
 loadBoard().then(decor.openFromUrl).catch((error) => toast(error.message));
 setInterval(poll, POLL_MS);
 setInterval(tickMoods, MOOD_TICK_MS);

@@ -7,13 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 14  # 판 14 (4차): 동물 털색·복도/매점 장소 칸, 교실 동물을 산 사람 것으로
+SCHEMA_VERSION = 15  # 판 15 (8차 2단계): 쉼터 가구 자리
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
 # 매점이 생긴 판: 장부 CHECK 를 바꾸려고 표를 새로 만들고, 캐릭터를 모습(look)으로 옮긴다
 SHOP_VERSION = 12
 PETS_VERSION = 14  # 애완동물이 사람 것이 된 판: 예전 교실 동물을 산 사람의 가진 것으로 옮긴다
+LAYOUT_VERSION = 15  # 쉼터 가구 자리가 생긴 판: 이미 놓인 가구에 빈자리를 준다
 LEDGER_BACKUP = "coin_ledger_v11"  # 판 12 로 올리는 동안 예전 장부를 잠깐 두는 이름
 BUSY_TIMEOUT_MS = 5000
 # 예전 판에서 이미 있는 표에 더한 칸 (새 표는 schema.sql 의 IF NOT EXISTS 가 만든다)
@@ -36,6 +37,8 @@ ADDED_COLUMNS = (
     # 판 14: 복도·매점 신호 (F56)
     ("hall_presence", "place", "TEXT NOT NULL DEFAULT 'hall' CHECK (place IN ('hall', 'shop'))"),
     ("hall_presence", "browsing", "INTEGER NOT NULL DEFAULT 0 CHECK (browsing IN (0, 1))"),
+    ("room_items", "pos_x", "INTEGER"),  # 판 15: 쉼터 바닥 칸 자리 (F87)
+    ("room_items", "pos_y", "INTEGER"),  # 판 15
 )
 
 
@@ -147,6 +150,11 @@ def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
         fill_legacy_looks(conn)
     if current < PETS_VERSION:
         _move_room_pets(conn)
+    if current < LAYOUT_VERSION:
+        # 판 15: 이미 놓인 가구에 데이터 파일 순서로 빈자리를 준다
+        from src.room import fill_positions
+
+        fill_positions(conn)
 
 
 def _move_room_pets(conn: sqlite3.Connection) -> None:

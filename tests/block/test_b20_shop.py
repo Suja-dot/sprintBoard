@@ -7,6 +7,7 @@ import pytest
 from src import coins, shop
 from src.db import transaction
 from src.errors import Conflict, NotFound, ValidationError
+from tests.block.static_helpers import JS_DIR, read, table
 from tests.conftest import give_coins
 
 SUMMER_DAY = date(2026, 6, 1)
@@ -210,14 +211,27 @@ def test_side_furniture_is_a_desk_slot_with_four_items():
     # 8차 F85(미정 58): 책상 옆 가구 4종, 시즌 없이 늘 진열
     side = {entry.id: entry for entry in shop.catalog() if entry.slot == "side"}
     assert {item_id: entry.price for item_id, entry in side.items()} == {
-        "side_desk": 30, "drawer_cabinet": 25, "file_cabinet": 25, "mini_shelf": 20,
+        "side_desk": 30,
+        "drawer_cabinet": 25,
+        "file_cabinet": 25,
+        "mini_shelf": 20,
     }
     assert "side" in shop.DESK_SLOTS and all(entry.season is None for entry in side.values())
 
 
 CHRISTMAS_ITEMS = {
-    "elf_suit", "gingerbread_suit", "elf_hat", "holly_pin", "gift_pop", "candy_snow",
-    "cookie_crumbs", "xmas_mug", "topper_wreath", "snow_globe", "sleigh", "cookie_table",
+    "elf_suit",
+    "gingerbread_suit",
+    "elf_hat",
+    "holly_pin",
+    "gift_pop",
+    "candy_snow",
+    "cookie_crumbs",
+    "xmas_mug",
+    "topper_wreath",
+    "snow_globe",
+    "sleigh",
+    "cookie_table",
 }
 
 
@@ -230,3 +244,37 @@ def test_christmas_items_show_only_in_season(conn, people):
     in_season = {view["id"] for view in shop.shelf(conn, user_id, CHRISTMAS_DAY)["items"]}
     summer = {view["id"] for view in shop.shelf(conn, user_id, SUMMER_DAY)["items"]}
     assert in_season >= CHRISTMAS_ITEMS and not CHRISTMAS_ITEMS & summer
+
+
+NEW_FURNITURE = {
+    "round_table": 35,
+    "armchair": 25,
+    "piano": 60,
+    "vending_machine": 40,
+    "ping_pong": 50,
+    "arcade": 45,
+    "treadmill": 40,
+    "fridge": 30,
+    "aquarium": 45,
+    "dart_board": 20,
+}
+ART_PIXELS_PER_CELL = 4  # 쉼터 바닥 한 칸 = 가구 그림 4픽셀 (미정 61)
+MAX_DEPTH = 3
+
+
+def _art_width(furniture_js: str, item_id: str) -> int:
+    start = furniture_js.index(f"\n  {item_id}: {{")
+    first_row = furniture_js[start:].split('"', 2)[1]
+    return len(first_row)
+
+
+def test_every_furniture_has_a_size_that_matches_its_art():
+    # 8차 F87·F90(미정 59·61): 가구마다 [너비, 깊이], 너비는 그림 너비 ÷ 4 올림, 새 가구 10종
+    furniture = [entry for entry in shop.catalog() if entry.slot == "furniture"]
+    assert {e.id: e.price for e in furniture if e.id in NEW_FURNITURE} == NEW_FURNITURE
+    art = table(read(JS_DIR / "room-art.js"), "export const FURNITURE = {")
+    for entry in furniture:
+        width, depth = entry.size
+        assert 1 <= depth <= MAX_DEPTH, entry.id
+        assert width == -(-_art_width(art, entry.id) // ART_PIXELS_PER_CELL), entry.id
+    assert all(entry.size is None for entry in shop.catalog() if entry.slot != "furniture")

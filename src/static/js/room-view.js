@@ -39,7 +39,8 @@ function cageHamster(cage) {
 export function drawFurniture(id, { hamster = false } = {}) {
   const art = FURNITURE[id];
   if (!art) return null;
-  const svg = pixelSvg(art.rows, `room-art room-${id}`, art.anim?.top || 0);
+  const useOnly = art.anim?.use ? " room-use" : "";  // 누가 쓸 때만 움직이는 가구 (room.css)
+  const svg = pixelSvg(art.rows, `room-art room-${id}${useOnly}`, art.anim?.top || 0);
   svg.append(...mapRects(art.rows, ROOM_COLORS));
   if (art.anim) svg.append(...framePair(art.anim.frames, ROOM_COLORS, "room-frame", art.anim.at));
   if (art.fish) {
@@ -103,11 +104,13 @@ export function drawRoomItem(itemId, slot, variant = null) {
   return drawFurniture(itemId);
 }
 
-// 매점 교실 칸·교실 꾸미기 창의 소제목 (F40): 가구·바닥과 벽·장식(크리스마스 가구). 애완동물은 4차(F54)부터 따로
-export const ROOM_SECTIONS = [["furniture", "가구"], ["surface", "바닥과 벽"], ["deco", "장식"]];
+// 매점 교실 칸·교실 꾸미기 창의 소제목 (F40 → 8차 F91): 가구·바닥(바닥재·러그)·벽(벽지)·장식(크리스마스 가구).
+// 애완동물은 4차(F54)부터 따로
+export const ROOM_SECTIONS = [["furniture", "가구"], ["floor", "바닥"], ["wall", "벽"], ["deco", "장식"]];
 
 export function roomSection(item) {
-  if (SURFACE_SLOTS.has(item.slot)) return "surface";
+  if (item.slot === "wall") return "wall";
+  if (SURFACE_SLOTS.has(item.slot)) return "floor";
   return item.season ? "deco" : "furniture";
 }
 
