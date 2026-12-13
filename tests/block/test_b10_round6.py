@@ -97,3 +97,67 @@ def test_room_ai_hints_stay_without_the_key_link(app):
     client = login(app.test_client(), "member")
     html = client.get(f"/p/{ids(app)['project']}").get_data(as_text=True)
     assert 'id="organize-key-hint"' in html and 'id="minutes-key-hint"' in html
+
+
+def test_notes_stick_to_the_side_and_lights_span_the_monitor():
+    """6차 추가 F70: 포스트잇은 오른쪽 옆 테두리, 꼬마전구는 모니터 너비만큼 윗변 전체."""
+    desk_view = read(JS_DIR / "desk-view.js")
+    assert 'const TOPPER_PLACES = { topper_notes: "side", topper_lights: "span" };' in desk_view
+    assert "drawDeskItem(desk[key], { span: lid.width })" in desk_view
+    assert 'slot.style.setProperty("--lid-start", lid.start)' in desk_view
+    assert 'slot.style.setProperty("--lid-end", lid.end)' in desk_view
+    assert 'export const SPAN_ITEMS = new Set(["topper_lights"]);' in read(JS_DIR / "look-art.js")
+    character_js = read(JS_DIR / "character.js")
+    assert "span && SPAN_ITEMS.has(itemId)" in character_js
+    assert "mapRects(stretch(frame), ITEM_COLORS)" in character_js  # 깜박 프레임도 함께 늘어난다
+    lights = _art_rows("topper_lights")
+    assert len(lights) == _heights()["topper_lights"]  # 모니터와 같은 칸 크기
+    assert all(row == row[:4] * 3 for row in lights)  # 4칸 무늬라 몇 칸으로 늘여도 이어진다
+    office_css = read(CSS_DIR / "office.css")
+    side = rule(office_css, ".monitor-slot .desk-item.desk-topper.topper-side")
+    assert "top: var(--cell)" in side and "bottom: auto" in side
+    # 정수 칸만큼 옮겨 픽셀 격자가 맞는다
+    assert "right: calc(var(--cell) * (var(--lid-end, 0) - 1))" in side
+    span = rule(office_css, ".monitor-slot .desk-item.desk-topper.topper-span")
+    assert "top: 0" in span and "left: calc(var(--cell) * var(--lid-start, 0))" in span
+
+
+def _lid(top_row: str) -> tuple[int, int]:
+    """desk-view.js lidOf 와 같은 셈: 윗줄 왼쪽·오른쪽 끝의 빈 칸 수."""
+    return len(top_row) - len(top_row.lstrip(".")), len(top_row) - len(top_row.rstrip("."))
+
+
+def test_lights_and_notes_follow_the_lid_not_the_picture_edge():
+    """노트북·곡면은 윗줄 양 끝이 비어 덮개가 그림보다 좁다. 깜박 전구는 노란 전구 자리에만."""
+    monitors = table(read(JS_DIR / "look-art.js"), "export const MONITORS")
+    tops = dict(re.findall(r'\n  (\w+): \{\n    rows: \["([^"]*)"', monitors))
+    assert _lid(tops["laptop"]) == (1, 1) and _lid(tops["monitor_curved"]) == (1, 1)
+    assert _lid(tops["monitor_one"]) == (0, 0) and _lid(tops["monitor_two"]) == (0, 0)
+    blinks = table(read(JS_DIR / "look-art.js"), "export const BLINKS")
+    bulbs = {index for index, cell in enumerate(_art_rows("topper_lights")[-1]) if cell == "Y"}
+    for frame in re.findall(r'\[("[^\]]*")\]', blinks):
+        last = re.findall(r'"([^"]*)"', frame)[-1]
+        # 12칸 = 4칸 무늬 세 번이라 늘려도 맞물린다
+        assert len(last) == len(_art_rows("topper_lights")[-1])
+        assert {index for index, cell in enumerate(last) if cell != "."} == bulbs
+
+
+def test_room_tab_lists_my_room_items(app):
+    """6차 추가 F71: 내 캐릭터 '교실' 탭, 줄 그리기·넣어 두기는 꾸미기 창과 함께 쓴다."""
+    html = login(app.test_client(), "member").get("/me").get_data(as_text=True)
+    assert 'id="tab-room"' in html and 'id="panel-room"' in html and 'id="room-mine"' in html
+    me_js = read(JS_DIR / "me.js")
+    assert 'const TABS = ["base", "wardrobe", "desk", "pets", "room"];' in me_js
+    assert 'api("/api/me/room-items")' in me_js and "?decor=1" in me_js
+    room_view = read(JS_DIR / "room-view.js")
+    assert "export function decorRow(item, onToggle)" in room_view
+    assert "export async function runRoomToggle(projectId, item, { errorBox, reload })" in room_view
+    assert "export function decorSection(label, head, items, onToggle)" in room_view
+    decor_js = read(JS_DIR / "decor.js")
+    assert "decorSection(title, " in decor_js and "runRoomToggle(projectId, item, " in decor_js
+    assert "decorSection(entry.project_name, " in me_js
+    assert "runRoomToggle(entry.project_id, item, " in me_js
+    # ?decor=1 은 첫 보드를 받은 뒤 열고, 새로고침에 다시 열리지 않게 주소에서 지운다
+    assert 'url.searchParams.get("decor") !== "1"' in decor_js
+    assert "window.history.replaceState" in decor_js
+    assert "loadBoard().then(decor.openFromUrl)" in read(JS_DIR / "office.js")

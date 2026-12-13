@@ -1045,8 +1045,8 @@ $("columns").addEventListener("scroll", (event) => {
 window.addEventListener("resize", () => markHiddenNotes());
 
 const memoBoard = initMemoBoard({ projectId, getData: () => state.data, reload: loadBoard });
-initDecor({ projectId, onChanged: loadBoard });
-loadBoard().catch((error) => toast(error.message));
+const decor = initDecor({ projectId, onChanged: loadBoard });
+loadBoard().then(decor.openFromUrl).catch((error) => toast(error.message));
 setInterval(poll, POLL_MS);
 setInterval(tickMoods, MOOD_TICK_MS);
 // 로비로 나간 뒤 뒤로 가기로 돌아오면(페이지 캐시) 나가던 모습 그대로 멈춰 있으므로 새로 불러온다

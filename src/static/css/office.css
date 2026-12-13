@@ -577,6 +577,22 @@ body:has(.note.dragging) .wander .person {
   right: var(--cell);
 }
 
+/* 6차(F70) 포스트잇: 모니터 위쪽 한 칸 아래, 덮개 오른쪽 테두리에 걸쳐 한 칸 바깥으로 비어져 붙는다
+   (2대면 오른쪽 모니터). 모니터 칸과 같은 크기라 정수 칸만큼 옮겨 픽셀 격자를 맞춘다 */
+.monitor-slot .desk-item.desk-topper.topper-side {
+  top: var(--cell);
+  right: calc(var(--cell) * (var(--lid-end, 0) - 1));
+  bottom: auto;
+}
+
+/* 6차(F70) 꼬마전구: 덮개 너비 전체, 맨 윗줄(전선)이 덮개 윗변 테두리에 걸린다 */
+.monitor-slot .desk-item.desk-topper.topper-span {
+  top: 0;
+  left: calc(var(--cell) * var(--lid-start, 0));
+  right: auto;
+  bottom: auto;
+}
+
 /* 내 책상 색 (F38): 상판의 나무색 토큰만 바꾼다 */
 .desk-top.desk-color-desk_white {
   --wood: var(--desk-white);

@@ -1,21 +1,22 @@
-// 내 캐릭터 꾸미기 (F34·F37·F38·4차 F54). 탭 넷:
+// 내 캐릭터 꾸미기 (F34·F37·F38·4차 F54·6차 F71). 탭 다섯:
 //   바탕   — 빠른 시작 8, 사람(머리 모양·눈·안경) 또는 동물(종·눈·안경·무늬), 색 셋, 사진 얼굴
 //   옷장   — 옷·모자·소품·주변 이펙트·걸음 자국 중 가진 것(무료 + 매점에서 산 것)
 //   내 책상 — 책상 색·모니터·피규어·마실 것·먹을 것·장식 중 가진 것
 //   애완동물 — 내 동물과 털색 견본. 견본을 누르면 바로 바뀐다(PATCH /api/me/pets/<id> {variant})
+//   교실   — 내가 산 교실 꾸미기 물건을 교실별로(GET /api/me/room-items), 넣어 두기·꺼내 놓기
 // 바탕·옷장은 '캐릭터 저장'(PUT /api/me/character {look}), 책상은 '책상 저장'(PUT /api/me/desk {desk}).
 // 비밀번호 바꾸기는 내 정보(/account, 위 막대의 내 이름)에서 한다.
 
 import { api, byId, el, initTopbar, nextTabKey, setTopbarFace, showError, toast } from "./api.js";
 import { drawCharacter, HUMAN, NONE } from "./character.js";
 import { deskPreview } from "./desk-view.js";
-import { coatButton, drawRoomItem } from "./room-view.js";
+import { coatButton, decorSection, drawRoomItem, runRoomToggle } from "./room-view.js";
 import { deskArt, wearArt } from "./shop-art.js";
 
 const $ = byId;
 const COLOR_FIELDS = ["skin", "hair", "outfit"];
 const PREVIEW_POSES = [["front", "앞모습"], ["standing-side", "옆모습"], ["standing", "뒷모습"]];
-const TABS = ["base", "wardrobe", "desk", "pets"];
+const TABS = ["base", "wardrobe", "desk", "pets", "room"];
 const LABELS = {
   base: { human: "사람", cat: "고양이", dog: "강아지", bear: "곰", rabbit: "토끼", hamster: "햄스터", penguin: "펭귄",
     fox: "여우", panda: "판다" },
@@ -190,6 +191,9 @@ function showTab(name) {
   }
   const desk = tab === "desk";
   const pets = tab === "pets";  // 털색은 누르면 바로 저장되어 저장 단추가 없다
+  const room = tab === "room";  // 교실 물건은 미리보기·저장 없이 목록만, 넓게
+  $("char-stage").hidden = room;
+  $("char-editor").classList.toggle("solo", room);
   $("char-preview").hidden = desk || pets;
   $("desk-preview").hidden = !desk;
   $("pet-preview").hidden = !pets;
@@ -198,6 +202,26 @@ function showTab(name) {
   $("char-error").textContent = "";
   if (desk) renderDesk();
   if (pets) renderPets();
+  if (room) loadRoomItems();
+}
+
+// --- 교실 (6차 F71) ---------------------------------------------------------------------------------
+function roomSectionOf(entry) {
+  const link = el("a", { class: "btn btn-small", href: `/p/${entry.project_id}?decor=1` }, "교실 꾸미기에서 모두 보기");
+  const toggle = (item) => runRoomToggle(entry.project_id, item, { errorBox: $("room-error"), reload: loadRoomItems });
+  const head = el("div", { class: "room-mine-head" }, el("h3", { text: entry.project_name }), link);
+  return decorSection(entry.project_name, head, entry.items, toggle);
+}
+
+async function loadRoomItems() {
+  $("room-error").textContent = "";
+  try {
+    const { rooms } = await api("/api/me/room-items");
+    $("room-mine").replaceChildren(...(rooms.length ? rooms.map(roomSectionOf)
+      : [el("p", { class: "hint", text: "아직 산 교실 물건이 없어요. 매점의 '교실' 칸에서 내 교실을 골라 살 수 있어요." })]));
+  } catch (error) {
+    showError($("room-error"), error);
+  }
 }
 
 // 탭 목록: 왼쪽·오른쪽 화살표로 옮겨 다닌다

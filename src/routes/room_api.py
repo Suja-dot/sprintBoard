@@ -1,4 +1,7 @@
-"""B9: 교실 꾸미기 창 API (2026-12-10 3단계, F40). 사기는 매점 API(`/api/shop/buy`)가 한다."""
+"""B9: 교실 꾸미기 창 API (2026-12-10 3단계, F40)와 내가 산 교실 물건(6차 F71).
+
+사기는 매점 API(`/api/shop/buy`)가 한다.
+"""
 
 from flask import Blueprint, jsonify
 
@@ -23,3 +26,10 @@ def change_room_item(project_id: int, item_id: str):
     placed = get_bool(body, "placed", False) if "placed" in body else None
     change = room.RoomChange(placed, get_str(body, "variant", required=False))
     return jsonify(room.set_item(conn(), me().id, project_id, item_id, change))
+
+
+@bp.get("/api/me/room-items")
+@login_api
+def get_my_room_items():
+    """{rooms: [{project_id, project_name, items}]} — 내가 참여한 교실의 내가 산 물건."""
+    return jsonify({"rooms": room.my_room_items(conn(), me().id)})

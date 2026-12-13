@@ -1,8 +1,9 @@
 // 교실 치장 그리기 (2026-12-10 3단계, F40~F44): 가구 한 점·동물 한 마리·손에 드는 것을 픽셀 SVG 로.
 // 쉼터(lounge.js)·동물(pets.js)·교실 꾸미기 창(decor.js)·매점 미리보기(shop.js)가 같은 그림을 쓴다.
+// 교실 물건 묶음·한 줄(decorSection·decorRow)과 넣어 두기·꺼내 놓기(runRoomToggle)는 꾸미기 창과 내 캐릭터 '교실' 탭(6차 F71)이 함께 쓴다.
 // 그림 지도와 색은 room-art.js, 그리는 도우미는 character.js 의 것(CSSOM 으로만 크기를 넣는다)을 쓴다.
 
-import { el } from "./api.js";
+import { api, el, formatTime, showError, toast } from "./api.js";
 import { group, mapRects, pixelSvg } from "./character.js";
 import { COATS, FURNITURE, HAMSTER_MINI, PET_COLORS, PETS, PROPS, ROOM_COLORS } from "./room-art.js";
 
@@ -125,4 +126,40 @@ export function coatButton(itemId, choice, { pressed, disabled = false, onclick 
   return el("button", {
     class: "coat-btn", type: "button", title: choice.label, "aria-pressed": String(pressed), disabled, onclick,
   }, coatChip(itemId, choice.id), el("span", { class: "sr-only", text: choice.label }));
+}
+
+// --- 교실 물건 한 줄 (꾸미기 창·내 캐릭터 '교실' 탭) ---------------------------------------------
+// 넣어 두기·꺼내 놓기: 오류 칸을 비우고 바꾼 뒤 알리고 reload() 로 다시 받는다. 실패는 오류 칸에
+export async function runRoomToggle(projectId, item, { errorBox, reload }) {
+  errorBox.textContent = "";
+  try {
+    await api(`/api/projects/${projectId}/room/${encodeURIComponent(item.item_id)}`, {
+      method: "PATCH", body: { placed: !item.placed },
+    });
+    toast(`${item.label}을(를) ${item.placed ? "넣어 뒀어요" : "꺼내 놓았어요"}.`);
+    await reload();
+  } catch (error) {
+    showError(errorBox, error);
+  }
+}
+
+// 물건 묶음 하나: 머리(소제목, 교실 이름과 링크 등) 아래에 물건 줄들
+export function decorSection(label, head, items, onToggle) {
+  return el("section", { class: "decor-section", "aria-label": label }, head,
+    el("ul", { class: "decor-items" }, ...items.map((item) => decorRow(item, onToggle))));
+}
+
+// 그림·이름·산 사람·날짜·놓임/넣어 둠, 바꿀 수 있으면 단추(onToggle(item))
+export function decorRow(item, onToggle) {
+  const button = item.can_manage
+    ? el("button", { class: "btn btn-small", type: "button", onclick: () => onToggle(item) },
+      item.placed ? "넣어 두기" : "꺼내 놓기")
+    : null;
+  return el("li", { class: `decor-item${item.placed ? "" : " stored"}` },
+    el("span", { class: "decor-art" }, drawRoomItem(item.item_id, item.slot, item.variant)),
+    el("span", { class: "decor-text" },
+      el("strong", { text: item.label }),
+      el("span", { class: "hint", text: `${item.bought_by.name} · ${formatTime(item.bought_at)}` }),
+      el("span", { class: `decor-state${item.placed ? " on" : ""}`, text: item.placed ? "놓임" : "넣어 둠" })),
+    el("span", { class: "decor-actions" }, button));
 }

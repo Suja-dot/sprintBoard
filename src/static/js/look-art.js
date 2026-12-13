@@ -504,8 +504,11 @@ export const DESK_ITEMS = {
   topper_cactus: [".OOO.", ".OsO.", "OsssO", ".OsO.", "OnnnO", ".OOO."],
   topper_bear: ["OO...OO", "OnOOOnO", "OnnnnnO", "OnEnEnO", "OnnunnO", ".OOOOO."],
   topper_frog: [".OO.OO.", "OzEOEzO", "OzzzzzO", "OzOOOzO", ".OOOOO."],
-  topper_notes: ["OOOO....", "OYYYOOOO", "OYDYOBBO", "OYYYOBDO", "OOOOOBBO", "....OOOO"],
-  topper_lights: ["............", "............", ".DD..DD..DD.", "DDDDDDDDDDDD"],
+  // 6차(F70) 포스트잇: 노랑·분홍 두 장(각 2×2)이 겹쳐 모니터 오른쪽 옆 테두리에 붙는다(desk-view.js 의 side 자리).
+  // 높이 3 = 줄 수라 모니터와 같은 칸 크기 — 더 잘게 그리면 모니터 옆에서 점처럼 뭉개진다
+  topper_notes: ["gg.", "gBB", ".BB"],
+  // 6차(F70) 꼬마전구: 4칸 무늬(윗변에 걸린 전선이 늘어지고 낮은 곳에 전구). 모니터 너비만큼 되풀이한다(SPAN_ITEMS)
+  topper_lights: ["D...D...D...", ".D.D.D.D.D.D", "..Y...Y...Y."],
   topper_santa: ["......OWW", ".....OrOW", "...OOrrO.", "..OrrrrO.", ".OWWWWWWO", ".OOOOOOOO"],
 };
 // 책상 물건이 실제 책상에 놓였을 때의 높이 (6차 F66, 모니터 칸 단위). 기준: 모니터 1대 = 11칸 ≈ 45cm.
@@ -516,14 +519,16 @@ export const DESK_ITEM_HEIGHT = {
   snack_bag: 5, milk: 4.5, energy_drink: 4.5, gingerbread: 4.5, coffee: 4, hot_choco: 4, cup_noodle: 4,
   donut: 3.5, kimbap: 3,
   topper_duck: 3.5, topper_cat: 3.5, topper_bear: 3.5, topper_frog: 3.5, topper_cactus: 3, topper_santa: 3,
-  topper_notes: 2.5, topper_lights: 1.5,
+  topper_notes: 3, topper_lights: 3,
 };
 // 깜박이는 책상 물건(5차 F62 꼬마전구): 두 프레임의 전구 색을 바탕 그림 위에 번갈아 덧그린다
 export const BLINKS = {
   topper_lights: [
-    [".RR..gg..TT.", ".RR..gg..TT."],
-    [".gg..TT..RR.", ".gg..TT..RR."],
+    ["", "", "..R...g...T."],
+    ["", "", "..g...T...R."],
   ],
 };
+// 모니터 너비로 늘어나는 책상 물건(6차 F70): 그림·깜박 프레임을 가로로 되풀이해 span 칸까지 그린다
+export const SPAN_ITEMS = new Set(["topper_lights"]);
 export const HOT_DRINKS = new Set(["coffee", "hot_choco"]);
 export const STEAM = [["w.w", ".w.", "w.."], [".w.", "w.w", "..w"]];

@@ -313,7 +313,8 @@ def test_lobby_and_admin_drop_extra_text_and_new_room_form(app):
 
 
 def test_character_page_is_tidy_three_steps():
-    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 탭 바탕·옷장·내 책상(2단계)·애완동물(4차 F54).
+    """내 캐릭터: 미리보기(앞·옆·뒷모습)와 저장, 탭 바탕·옷장·내 책상(2단계)·애완동물(4차 F54)·
+    교실(6차 F71).
     바탕 탭은 빠른 시작 · 1 사람 또는 동물 · 2 색 · 3 사진 얼굴. 비밀번호 칸은 없다.
     """
     me_html = (SRC / "templates" / "me.html").read_text(encoding="utf-8")
@@ -321,7 +322,7 @@ def test_character_page_is_tidy_three_steps():
     for title in ("빠른 시작", "사람 또는 동물", ">색<", "사진 얼굴"):
         assert title in me_html, title
     tabs = re.findall(r'role="tab" id="tab-(\w+)"', me_html)
-    assert tabs == ["base", "wardrobe", "desk", "pets"]
+    assert tabs == ["base", "wardrobe", "desk", "pets", "room"]
     for tab in tabs:
         assert f'id="panel-{tab}" role="tabpanel"' in me_html
     assert 'id="char-save"' in me_html and 'id="desk-save"' in me_html

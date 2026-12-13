@@ -7,7 +7,7 @@ import pytest
 from src import coins, shop
 from src import room as room_block
 from src.errors import Conflict, PermissionDenied, ValidationError
-from src.projects import create_project, delete_project, get_project
+from src.projects import create_project, delete_project, get_project, remove_member
 from src.room import RoomChange, RoomOrder
 from tests.conftest import add_member, give_coins, make_user
 
@@ -195,3 +195,25 @@ def test_change_needs_something(conn, rich, room):
     _buy(conn, rich["member"], room, "sofa")
     with pytest.raises(ValidationError):
         room_block.set_item(conn, rich["member"].id, room["id"], "sofa", RoomChange(None, None))
+
+
+def test_my_room_items_lists_only_what_i_bought_in_my_rooms(conn, rich, room):
+    """6차 F71: 내가 산 것만(넣어 둔 것 포함), 교실별 묶음.
+
+    남이 산 것·물건 없는 교실·나간 교실은 빠진다.
+    """
+    other = create_project(conn, rich["admin"].id, "옆반", (rich["owner"].id,))
+    add_member(conn, rich["owner"].id, other["id"], rich["member"].id)
+    _buy(conn, rich["member"], room, "sofa")
+    _buy(conn, rich["member"], room, "tv")
+    _buy(conn, rich["owner"], room, "bookshelf")
+    room_block.set_item(conn, rich["member"].id, room["id"], "tv", RoomChange(False, None))
+    mine = room_block.my_room_items(conn, rich["member"].id)
+    assert [entry["project_id"] for entry in mine] == [room["id"]]  # 옆반엔 산 것 없음
+    items = {item["item_id"]: item for item in mine[0]["items"]}
+    assert set(items) == {"sofa", "tv"} and items["tv"]["placed"] is False
+    assert all(item["bought_by"]["id"] == rich["member"].id for item in items.values())
+    assert mine[0]["project_name"] == room["name"]
+    remove_member(conn, rich["owner"].id, room["id"], rich["member"].id)
+    assert room_block.my_room_items(conn, rich["member"].id) == []
+    assert room_block.my_room_items(conn, rich["outsider"].id) == []

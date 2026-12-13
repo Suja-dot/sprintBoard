@@ -3,6 +3,7 @@
 
 import { el } from "./api.js";
 import { drawCharacter, drawDeskItem, drawMonitor } from "./character.js";
+import { MONITORS } from "./look-art.js";
 
 // 서버 default_desk() 와 같다 (Block 시험이 한 줄을 읽어 맞춰 본다)
 export const NO_DESK = { color: "wood", monitor: "laptop", figure: "none", drink: "none", food: "none", deco: "none", lamp: "none", topper: "none" };
@@ -11,6 +12,9 @@ export const NO_DESK = { color: "wood", monitor: "laptop", figure: "none", drink
 const DESK_SIDES = { left: ["lamp", "deco"], right: ["food", "drink", "figure"] };
 // 모니터 위(5차 F62) 칸은 상판 양 끝이 아니라 모니터 윗변에 얹는다
 const ON_MONITOR = ["topper"];
+// 모니터 위 장식이 붙는 자리(6차 F70). corner: 오른쪽 위 귀퉁이에 앉음(기본) · side: 오른쪽 옆 테두리에 반쯤
+// 비어져 붙음(포스트잇) · span: 윗변 전체를 따라 늘어짐(꼬마전구, 모니터 너비만큼 그림)
+const TOPPER_PLACES = { topper_notes: "side", topper_lights: "span" };
 
 function deskItems(desk, side) {
   const items = DESK_SIDES[side].map((key) => {
@@ -21,12 +25,28 @@ function deskItems(desk, side) {
   return items.length ? el("div", { class: `desk-items desk-items-${side}`, "aria-hidden": "true" }, ...items) : null;
 }
 
-// 모니터와 그 윗변의 작은 장식. 가로 자리는 모니터 종류 클래스(.monitor-slot-<종류>)로 CSS 가 정한다
+// 모니터 윗줄에서 실제로 칠해진 칸(덮개)의 범위. 노트북·곡면은 윗줄 양 끝이 비어 있어 그림 너비와 다르다
+function lidOf(monitor) {
+  const top = (MONITORS[monitor] || MONITORS.laptop).rows[0];
+  const start = top.search(/[^.]/);
+  const end = top.length - [...top].reverse().join("").search(/[^.]/);
+  return { start, end: top.length - end, width: end - start };
+}
+
+// 모니터와 그 윗변의 작은 장식. 가로 자리는 모니터 종류 클래스(.monitor-slot-<종류>)와 덮개 범위
+// (--lid-start·--lid-end: 그림 왼쪽·오른쪽 끝에서 덮개까지 빈 칸 수)로 CSS 가 정한다
 function monitorSlot(desk, working) {
-  const toppers = ON_MONITOR.map((key) => drawDeskItem(desk[key])).filter(Boolean);
-  toppers.forEach((art) => art.classList.add("desk-topper"));
-  return el("div", { class: `monitor-slot monitor-slot-${desk.monitor}` }, drawMonitor(working, desk.monitor),
+  const lid = lidOf(desk.monitor);
+  const toppers = ON_MONITOR.map((key) => {
+    const art = drawDeskItem(desk[key], { span: lid.width });
+    art?.classList.add("desk-topper", `topper-${TOPPER_PLACES[desk[key]] || "corner"}`);
+    return art;
+  }).filter(Boolean);
+  const slot = el("div", { class: `monitor-slot monitor-slot-${desk.monitor}` }, drawMonitor(working, desk.monitor),
     ...toppers);
+  slot.style.setProperty("--lid-start", lid.start);
+  slot.style.setProperty("--lid-end", lid.end);
+  return slot;
 }
 
 // extra: 상판 위에 더 놓을 것(교실의 서류 더미)

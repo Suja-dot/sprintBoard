@@ -21,8 +21,8 @@
 
 import {
   ART_COLORS, BLINKS, DESK_ITEM_HEIGHT, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE,
-  HAIR_EXTRA, HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM,
-  TRAILS, layer,
+  HAIR_EXTRA, HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPAN_ITEMS, SPECIES_EXTRA,
+  STEAM, TRAILS, layer,
 } from "./look-art.js";
 import { NPC_HATS, NPC_OUTFITS } from "./npc.js";
 
@@ -850,9 +850,17 @@ export function drawMonitor(on, kind = "laptop") {
 const ITEM_COLORS = { ...FIXED_COLORS, ...ART_COLORS };
 const STEAM_ROWS = STEAM[0].length;
 
-export function drawDeskItem(itemId) {
-  const rows = DESK_ITEMS[itemId];
-  if (!rows) return null;
+// 가로 무늬를 span 칸까지 되풀이한다(빈 줄은 그대로)
+function tileRows(rows, span) {
+  return rows.map((row) => (row ? row.repeat(Math.ceil(span / row.length)).slice(0, span) : row));
+}
+
+// span: 모니터 너비로 늘어나는 물건(SPAN_ITEMS, 6차 F70 꼬마전구)을 그 칸 수만큼 그린다. 없으면 그림 그대로
+export function drawDeskItem(itemId, { span = 0 } = {}) {
+  const art = DESK_ITEMS[itemId];
+  if (!art) return null;
+  const stretch = span && SPAN_ITEMS.has(itemId) ? (rows) => tileRows(rows, span) : (rows) => rows;
+  const rows = stretch(art);
   const hot = HOT_DRINKS.has(itemId);
   const svg = pixelSvg(rows, `desk-item desk-item-${itemId}`, hot ? STEAM_ROWS : 0);
   // 책상 위 크기(6차 F66): 그림 한 칸 = 캐릭터 칸 × (실제 높이 ÷ 줄 수). 진열대·고르기 칸은 CSS 가 따로 정한다
@@ -868,7 +876,7 @@ export function drawDeskItem(itemId) {
   }
   // 꼬마전구(5차 F62): 전구 색 두 프레임을 CSS 가 번갈아 보인다 (움직임 줄이기면 첫 프레임만)
   (BLINKS[itemId] || []).forEach((frame, index) => {
-    svg.append(group(`blink blink-${index ? "b" : "a"}`, mapRects(frame, ITEM_COLORS)));
+    svg.append(group(`blink blink-${index ? "b" : "a"}`, mapRects(stretch(frame), ITEM_COLORS)));
   });
   return svg;
 }

@@ -1101,3 +1101,21 @@ def test_room_dialog_api_permissions(app):
     assert owner.patch(f"{url}/sofa", headers=HEADERS, json={"placed": "yes"}).status_code == 400
     assert owner.patch(f"{url}/sofa", headers=HEADERS, json={}).status_code == 400
     assert owner.patch(f"{url}/tv", headers=HEADERS, json={"placed": True}).status_code == 404
+
+
+def test_my_room_items_api(app):
+    """6차 F71: 내가 산 교실 물건을 교실별로. 로그인이 필요하다."""
+    project_id = ids(app)["project"]
+    url = "/api/me/room-items"
+    assert app.test_client().get(url).status_code == 401
+    member = login(app.test_client(), "member")
+    assert member.get(url).get_json() == {"rooms": []}
+    _give_coins(app, ids(app)["member"], 500)
+    _room_buy(member, project_id, "sofa")
+    rooms = member.get(url).get_json()["rooms"]
+    assert [(entry["project_id"], entry["project_name"]) for entry in rooms] == [
+        (project_id, "우리방")
+    ]
+    item = rooms[0]["items"][0]
+    assert item["item_id"] == "sofa" and item["placed"] is True and item["can_manage"] is True
+    assert login(app.test_client(), "owner").get(url).get_json() == {"rooms": []}  # 남이 산 것 X

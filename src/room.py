@@ -196,13 +196,18 @@ def decor_of(conn: sqlite3.Connection, project_id: int) -> list[dict]:
     ]
 
 
-def shelf_rooms(conn: sqlite3.Connection, user_id: int) -> dict:
-    """매점용: 내가 참여한 교실과, 교실 상품마다 그것이 있는 내 교실 id."""
-    rooms = conn.execute(
+def _my_rooms(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    """내가 승인된 참여자인 교실 (id, name), id 순."""
+    return conn.execute(
         "SELECT p.id, p.name FROM projects p JOIN memberships m ON m.project_id = p.id"
         " WHERE m.user_id = ? AND m.status = 'approved' ORDER BY p.id",
         (user_id,),
     ).fetchall()
+
+
+def shelf_rooms(conn: sqlite3.Connection, user_id: int) -> dict:
+    """매점용: 내가 참여한 교실과, 교실 상품마다 그것이 있는 내 교실 id."""
+    rooms = _my_rooms(conn, user_id)
     in_rooms: dict[str, list[int]] = {}
     for row in conn.execute(
         "SELECT r.item_id, r.project_id FROM room_items r JOIN memberships m"
@@ -215,6 +220,30 @@ def shelf_rooms(conn: sqlite3.Connection, user_id: int) -> dict:
         "rooms": [{"id": row["id"], "name": row["name"]} for row in rooms],
         "in_rooms": in_rooms,
     }
+
+
+def my_room_items(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """내 캐릭터 '교실' 탭(6차 F71): 내가 참여한 교실마다 내가 산 물건(넣어 둔 것 포함).
+
+    [{project_id, project_name, items: [room_items 의 한 줄 모양]}].
+    교실은 id 순, 물건은 데이터 파일 순.
+    물건이 없는 교실과 내가 나간 교실은 빠진다.
+    """
+    rooms = _my_rooms(conn, user_id)
+    result = []
+    for project in rooms:
+        mine = [
+            row
+            for row in _rows(conn, project["id"], placed_only=False)
+            if row["bought_by"] == user_id
+        ]
+        if mine:
+            manager = can_manage(conn, user_id, project["id"])
+            items = [_item_json(conn, row, user_id, manager) for row in mine]
+            result.append(
+                {"project_id": project["id"], "project_name": project["name"], "items": items}
+            )
+    return result
 
 
 def round_robin(groups: list[list[dict]], limit: int = MAX_ROOM_PETS) -> list[dict]:

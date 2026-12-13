@@ -18,8 +18,8 @@
     <h1>내 캐릭터</h1>
     <p class="hint">교실과 복도에서 보일 내 모습과 내 책상을 꾸며요. 비밀번호는 위 막대의 내 이름을 눌러 바꿔요.</p>
   </div>
-  <div class="char-editor">
-    <aside class="card char-stage" aria-label="미리보기와 저장">
+  <div class="char-editor" id="char-editor">
+    <aside class="card char-stage" id="char-stage" aria-label="미리보기와 저장">
       <div class="char-preview" id="char-preview"></div>
       <div class="desk-stage" id="desk-preview" hidden></div>
       <div class="pet-stage" id="pet-preview" hidden></div>
@@ -35,6 +35,7 @@
         <button class="mode-tab" type="button" role="tab" id="tab-wardrobe" data-tab="wardrobe" aria-controls="panel-wardrobe" aria-selected="false" tabindex="-1">옷장</button>
         <button class="mode-tab" type="button" role="tab" id="tab-desk" data-tab="desk" aria-controls="panel-desk" aria-selected="false" tabindex="-1">내 책상</button>
         <button class="mode-tab" type="button" role="tab" id="tab-pets" data-tab="pets" aria-controls="panel-pets" aria-selected="false" tabindex="-1">애완동물</button>
+        <button class="mode-tab" type="button" role="tab" id="tab-room" data-tab="room" aria-controls="panel-room" aria-selected="false" tabindex="-1">교실</button>
       </div>
 
       <div class="tab-panel" id="panel-base" role="tabpanel" aria-labelledby="tab-base">
@@ -85,6 +86,13 @@
       <div class="tab-panel" id="panel-pets" role="tabpanel" aria-labelledby="tab-pets" hidden>
         <p class="hint">내가 참여한 교실과 복도·매점에서 나를 따라다녀요. <a href="{{ url_for('pages.shop', tab='pet') }}">매점에서 더 보기</a></p>
         <ul class="pet-choices" id="pet-choices"></ul>
+      </div>
+
+      {# 내 교실 물건 (6차 F71): 내가 산 교실 꾸미기 물건을 내가 참여한 교실별로. 넣어 두기·꺼내 놓기도 여기서 #}
+      <div class="tab-panel" id="panel-room" role="tabpanel" aria-labelledby="tab-room" hidden>
+        <p class="hint">내가 산 교실 꾸미기 물건이에요. 교실 물건은 산 교실에 놓여요. <a href="{{ url_for('pages.shop', tab='room') }}">매점에서 더 보기</a></p>
+        <div class="decor-list room-mine" id="room-mine" aria-live="polite"></div>
+        <p class="error-text" id="room-error" role="alert"></p>
       </div>
     </div>
   </div>
