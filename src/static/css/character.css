@@ -902,42 +902,41 @@
   animation: frame-b 0.3s steps(1) infinite;
 }
 
-/* 잔상(7차 F73): 베낀 캐릭터를 한 색(옅은 보라) 실루엣으로 칠해 반 몸 뒤에, 작아지며 0.3초 안에 사라진다.
+/* 잔상(7차 추가 F76): 베낀 캐릭터를 제 색 그대로 반투명하게, 걷는 반대쪽으로 몸 너비의 45% 밀려나며 0.44초 안에 옅어진다.
    발밑이 걷던 자리에 오게 반 칸 더 올린다 */
 .trail-afterimage {
   translate: 0 -50%;
 }
 
-/* 왼쪽으로 걷는 사람(.face-left)의 잔상은 사람 노드 밖이라 뒤집기 규칙을 못 받아 따로 뒤집는다 */
+/* 왼쪽으로 걷는 사람(.face-left)의 잔상은 사람 노드 밖이라 뒤집기 규칙을 못 받아 따로 뒤집는다.
+   ghost-fade 의 transform 이 먼저 적용되고 그다음 따로 쓴 scale 로 뒤집혀, 밀려남도 오른쪽(뒤쪽)이 된다 */
 .trail-afterimage.ghost-left svg {
   scale: -1 1;
 }
 
-.trail-afterimage > svg {
+/* 매점 카드(.shelf-art svg.char, 3.2em)·옷장 규칙이 복사본에도 걸려 걷는 캐릭터보다 커지지 않게,
+   너비는 addGhost 가 원본 크기로 맞춘 자국 상자를 따른다 */
+.trail-mark.trail-afterimage > svg.char {
   display: block;
   width: 100%;
   height: auto;
   transform-origin: 50% 100%;
-  animation: ghost-fade var(--trail-life, 0.3s) steps(3) forwards;
-}
-
-.trail-afterimage svg :is(rect, path) {
-  fill: var(--lavender);
+  animation: ghost-fade var(--trail-life, 0.44s) steps(4) forwards;
 }
 
 @keyframes ghost-fade {
   from {
-    opacity: 0.4;
-    transform: scale(0.9);
+    opacity: 0.55;
+    transform: translateX(0);
   }
 
   to {
     opacity: 0;
-    transform: scale(0.7);
+    transform: translateX(-45%);
   }
 }
 
-/* 옷장·매점 카드의 걸음 자국 견본: 자국 셋을 나란히 멈춘 채로 (잔상은 그림이 없으니 보라 사람 그림자로) */
+/* 옷장·매점 카드의 걸음 자국 견본: 자국 셋을 나란히 멈춘 채로 (잔상은 그림이 없으니 옅은 분홍 사람 상자가 뒤로 갈수록 옅게) */
 .trail-sample {
   display: flex;
   align-items: center;
@@ -958,8 +957,17 @@
 .trail-sample .trail-afterimage {
   width: 0.75em;
   height: 1.25em;
-  background: var(--lavender);
+  background: var(--rug-pink);
   translate: none;
+  opacity: 0.25;
+}
+
+.trail-sample .trail-afterimage:nth-last-child(2) {
+  opacity: 0.45;
+}
+
+.trail-sample .trail-afterimage:last-child {
+  opacity: 0.7;
 }
 
 /* 매점 카드·확인 창의 걷는 미리보기(5차 F64): 작은 캐릭터 발 너비쯤으로 키운다 */

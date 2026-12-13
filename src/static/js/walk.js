@@ -7,7 +7,7 @@ import { TRAILS } from "./look-art.js";
 const STEP_MS = 150;
 const SPEED_REM_PER_S = 3.2;
 // 걸음 자국(F37 · 7차 F72): 걷는 동안 이만큼마다 발 뒤쪽에 하나 날리고, 0.7초 뒤 지운다. 한 사람 최대 10개
-export const TRAIL_EVERY_MS = 150;
+const TRAIL_EVERY_MS = 150;
 const TRAIL_LIFE_MS = 700;
 const TRAIL_MAX = 10;
 // 흩날림 (rem): 발밑에서 걷는 반대쪽으로 BEHIND 뒤·LIFT 위에서 생겨, 뒤쪽으로 DRIFT 만큼 날린다. 옆으로는 조금씩 흔들린다
@@ -44,10 +44,10 @@ export function placeAt(node, x, y) {
   node.style.setProperty("--z", String(Math.round(y)));
 }
 
-// 잔상(4차 F55 · 7차 F73): 걷는 캐릭터 그림을 베껴 CSS 가 한 색 실루엣으로 칠한다. 반 몸 뒤에 둘까지, 0.3초
+// 잔상(4차 F55 · 7차 추가 F76): 걷는 캐릭터 그림을 제 색 그대로 베껴 지나간 자리에 남긴다. CSS 가 뒤로 밀며 옅게 한다.
+// 0.11초마다, 한 사람 넷까지, 0.44초
 const GHOST_TRAIL = "afterimage";
-const GHOST = { everyMs: 100, lifeMs: 300, max: 2 };
-const GHOST_BEHIND = 0.5;  // 몸 너비의 반
+const GHOST = { everyMs: 110, lifeMs: 440, max: 4 };
 
 function jitter(range) {
   return (Math.random() * 2 - 1) * range;
@@ -75,10 +75,9 @@ function placeFlying(mark, point, dir) {
   if (dir.x < 0) mark.style.setProperty("--flip", "-1");  // 별똥별처럼 머리가 있는 그림은 걷는 쪽을 본다
 }
 
-// 잔상 자리: 반 몸 뒤, 같은 발 높이(CSS 가 반 칸 올려 발밑을 맞춘다)
-function placeGhost(mark, point, dir, svg) {
-  const back = svg.getBoundingClientRect().width * GHOST_BEHIND;
-  mark.style.transform = `translate(${point.x - dir.x * back}px, ${point.y - dir.y * back}px) translate(-50%, -50%)`;
+// 잔상 자리: 지나간 발 자리 그대로(CSS 가 반 칸 올려 발밑을 맞춘다)
+function placeGhost(mark, point, svg) {
+  mark.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
   addGhost(mark, svg);
 }
 
@@ -88,7 +87,7 @@ function newMark(node, kind, at) {
   if (kind === GHOST_TRAIL) {
     mark.className = `trail-mark trail-${kind}${node.classList.contains("face-left") ? " ghost-left" : ""}`;
     const svg = node.querySelector(":scope > svg.char");
-    if (svg) placeGhost(mark, at.point, at.dir, svg);
+    if (svg) placeGhost(mark, at.point, svg);
     return mark;
   }
   const count = (trailCounts.get(node) || 0) + 1;
@@ -101,7 +100,7 @@ function newMark(node, kind, at) {
   return mark;
 }
 
-// trail: { lifeMs, max } — 자국이 남는 시간과 한 사람 최대 개수. 매점 미리보기(5차 F64)는 칸을 건너는 동안 남긴다.
+// trail: { lifeMs, max } — 자국이 남는 시간과 한 사람 최대 개수(없으면 자국 기본값, 잔상은 GHOST 값).
 // at: { point, dir } — 지금 발 자리와 걷는 방향
 function dropMark(node, kind, at, trail) {
   const { lifeMs = TRAIL_LIFE_MS, max = TRAIL_MAX } = trail;
@@ -120,15 +119,14 @@ function dropMark(node, kind, at, trail) {
 }
 
 // 입은 걸음 자국(캐릭터 SVG 의 data-trail)이 있으면 걷는 동안 지나간 자리에 찍는다. 멈추는 함수를 돌려준다
-function leaveTrail(node, path, duration, trail) {
+function leaveTrail(node, path, duration) {
   const kind = node.querySelector(":scope > svg.char")?.dataset.trail;
   if (!kind || reducedMotion.matches) return () => {};
   const { from, to } = path;
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
-  // 잔상은 어디서나(매점 미리보기도) 짧게 둘까지(F73)
   const ghost = kind === GHOST_TRAIL;
-  const options = ghost ? { lifeMs: GHOST.lifeMs, max: GHOST.max } : trail;
+  const options = ghost ? { lifeMs: GHOST.lifeMs, max: GHOST.max } : {};
   const started = performance.now();
   const timer = setInterval(() => {
     const progress = Math.min(1, (performance.now() - started) / duration);
@@ -138,8 +136,8 @@ function leaveTrail(node, path, duration, trail) {
   return () => clearInterval(timer);
 }
 
-// from → to 로 걷는다. 끝나면 true, 중간에 취소되면 false. trail 은 자국 선택값({ lifeMs, max }, 없으면 복도·교실 값)
-export async function stepTo(node, from, to, speed = SPEED_REM_PER_S, trail = {}) {
+// from → to 로 걷는다. 끝나면 true, 중간에 취소되면 false. 자국은 어디서나(매점 미리보기도, 7차 추가 F75) 같은 값
+export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
   if (distance < 1) {
     placeAt(node, to.x, to.y);
@@ -150,7 +148,7 @@ export async function stepTo(node, from, to, speed = SPEED_REM_PER_S, trail = {}
   node.style.setProperty("--z", String(Math.round(Math.max(from.y, to.y))));
   const animation = node.animate([{ transform: anchor(from.x, from.y) }, { transform: anchor(to.x, to.y) }],
     { duration, easing: `steps(${Math.max(1, Math.round(duration / STEP_MS))})` });
-  const stopTrail = leaveTrail(node, { from, to }, duration, trail);
+  const stopTrail = leaveTrail(node, { from, to }, duration);
   try {
     await animation.finished;
   } catch {

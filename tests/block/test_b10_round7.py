@@ -74,20 +74,32 @@ def test_walk_flings_marks_behind_the_walker():
         assert f'mark.style.setProperty("{name}"' in walk, name
     assert "trail-${TRAILS[kind]?.motion" in walk
     assert 'const small = count % 2 ? "" : " trail-small";' in walk  # 날린 수로 둘에 하나
-    shop_art = read(JS_DIR / "shop-art.js")
-    assert "max: Math.ceil(lifeMs / TRAIL_EVERY_MS) + 1" in shop_art  # 미리보기 자국이 다 남는다
 
 
-def test_afterimage_is_a_short_lavender_silhouette():
-    """F73: 실루엣 색으로 덮어 칠하고, 반 몸 뒤에 둘까지 0.3초."""
+def test_afterimage_is_an_own_color_copy_sliding_back():
+    """7차 추가 F76: 제 색 그대로 지나간 자리에, 넷까지 0.44초, 뒤로 밀리며 옅어진다."""
     walk = read(JS_DIR / "walk.js")
-    assert "const GHOST = { everyMs: 100, lifeMs: 300, max: 2 };" in walk
-    assert "const GHOST_BEHIND = 0.5;" in walk
+    assert "const GHOST = { everyMs: 110, lifeMs: 440, max: 4 };" in walk
+    assert "GHOST_BEHIND" not in walk
     assert 'node.classList.contains("face-left") ? " ghost-left"' in walk
     css = read(CSS_DIR / "character.css")
-    assert "fill: var(--lavender);" in rule(css, ".trail-afterimage svg :is(rect, path)")
+    assert ".trail-afterimage svg :is(rect, path)" not in css and "--lavender" not in css
     fade = css[css.index("@keyframes ghost-fade {") :]
-    assert "opacity: 0.4;" in fade and "scale(0.7)" in fade[: fade.index("\n}\n")]
+    fade = fade[: fade.index("\n}\n")]
+    assert "opacity: 0.55;" in fade and "translateX(-45%)" in fade and "scale(" not in fade
+    sample = rule(css, ".trail-sample .trail-afterimage")
+    assert "background: var(--rug-pink);" in sample
+    # 견본 상자는 셋(옷장)이든 다섯(멈춘 미리보기)이든 앞(오른쪽 끝)에서 뒤로 갈수록 옅게
+    assert "opacity: 0.7;" in rule(css, ".trail-sample .trail-afterimage:last-child")
+    assert "opacity: 0.45;" in rule(css, ".trail-sample .trail-afterimage:nth-last-child(2)")
+
+
+def test_afterimage_copy_keeps_the_walker_size():
+    """7차 추가 F76: 매점 카드의 `.shelf-art svg.char` 보다 강한 선택자로 복사본 크기를 맞춘다."""
+    css = read(CSS_DIR / "character.css")
+    copy = rule(css, ".trail-mark.trail-afterimage > svg.char")
+    assert "width: 100%;" in copy and "ghost-fade" in copy
+    assert ".shelf-art svg.char {" in read(CSS_DIR / "office.css")
 
 
 def test_effect_particles_keep_two_cells_away_from_the_body():

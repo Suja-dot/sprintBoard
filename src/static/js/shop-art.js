@@ -6,7 +6,7 @@ import { el } from "./api.js";
 import {
   drawCharacter, drawDeskItem, drawMonitor, drawTrailSprite, group, mapRects, NONE, pixelSvg,
 } from "./character.js";
-import { remPx, stepTo, TRAIL_EVERY_MS } from "./walk.js";
+import { remPx, stepTo } from "./walk.js";
 
 const TRAIL_SAMPLE = 3;
 
@@ -121,12 +121,8 @@ async function walkAcross(stage, state) {
     while (state.visible && stage.isConnected) {
       const y = stage.clientHeight * PREVIEW_FLOOR;
       const edge = remPx() * PREVIEW_EDGE_REM;
-      const width = stage.clientWidth + edge * 2;
-      // 5차 F64: 칸을 건너는 동안 자국 줄을 남긴다. 상한은 그동안 찍히는 수만큼(7차: 0.15초마다라 다 남게)
-      const lifeMs = (width / (PREVIEW_SPEED_REM * remPx())) * 1000 + PREVIEW_PAUSE_MS;
-      const trail = { lifeMs, max: Math.ceil(lifeMs / TRAIL_EVERY_MS) + 1 };
-      if (!(await stepTo(state.walker, { x: -edge, y }, { x: stage.clientWidth + edge, y }, PREVIEW_SPEED_REM,
-        trail))) break;
+      // 7차 추가(F75): 자국은 교실·복도와 같이 0.7초 안에 흩날려 사라진다(5차 F64 의 긴 수명을 지움)
+      if (!(await stepTo(state.walker, { x: -edge, y }, { x: stage.clientWidth + edge, y }, PREVIEW_SPEED_REM))) break;
       await pause(PREVIEW_PAUSE_MS);
     }
   } finally {

@@ -85,22 +85,22 @@ def test_new_effects_are_drawn_and_second_frame_shape_is_used():
     assert "effect.spriteB || effect.sprite" in _read(JS_DIR / "character.js")
 
 
-def test_step_to_takes_trail_life_and_count():
+def test_step_to_uses_default_trail_values():
+    """7차 추가 F75: stepTo 는 자국 선택값을 받지 않고, 수명·개수는 dropMark 기본값(잔상만 따로)."""
     walk = _read(JS_DIR / "walk.js")
-    assert (
-        "export async function stepTo(node, from, to, speed = SPEED_REM_PER_S, trail = {})" in walk
-    )
+    assert "export async function stepTo(node, from, to, speed = SPEED_REM_PER_S) {" in walk
     assert "const { lifeMs = TRAIL_LIFE_MS, max = TRAIL_MAX } = trail;" in walk
     assert 'mark.style.setProperty("--trail-life"' in walk  # CSSOM 으로만 (CSP)
     assert "drawTrailSprite(kind)" in walk
 
 
-def test_shop_preview_keeps_marks_while_crossing():
+def test_shop_preview_uses_the_normal_trail_life():
+    """7차 추가 F75: 미리보기도 교실·복도와 같은 수명·개수로 빨리 흩날린다."""
     art = _read(JS_DIR / "shop-art.js")
     walk_across = art[art.index("async function walkAcross") :]
     walk_across = walk_across[: walk_across.index("\n}\n")]
-    assert "lifeMs" in walk_across and "max: Math.ceil(lifeMs / TRAIL_EVERY_MS) + 1" in walk_across
-    assert "PREVIEW_SPEED_REM,\n        trail)" in walk_across
+    assert "lifeMs" not in walk_across and "TRAIL_EVERY_MS" not in art
+    assert "PREVIEW_SPEED_REM))) break;" in walk_across
     assert "drawTrailSprite(kind)" in art[art.index("export function trailSample") :]
 
 
