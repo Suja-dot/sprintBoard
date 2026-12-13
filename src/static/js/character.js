@@ -21,10 +21,11 @@
 
 import {
   ART_COLORS, BLINKS, DESK_ITEM_HEIGHT, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE,
-  HAIR_EXTRA, HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPAN_ITEMS, SPECIES_EXTRA,
+  HAIR_EXTRA, HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, PATTERN_MASKS, SPAN_ITEMS, SPECIES_EXTRA,
   STEAM, TRAILS, FX_COLORS, layer,
 } from "./look-art.js";
 import { NPC_HATS, NPC_OUTFITS } from "./npc.js";
+import { OUTFITS as OUTFIT_ART } from "./outfit-art.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const GRID_W = 16;
@@ -36,6 +37,7 @@ const FIXED_COLORS = {
   O: "#3b2f3a", E: "#2b2230", B: "#ff9fb2", P: "#5b4a5e", L: "#dfe6ee", K: "#a9b4c2",
   R: "#ff6f91", A: "#e5627f", D: "#6b7280", W: "#ffffff", Y: "#fff0a0",
   G: "#7f93bd", N: "#53648c", T: "#7cc4ff",
+  I: "#a83a3a",  // 8차(F80) 빨간 모자 그늘
 };
 
 const HEAD_FRONT = layer(3, [
@@ -210,7 +212,7 @@ Object.entries(HAIR_SIDE).forEach(([name, pieces]) => {
 });
 const HAIRS = { ...HAIR, ...HAIR_EXTRA };
 const HATS = { ...ACCESSORY, ...HATS_EXTRA, ...NPC_HATS };  // NPC 두건은 npc.js
-const OUTFITS = { ...OUTFIT_RULES, ...NPC_OUTFITS };
+const OUTFITS = { ...OUTFIT_ART, ...NPC_OUTFITS };
 const hairPieces = (name, part) => HAIRS[name]?.[part] || [];
 
 const EARS_SIDE = {
@@ -481,6 +483,8 @@ const NO_LOOK = { base: HUMAN, hair: "short", eyes: "round", glasses: NONE, patt
 const PATTERN_SHADE = -0.25;
 const OUTFIT_LIGHT = 0.35;
 const OUTFIT_DARK = -0.25;
+const OUTFIT_LIGHTEST = 0.6;  // 8차(F79): 옷 밝은 면 X
+const OUTFIT_DEEPEST = -0.5;  // 8차(F79): 옷 진한 선 Z
 const HEX_RADIX = 16;
 const CHANNEL_MAX = 255;
 
@@ -501,9 +505,10 @@ function palette(look) {
   const animal = look.base !== HUMAN;
   const species = SPECIES_EXTRA[look.base] || {};
   return {
-    ...FIXED_COLORS, ...ART_COLORS, S: look.pattern === "socks" ? ART_COLORS.w : skin, H: hair, C: outfit, M: skin,
+    ...FIXED_COLORS, ...ART_COLORS, ...FX_COLORS, S: look.pattern === "socks" ? ART_COLORS.w : skin, H: hair, C: outfit, M: skin,
     F: species.whiteFace ? ART_COLORS.w : (animal ? hair : skin),
     Q: shade(hair, PATTERN_SHADE), U: shade(outfit, OUTFIT_LIGHT), V: shade(outfit, OUTFIT_DARK),
+    X: shade(outfit, OUTFIT_LIGHTEST), Z: shade(outfit, OUTFIT_DEEPEST),
   };
 }
 
@@ -518,16 +523,23 @@ function paintMask(grid, piece) {
   });
 }
 
-// 옷: 몸의 옷 칸(C)을 옷마다의 규칙으로 다시 칠한다
+// 옷(8차 F78): 몸의 옷 칸(C)과 다리 칸(P)을 옷마다의 규칙으로 다시 칠한다. legs: "keep" 이면 다리는 그대로
+const TORSO_CELLS = new Set(["C"]);
+const DRESSED_CELLS = new Set(["C", "P"]);
+
 function dressGrid(grid, look, view) {
-  const rule = OUTFITS[look.outfit];
-  if (!rule) return;
+  const outfit = OUTFITS[look.outfit];
+  if (!outfit) return;
+  const cells = outfit.legs === "keep" ? TORSO_CELLS : DRESSED_CELLS;
   grid.forEach((row, y) => row.forEach((cell, x) => {
-    if (cell !== "C") return;
-    const next = rule(x, y, view);
+    if (!cells.has(cell)) return;
+    const next = outfit.rule(x, y, view, cell);
     if (next) row[x] = next;
   }));
 }
+
+// 잠옷 후드처럼 머리 위에 덧그리는 옷 (머리 다음, 모자 앞)
+const overHeadOf = (look, view) => OUTFITS[look.outfit]?.overHead?.[view];
 
 const paintAll = (grid, pieces) => pieces.forEach((piece) => paint(grid, piece));
 
@@ -556,6 +568,7 @@ function sideHeadGrid(look) {
   paintFace(grid, look, "side");
   paintAll(grid, hairPieces(look.hair, "side"));
   paint(grid, ears.front);
+  paint(grid, overHeadOf(look, "side"));
   paint(grid, ACCESSORY_SIDE[look.hat] || HATS[look.hat]?.side);
   return grid;
 }
@@ -568,6 +581,7 @@ function backHeadGrid(look) {
   paintMask(grid, PATTERN_MASKS[look.pattern]?.back);
   paintAll(grid, hairPieces(look.hair, "backTop"));
   paint(grid, earsOf(look, "back").front);
+  paint(grid, overHeadOf(look, "back"));
   const hat = HATS[look.hat];
   paint(grid, hat?.back || hat?.front);
   return grid;
@@ -585,6 +599,7 @@ function headGrid(look, view) {
   paintFace(grid, look, view);
   paintAll(grid, hairPieces(look.hair, "front"));
   paint(grid, ears.front);
+  paint(grid, overHeadOf(look, "front"));
   paint(grid, HATS[look.hat]?.front);
   return grid;
 }
@@ -616,6 +631,7 @@ function photoFace(character, colors) {
   const outline = blankGrid();
   paint(outline, HEAD_OUTLINE);
   paint(outline, earsOf(look, "front").front);  // 강아지 처진 귀는 사진 위에 다시
+  paint(outline, overHeadOf(look, "front"));
   paint(outline, HATS[look.hat]?.front);
   return [image, ...gridRects(outline, colors)];
 }
@@ -692,11 +708,25 @@ const BODY_POSES = {
   eating: [[BODY_WRITING]],
 };
 
-// 자세마다 [몸, 프레임 a, 프레임 b]. 프레임이 없으면 몸 한 장
+// 앉은 자세는 옷 덧그림을 이 줄 앞까지만(다리 쪽 자락·꼬리가 의자·키보드에 걸리지 않게)
+const OVER_ROWS = { sitting: 16, working: 18, lounging: 18, "sitting-side": 18, "eating-side": 18 };
+
+// 옷의 몸 밖 덧그림(8차 F78): 몸·걷는 다리 다음, 머리 앞
+function overParts(art, pose) {
+  const piece = OUTFITS[art.look.outfit]?.over?.[art.view];
+  if (!piece) return [];
+  const end = OVER_ROWS[pose] ?? GRID_H;
+  const grid = blankGrid();
+  paint(grid, layer(piece.y, piece.rows.slice(0, Math.max(0, end - piece.y))));
+  return [group("char-over", gridRects(grid, art.colors))];
+}
+
+// 자세마다 [몸, 프레임 a, 프레임 b]. 프레임이 없으면 몸 한 장. 옷 덧그림은 그 위에
 function bodyParts(art, pose) {
   const [body, frameA, frameB] = BODY_POSES[pose] || [[BODY_STANDING]];
   const parts = [layerGroup(art, body, "char-body")];
-  return frameA ? [...parts, ...frameLayers(art, frameA, frameB)] : parts;
+  const frames = frameA ? frameLayers(art, frameA, frameB) : [];
+  return [...parts, ...frames, ...overParts(art, pose)];
 }
 
 // 책상에서 하는 일마다의 팔 층. CSS 가 책상의 기분(.mood-*)에 맞는 층만 보인다. 두 장이면 번갈아 움직인다
@@ -761,7 +791,8 @@ function particle(effect, index, colors) {
   return place;
 }
 
-// 앉은 자세에서 몸 위(키보드와 같은 가로)에 걸치는 그림은 키보드 위까지만. 몸 옆(오라)은 그대로
+// 앉은 자세에서 몸 위(키보드와 같은 가로)에 걸치는 그림은 키보드 위까지만. 8차 오라는 몸 너비 한 장이라
+// 함께 키보드 위까지 잘린다(그 아래는 키보드·책상이 가려 보이지 않는 자리)
 function seatedRows(rows, [x, y], pose) {
   const overBody = x <= BODY_COLUMNS[1] && x + rows[0].length - 1 >= BODY_COLUMNS[0];
   return pose === "sitting" && overBody ? rows.slice(0, Math.max(0, SEATED_TORSO_END - y)) : rows;
@@ -783,7 +814,7 @@ function effectParts(art, pose) {
   if (!effect || pose === "face" || MOVING_POSES.has(pose)) return [];
   // 불꽃처럼 바쁠 때만 보이는 이펙트는 표시만 해 두고 CSS(.on-fire)가 고른다
   const busy = effect.busyOnly ? " fx-busy-only" : "";
-  const colors = { ...art.colors, ...FX_COLORS };
+  const { colors } = art;  // palette 에 FX_COLORS 가 들어 있다(8차 F80)
   if (effect.motion === "worn") return wornParts(effect, colors, { busy, pose });
   return [group(`char-effect${busy}`, effect.at.map((_, index) => particle(effect, index, colors)))];
 }

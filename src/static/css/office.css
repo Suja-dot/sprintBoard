@@ -491,10 +491,11 @@ body:has(.note.dragging) .wander .person {
 .desk {
   --cell: 0.25rem;
   --desk-y: calc(var(--cell) * 19);
+  --desk-leg-h: 1.5rem;  /* 상판 아래 다리 높이 = 바닥선 (책상 옆 가구도 여기에 선다) */
 
   position: relative;
   width: 10rem;
-  height: calc(var(--desk-y) + var(--cell) * 4 + 1.5rem);
+  height: calc(var(--desk-y) + var(--cell) * 4 + var(--desk-leg-h));
 }
 
 .desk-top {
@@ -509,7 +510,7 @@ body:has(.note.dragging) .wander .person {
 
 .desk-legs {
   width: 80%;
-  height: 1.5rem;
+  height: var(--desk-leg-h, 1.5rem);
   border-left: calc(var(--px) * 2) solid var(--ink);
   border-right: calc(var(--px) * 2) solid var(--ink);
 }
@@ -564,17 +565,22 @@ body:has(.note.dragging) .wander .person {
   height: auto;
 }
 
-/* 모니터 위 장식: 크기는 책상 물건처럼 높이 표(6차 F66), 맨 아랫줄 테두리가 모니터 윗변 테두리와 겹치게 앉는다.
-   모니터 윗변은 앉은 사람의 눈 바로 아래라, 눈을 가리지 않게 오른쪽 귀퉁이에 살짝 걸쳐 앉힌다.
-   모니터 2대는 넓어서 오른쪽 모니터의 바깥쪽 위에 */
+/* 모니터 위 장식(8차 F84 sit): 크기는 책상 물건처럼 높이 표(6차 F66), 맨 아랫줄 테두리가 덮개 윗변 테두리와
+   겹치게 앉는다. 오른쪽 끝은 덮개 오른쪽 끝에서 한 칸 안쪽(--lid-end: 그림 오른쪽 끝에서 덮개까지 빈 칸 수,
+   모니터 2대면 오른쪽 모니터 덮개) */
 .monitor-slot .desk-item.desk-topper {
   position: absolute;
-  right: calc(var(--cell) * -1.5);
   bottom: calc(100% - var(--cell) * var(--item-scale, 0.6));
 }
 
-.monitor-slot-monitor_two .desk-item.desk-topper {
-  right: var(--cell);
+.monitor-slot .desk-item.desk-topper.topper-sit {
+  right: calc(var(--cell) * (var(--lid-end, 0) + 1));
+}
+
+/* 8차(F84) 산타 모자: 덮개 오른쪽 위 모서리에 씌우듯 한 칸 겹치고 한 칸 바깥으로 */
+.monitor-slot .desk-item.desk-topper.topper-cap {
+  right: calc(var(--cell) * (var(--lid-end, 0) - 1));
+  bottom: calc(100% - var(--cell) - var(--cell) * var(--item-scale, 0.6));
 }
 
 /* 6차(F70) 포스트잇: 모니터 위쪽 한 칸 아래, 덮개 오른쪽 테두리에 걸쳐 한 칸 바깥으로 비어져 붙는다
@@ -591,6 +597,19 @@ body:has(.note.dragging) .wander .person {
   left: calc(var(--cell) * var(--lid-start, 0));
   right: auto;
   bottom: auto;
+}
+
+/* 8차(F85) 책상 옆 가구: 상판 오른쪽 끝에 붙어 바닥(상판 아래 다리 높이)에 선다 */
+.desk-top > .desk-item.desk-side {
+  position: absolute;
+  left: 100%;
+  bottom: calc(var(--desk-leg-h, 1.5rem) * -1);
+}
+
+/* 미리보기(내 책상·사기 창)는 상자 안에 옆 가구 자리(가장 넓은 것 10칸)를 비워 둔다.
+   교실은 책상 사이 간격에 놓인다 */
+.desk-preview.desk-with-side {
+  margin-right: calc(var(--cell) * 10);
 }
 
 /* 내 책상 색 (F38): 상판의 나무색 토큰만 바꾼다 */

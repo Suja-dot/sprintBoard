@@ -29,12 +29,12 @@ const BODY_TOP = 12;
 const WAIST = 14;
 const SIDE_FRONT = 10;
 export const NPC_OUTFITS = {
-  npc_apron: (x, y, view) => {
+  npc_apron: { legs: "keep", rule: (x, y, view) => {
     if (view === "back") return y === WAIST ? "w" : null;
     if (view === "side") return x >= SIDE_FRONT && y > BODY_TOP ? "w" : null;
     if (y === BODY_TOP) return x === APRON_LEFT || x === APRON_RIGHT ? "w" : null;
     return x >= APRON_LEFT && x <= APRON_RIGHT ? "w" : null;
-  },
+  } },
 };
 
 const npc = (look) => ({ kind: "npc", has_photo: false, photo_url: null, look: {

@@ -192,9 +192,10 @@ def test_topper_is_a_desk_item_i_can_buy(conn, people):
 
 
 def test_wear_tabs_fill_three_shelf_rows():
-    # 5차 F63: 옷·모자·이펙트·걸음 자국은 칸마다 21개(1440px 진열대 7개 × 3줄)
+    # 5차 F63: 옷·모자·이펙트·걸음 자국은 칸마다 21개(1440px 진열대 7개 × 3줄).
+    # 8차(F86) 크리스마스 상품이 더해져 21개 이상(넷째 줄에 놓인다)
     counts = {slot: sum(entry.slot == slot for entry in shop.catalog()) for slot in shop.WEAR_SLOTS}
-    assert counts == dict.fromkeys(shop.WEAR_SLOTS, 21)
+    assert all(count >= 21 for count in counts.values()), counts
 
 
 def test_trail_names_without_footprints():
@@ -203,3 +204,29 @@ def test_trail_names_without_footprints():
     assert labels["footprints"] == ("흙먼지", 10)
     assert labels["snow_steps"] == ("눈가루", 20)
     assert labels["puddles"] == ("물방울", 20)
+
+
+def test_side_furniture_is_a_desk_slot_with_four_items():
+    # 8차 F85(미정 58): 책상 옆 가구 4종, 시즌 없이 늘 진열
+    side = {entry.id: entry for entry in shop.catalog() if entry.slot == "side"}
+    assert {item_id: entry.price for item_id, entry in side.items()} == {
+        "side_desk": 30, "drawer_cabinet": 25, "file_cabinet": 25, "mini_shelf": 20,
+    }
+    assert "side" in shop.DESK_SLOTS and all(entry.season is None for entry in side.values())
+
+
+CHRISTMAS_ITEMS = {
+    "elf_suit", "gingerbread_suit", "elf_hat", "holly_pin", "gift_pop", "candy_snow",
+    "cookie_crumbs", "xmas_mug", "topper_wreath", "snow_globe", "sleigh", "cookie_table",
+}
+
+
+def test_christmas_items_show_only_in_season(conn, people):
+    # 8차 F86(미정 57): 크리스마스 상품 12개, 값은 15~60
+    user_id = people["member"].id
+    for item_id in CHRISTMAS_ITEMS:
+        entry = shop.item(item_id)
+        assert entry.season == "christmas" and 15 <= entry.price <= 60, item_id
+    in_season = {view["id"] for view in shop.shelf(conn, user_id, CHRISTMAS_DAY)["items"]}
+    summer = {view["id"] for view in shop.shelf(conn, user_id, SUMMER_DAY)["items"]}
+    assert in_season >= CHRISTMAS_ITEMS and not CHRISTMAS_ITEMS & summer

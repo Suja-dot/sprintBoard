@@ -66,6 +66,7 @@ FREE_DESK = {
     "deco": ("none",),
     "lamp": ("none",),  # 4차(F55): 스탠드·탁상 화분
     "topper": ("none",),  # 5차(F62): 모니터 위에 얹는 작은 장식
+    "side": ("none",),  # 8차(F85): 책상 오른쪽 바닥에 놓는 서브 책상·수납장
 }
 DESK_KEYS = {
     "color": "desk_color",
@@ -76,6 +77,7 @@ DESK_KEYS = {
     "deco": "deco",
     "lamp": "lamp",
     "topper": "topper",
+    "side": "side",
 }
 if (tuple(FREE_WEAR), tuple(FREE_DESK), tuple(DESK_KEYS.values())) != (
     shop.WEAR_SLOTS,

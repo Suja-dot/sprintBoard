@@ -139,11 +139,14 @@ export const GLASSES_SIDE = {
 // --- 모자·소품 (상점, F37) ---------------------------------------------------------------------
 // {front, back, side}. back 이 없으면 front 를 쓴다
 export const HATS_EXTRA = {
+  // 8차(F80): 꼭지 + 뜨개 줄(q) + 밝은 왼쪽(j) + 골지 접단
   beanie: {
-    front: layer(1, [".......ww.......", "......OwwO......", "....OOkkkkOO....", "...OkkkkkkkkO...",
-      "..OkkkkkkkkkkO..", "..OqqqqqqqqqqO.."]),
-    side: layer(1, ["....ww..........", "...OwwO.........", "...OOkkkkOO.....", "..OkkkkkkkkO....",
-      "..OkkkkkkkkkO...", "..OqqqqqqqqqqO.."]),
+    front: layer(1, [".......OO.......", ".....OOkkOO.....", "...OOkkkkkkOO...", "..OjkqkkqkkqkO..",
+      "..OjkkkkkkkkkO..", "..OqkqkqkqkqkO.."]),
+    side: layer(1, ["......OO........", "....OOkkOO......", "...OOkkkkkkOO...", "..OjkqkkqkkqkO..",
+      "..OjkkkkkkkkkO..", "..OqkqkqkqkqkO.."]),
+    back: layer(1, [".......OO.......", ".....OOkkOO.....", "...OOkkkkkkOO...", "..OkkqkkqkkqkO..",
+      "..OkkkkkkkkkkO..", "..OqkqkqkqkqkO.."]),
   },
   cap: {
     front: layer(2, ["....OOOOOOOO....", "...ObbbbbbbbO...", "..ObbbbWWbbbbO..", "..ObbbbbbbbbbO..",
@@ -153,9 +156,14 @@ export const HATS_EXTRA = {
     side: layer(2, ["....OOOOOOOO....", "...ObbbbbbbbO...", "..ObbbbbbbbbbO..", "..OOOOOOOOOOOOOO",
       "..........OOOOO."]),
   },
+  // 8차(F80): 뾰족한 귀(분홍 속) + 머리띠, 뒤에서는 귀 뒷면
   cat_ears: {
-    front: layer(1, ["..OO........OO..", "..OdO......OdO..", "..OAAAAAAAAAAO.."]),
-    side: layer(1, ["......OO........", "......OdO.......", "....OAAAAAAO...."]),
+    front: layer(0, ["..O..........O..", "..OdO......OdO..", "..OddO....OddO..", "..OpppO..OpppO..",
+      "..OAAAAAAAAAAO.."]),
+    side: layer(0, ["......O.........", "......OdO.......", "......OddO......", "......OpppO.....",
+      "....OAAAAAAO...."]),
+    back: layer(0, ["..O..........O..", "..OpO......OpO..", "..OppO....OppO..", "..OpppO..OpppO..",
+      "..OAAAAAAAAAAO.."]),
   },
   crown: {
     front: layer(0, ["...O...OO...O...", "..OgO.OggO.OgO..", "..OggOggggOggO..", "..OgggggggggggO.",
@@ -179,11 +187,11 @@ export const HATS_EXTRA = {
     side: layer(1, ["....OOOOOO......", "...OuuuuuuO.....", "...OrrrrrrO.....", "OOOuuuuuuuuOOOO.",
       "OuuuuuuuuuuuuuuO", ".OOOOOOOOOOOOOO."]),
   },
-  // 선글라스: 뒷모습에서는 다리 끝만
+  // 선글라스(8차 F80): 굵은 테, 위는 반사광(W)·아래로 보랏빛, 뒷모습에서는 다리 끝만
   sunglasses: {
-    front: layer(6, ["..OOOOOOOOOOOO..", "..OpWpOOOOpWpO..", "...OOO....OOO..."]),
-    back: layer(7, ["..O..........O.."]),
-    side: layer(6, ["........OOOOOO..", "........OOpWpO..", "..........OOO..."]),
+    front: layer(6, ["..OOOOOOOOOOOO..", "..OWppOOOOWppO..", "..OpvvO..OpvvO..", "...OOO....OOO..."]),
+    back: layer(7, ["..OO........OO.."]),
+    side: layer(6, ["......OOOOOOOO..", "..........OWpO..", "..........OpvO..", "...........OO..."]),
   },
   earmuffs: {
     front: layer(2, ["....OOOOOOOO....", "...OrrrrrrrrO...", "..Or........rO..", "..Or........rO..",
@@ -191,18 +199,24 @@ export const HATS_EXTRA = {
     side: layer(2, ["....OOOOOOOO....", "...OrrrrrrrrO...", ".......Or.......", ".......Or.......",
       ".....OwwwO......", ".....OwwwO......", ".....OwwwO......", "......OOO......."]),
   },
+  // 8차(F80): 갈래 진 뿔(밝은 면 o) + 빨간 머리띠
   reindeer: {
-    front: layer(0, ["O.O..........O.O", "OnO.O......O.OnO", ".OnOnO....OnOnO.", "..OnnO....OnnO..",
-      "...OnO....OnO...", "...OOOOOOOOOO..."]),
-    side: layer(0, ["....O.O.........", "....OnOO........", ".....OnnO.......", "......OnO.......",
-      "....OOOOOOO....."]),
+    front: layer(0, ["O.O..........O.O", "OoO.O......O.OoO", ".OnOoO....OoOnO.", "..OnnO....OnnO..",
+      "..OIrrrrrrrrIO.."]),
+    side: layer(0, ["...O.O..O.O.....", "...OoO..OoOO....", "....OnOOnO......", ".....OnnO.......",
+      ".....OrrO.......", "......OrO.......", "......OIO......."]),
+    back: layer(0, ["O.O..........O.O", "OoO.O......O.OoO", ".OnOoO....OoOnO.", "..OnnO....OnnO..",
+      "..OIrrrrrrrrIO.."]),
   },
   // 5차(F63) 셋째 묶음: 베레모·안전모·셰프 모자·고글·개구리 모자·토끼 귀·꽃 화관·해적·우산·마법사·방울 털모자
+  // 8차(F80): 한쪽으로 기운 베레모, 꼭지·밝은 면(R)·그늘(I)
   beret: {
-    front: layer(1, ["........OO......", "...OOOOOrrOOO...", "..OrrrrrrrrrrO..", ".OrrrrrrrrrrrrO.",
-      "..OOOOOOOOOOOO.."]),
-    side: layer(1, ["......OO........", "..OOOOrrOOO.....", ".OrrrrrrrrrO....", "OrrrrrrrrrrrrO..",
-      ".OOOOOOOOOOOO..."]),
+    front: layer(1, ["........OO......", "....OOOOrrOOO...", "..OOrRRrrrrrrO..", ".ORRrrrrrrrrrrrO",
+      ".OIIIIIIIIIIIIO."]),
+    side: layer(1, ["......OO........", "..OOOOrrOOO.....", ".OrRRrrrrrrOO...", "ORRrrrrrrrrrrrO.",
+      ".OIIIIIIIIIIIO.."]),
+    back: layer(1, ["........OO......", "....OOOOrrOOO...", "..OOrrrrrrrrrO..", ".OrrrrrrrrrrrrrO",
+      ".OIIIIIIIIIIIIO."]),
   },
   hard_hat: {
     front: layer(1, ["......OOOO......", "....OOgggWOO....", "...OggggggWgO...", "..OggggggggggO..",
@@ -222,11 +236,14 @@ export const HATS_EXTRA = {
     back: layer(4, ["..OOOOOOOOOOOO.."]),
     side: layer(3, ["........OOOOO...", "........OTiTO...", "..OOOOOOOTTTO...", ".........OOO...."]),
   },
+  // 8차(F80): 툭 튀어나온 두 눈, 웃는 입, 분홍 볼, 아래 그늘(s)
   frog_hat: {
-    front: layer(0, ["...OOO....OOO...", "..OWpWO..OWpWO..", "..OzzzOOOOzzzO..", ".OzzzzzzzzzzzzO.",
-      ".OxxxxxxxxxxxxO.", "..OOOOOOOOOOOO.."]),
-    side: layer(0, ["......OOO.......", ".....OWpWO......", "....OOzzzOO.....", "..OzzzzzzzzzO...",
-      "..OxxxxxxxxxxO..", "..OOOOOOOOOOOO.."]),
+    front: layer(0, ["..OOOO....OOOO..", ".OWWpWO..OWpWWO.", ".OWWWWOOOOWWWWO.", "..OzzzzzzzzzzO..",
+      ".OzdzOzzzzOzdzO.", ".OsszzOOOOzzssO.", "..OOOOOOOOOOOO.."]),
+    side: layer(0, ["....OOOO........", "...OWWpWO.......", "...OWWWWOOO.....", "..OzzzzzzzzO....",
+      ".OzzzzzzzzzzO...", ".OsszzzzzzdzzO..", "..OOOOOOOOOOOO.."]),
+    back: layer(0, ["..OOOO....OOOO..", ".OzzzzO..OzzzzO.", ".OzzzzOOOOzzzzO.", "..OzzzzzzzzzzO..",
+      ".OzzzzzzzzzzzzO.", ".OssssssssssssO.", "..OOOOOOOOOOOO.."]),
   },
   bunny_ears: {
     front: layer(0, ["...OO......OO...", "..OWdO....OWdO..", "..OWdO....OWdO..", "..OWdO....OWdO..",
@@ -234,21 +251,29 @@ export const HATS_EXTRA = {
     side: layer(0, [".....OO.........", "....OWdO........", "....OWdO........", "....OWdO........",
       "...OAAAAAAO....."]),
   },
+  // 8차(F80): 꽃 넷(분홍·빨강·보라, 노란 가운데)과 잎이 섞인 덩굴
   flower_crown: {
-    front: layer(2, ["..RR.YY.dd.RR...", "..OzzzzzzzzzzO.."]),
-    side: layer(2, [".....RR.YY.dd...", "....OzzzzzzzzO.."]),
+    front: layer(2, ["...d..R..t..d...", "..dgdRYRtgtdgd..", "..OdsjRsjtsjdO.."]),
+    side: layer(2, ["....R..t..d.....", "...RYRtgtdgd....", "...OsRsjtsjdO..."]),
+    back: layer(2, ["...d..R..t..d...", "..dgdRYRtgtdgd..", "..OdsjRsjtsjdO.."]),
   },
+  // 8차(F80): 삼각 해적 모자, 해골과 뼈, 금 테두리(그늘 h)
   pirate_hat: {
-    front: layer(1, ["....OOOOOOOO....", "...OppppppppO...", "..OppppWWppppO..", "..OppppWWppppO..",
-      ".OppppppppppppO.", "OOggggggggggggOO"]),
-    side: layer(1, ["...OOOOOOO......", "..OpppppppO.....", "..OppWWpppO.....", ".OpppppppppO....",
-      "OppppppppppppO..", "OggggggggggggggO"]),
+    front: layer(0, ["......OOOO......", "...OOOppppOOO...", "..OppppWWppppO..", ".OpppWpWWpWpppO.",
+      "OhgggggggggggghO", ".OOOOOOOOOOOOOO."]),
+    side: layer(0, ["....OOOO........", "..OOppppOO......", ".OppppppppO.....", "OpppppppppppO...",
+      "OhgggggggggggghO", ".OOOOOOOOOOOOOO."]),
+    back: layer(0, ["......OOOO......", "...OOOppppOOO...", "..OppppppppppO..", ".OppppppppppppO.",
+      "OhgggggggggggghO", ".OOOOOOOOOOOOOO."]),
   },
+  // 8차(F80): 네 빛깔 우산 천(아래는 그늘), 물결 끝단, 머리끈
   umbrella_hat: {
-    front: layer(0, [".......OO.......", "....OORRYYOO....", "..ORRRYYkkkbbO..", ".ORRRRYYkkkbbbO.",
-      ".OO.OO.OO.OO.OO.", "...O........O..."]),
-    side: layer(0, ["......OO........", "...OORRYYOO.....", ".ORRRYYkkkbbO...", "ORRRRYYkkkbbbO..",
-      "OO.OO.OO.OO.OO..", "....O....O......"]),
+    front: layer(0, [".......OO.......", ".....OORYOO.....", "...OORRRYYkkOO..", ".ORRRRYYYkkkbbbO",
+      "OIIIIhhhqqqNNNNO", ".OO.OO.OO.OO.OO.", "..O..........O.."]),
+    side: layer(0, ["......OO........", "....OORYOO......", "..OORRRYYkkOO...", "ORRRRYYYkkkbbbO.",
+      "IIIIhhhqqqNNNNO.", "OO.OO.OO.OO.OO..", "..O.......O....."]),
+    back: layer(0, [".......OO.......", ".....OObkOO.....", "...OObbbkkYYOO..", ".ObbbkkkYYYRRRRO",
+      "ONNNNqqqhhhIIIIO", ".OO.OO.OO.OO.OO.", "..O..........O.."]),
   },
   wizard_hat: {
     front: layer(0, ["........OO......", ".......ObbO.....", "......ObbgbO....", ".....ObbbbbbO...",
@@ -256,11 +281,27 @@ export const HATS_EXTRA = {
     side: layer(0, [".......OO.......", "......ObbO......", ".....ObbgbO.....", "....ObbbbbbO....",
       "...ObbgbbbbbO...", "OggggggggggggggO"]),
   },
+  // 8차(F80): 털방울(그늘 l) + 뜨개 줄 + 골지 접단
   pompom_beanie: {
-    front: layer(0, [".......ww.......", "......OwwO......", "....OOrrrrOO....", "...OrwrwrwrwO...",
-      "..OrrrrrrrrrrO..", "..OwwwwwwwwwwO.."]),
-    side: layer(0, ["....ww..........", "...OwwO.........", "...OOrrrrOO.....", "..OrwrwrwrwO....",
-      "..OrrrrrrrrrO...", "..OwwwwwwwwwwO.."]),
+    front: layer(0, ["......OOOO......", ".....OwwlwO.....", "....OOlwwlOO....", "...OrrrrrrrrO...",
+      "..OrIrrIrrIrrO..", "..OwlwlwlwlwlO.."]),
+    side: layer(0, [".....OOOO.......", "....OwwlwO......", "...OOlwwlOO.....", "...OrrrrrrrrO...",
+      "..OrIrrIrrIrrO..", "..OwlwlwlwlwlO.."]),
+    back: layer(0, ["......OOOO......", ".....OwwlwO.....", "....OOlwwlOO....", "...OrrrrrrrrO...",
+      "..OrIrrIrrIrrO..", "..OwlwlwlwlwlO.."]),
+  },
+  // 8차(F86) 크리스마스: 끝에 방울 단 엘프 모자, 호랑가시 잎과 빨간 열매 머리핀
+  elf_hat: {
+    front: layer(0, ["..........OOO...", "..........OgO...", ".......OOOzO....", ".....OOzzzzO....",
+      "...OOzzzzzszO...", "..OrwrwrwrwrwO.."]),
+    side: layer(0, ["...OOO..........", "...OgO..........", "....OzOOO.......", "....OzzzzOO.....",
+      "...OzszzzzzOO...", "..OrwrwrwrwrwO.."]),
+  },
+  holly_pin: {
+    front: layer(1, ["..........OO....", ".........OssOO..", "........OssrrsO.", ".........OrrssO.",
+      "..........OOOO.."]),
+    side: layer(1, ["......OO........", ".....OssOO......", "....OssrrsO.....", ".....OrrssO.....",
+      "......OOOO......"]),
   },
 };
 
@@ -284,104 +325,7 @@ export const PATTERN_MASKS = {
   },
 };
 
-// --- 옷 (상점, F37): 자세마다 따로 그리지 않고 몸의 옷 칸(C)을 다시 칠한다 ------------------------
-// (x, y, view) → 바꿀 글자 또는 null(그대로). 몸통은 12째 줄부터, 가운데는 7·8칸
-const middle = (x) => x === 7 || x === 8;
-export const OUTFIT_RULES = {
-  hoodie: (x, y) => {
-    if (y === 12) return "V";
-    if ((x === 6 || x === 9) && (y === 13 || y === 14)) return "W";
-    if (y === 16 && x >= 5 && x <= 10) return "V";
-    return null;
-  },
-  stripe_knit: (x, y) => (y % 2 === 0 ? "U" : null),
-  overalls: (x, y) => (y >= 15 || x === 5 || x === 10 ? "b" : null),
-  shirt_tie: (x, y) => (middle(x) && y >= 13 ? "C" : "W"),
-  blazer: (x, y) => {
-    if (middle(x) && y === 12) return "W";
-    if (middle(x) && (y === 13 || y === 14)) return "R";
-    if ((x === 6 || x === 9) && (y === 12 || y === 13)) return "V";
-    return null;
-  },
-  dino_pajama: (x, y, view) => {
-    if (view === "back" && middle(x) && y % 2 === 0) return "x";  // 등에 가시
-    if (view !== "back" && x >= 6 && x <= 9 && y >= 13) return "x";  // 배
-    return "z";
-  },
-  santa_suit: (x, y) => {
-    if (y === 12) return "w";
-    if (y === 15 && x >= 3 && x <= 12) return middle(x) ? "g" : "O";  // 허리띠 (팔은 빼고)
-    return "r";
-  },
-  // 4차(F55): 하늘색 체크, 단추 달린 노란 우비, 하얀 우주복(가슴 조종판), 눈꽃 줄 스웨터
-  check_shirt: (x, y) => {
-    const vertical = x % 3 === 0;
-    const horizontal = y % 3 === 0;
-    if (vertical && horizontal) return "b";
-    return vertical || horizontal ? "i" : "w";
-  },
-  raincoat: (x, y) => {
-    if (y === 16) return "y";
-    if (middle(x) && y >= 13 && y % 2 === 1) return "O";
-    return "g";
-  },
-  spacesuit: (x, y) => {
-    if (y === 12 || y === 16) return "L";
-    if (x >= 6 && x <= 9 && (y === 13 || y === 14)) return x === 7 && y === 13 ? "R" : "b";
-    return "w";
-  },
-  snow_sweater: (x, y) => {
-    if (y === 12 || y === 16) return "w";
-    if (y === 14) return x % 2 === 0 ? "w" : "z";
-    return "r";
-  },
-  // 5차(F63) 셋째 묶음: 입던 옷(C) 위에 두르는 것(앞치마·실험 가운)은 그 칸만 바꾼다
-  apron: (x, y) => {
-    if (y === 12 && (x === 6 || x === 9)) return "w";
-    if (x >= 5 && x <= 10 && y >= 13) return y === 15 && middle(x) ? "d" : "w";
-    return null;
-  },
-  tracksuit: (x, y) => {
-    if (x === 5 || x === 10) return "W";
-    if (y === 12 && middle(x)) return "W";
-    return "N";
-  },
-  aloha_shirt: (x, y) => {
-    if ((x + y * 3) % 4 === 0) return "R";
-    if ((x * 3 + y) % 7 === 1) return "Y";
-    return "k";
-  },
-  soccer_kit: (x, y) => {
-    if (y === 12 || y === 16) return "W";
-    if (x >= 6 && x <= 9 && (y === 13 || y === 14)) return middle(x) ? "W" : "r";
-    return "r";
-  },
-  lab_coat: (x, y) => {
-    if (middle(x) && y <= 13) return null;  // 가운 깃 사이로 입던 옷
-    if (y === 16) return "L";
-    return x === 6 && y === 15 ? "L" : "W";
-  },
-  chef_coat: (x, y) => {
-    if (y === 12) return "L";
-    if ((x === 6 || x === 9) && (y === 13 || y === 15)) return "K";
-    return "W";
-  },
-  hanbok: (x, y) => {
-    if (y <= 13) return x === 8 && y === 13 ? "r" : "Y";  // 노랑 저고리와 고름
-    return "r";  // 빨강 치마
-  },
-  tuxedo: (x, y) => {
-    if (middle(x) && y === 12) return "O";  // 나비넥타이
-    if ((middle(x) && (y === 13 || y === 14)) || ((x === 6 || x === 9) && y === 12)) return "W";
-    return "p";
-  },
-  bear_suit: (x, y, view) => (view !== "back" && x >= 6 && x <= 9 && y >= 13 && y <= 15 ? "u" : "n"),
-  reindeer_pajama: (x, y, view) => {
-    if (middle(x) && y === 12) return "r";  // 빨간 코 단추
-    if (view !== "back" && x >= 6 && x <= 9 && y >= 13) return "w";
-    return "c";
-  },
-};
+// 옷 그림은 outfit-art.js 에 있다 (8차 F78).
 
 // --- 이펙트·자국 전용 색 (7차 F72·F74): 캐릭터 색(art.colors)·ART_COLORS 위에 덮어 쓴다 -------------------
 export const FX_COLORS = {
@@ -395,9 +339,18 @@ export const FX_COLORS = {
 // 입자 순번마다 움직임 시차(fx-delay-0~3)를 CSS 가 준다. sprites: 입자마다 다른 그림(돌아가며), spriteB: 둘째 프레임.
 // worn(불꽃·오라·반짝 전구)은 예전처럼 a·b 두 프레임 자리에 깜박인다
 const SPARKLE = ["..g..", "..Y..", "gYWYg", "..Y..", "..g.."];
-const STAR = [".g.", "gYg", ".g."];
-const COIN = [".hh.", "hgWh", "hggh", ".hh."];
-const COIN_EDGE = [".h..", ".g..", ".g..", ".h.."];
+const STAR = ["..g..", ".gYg.", "gYWYg", ".gYg.", ".h.h."];  // 8차(F81): 5×5 별
+const STAR_DIM = ["..h..", ".hgh.", "hgYgh", ".hgh.", ".h.h."];  // 반짝임이 잦아든 둘째 프레임
+// 8차(F81): 앞에서 본 동전(반짝임 W)과 돌아 옆으로 선 동전
+const COIN = [".hhh.", "hgWgh", "hWggh", "hgggh", ".hhh."];
+const COIN_EDGE = ["..h..", ".hgh.", ".hYh.", ".hgh.", "..h.."];
+// 8차(F81): 잎맥(진한 색) 있는 5×5 잎과 꼭지 — 주황·빨강·노랑
+const LEAF_ORANGE = ["...yy", "..yfy", ".yfyy", "yfyy.", "n...."];
+const LEAF_RED = ["...rr", "..rIr", ".rIrr", "rIrr.", "n...."];
+const LEAF_GOLD = ["...gg", "..ghg", ".ghgg", "ghgg.", "n...."];
+// 8차(F81): 지그재그 번개(가운데 밝게)
+const BOLT = ["..gW", ".gY.", "gYgg", "hhgY", "..gh", ".gh.", "gh.."];
+const BOLT_FLASH = ["..YW", ".YW.", "YWYY", "YYYW", "..YW", ".YW.", "YW.."];
 const EIGHTH_NOTE = (color) => ["..CC.", "..C.C", "..C..", "..C..", "CCC..", "CC..."].map((row) => row.replaceAll("C", color));
 export const EFFECTS = {
   sparkle: { motion: "twinkle", sprite: SPARKLE, at: [[-6, 2], [17, 6], [-6, 13], [18, 16]] },
@@ -415,35 +368,53 @@ export const EFFECTS = {
     spriteB: ["..KKKK...", ".KLLLLKK.", "KLLLLLLLK", "DKKKKKKKD", ".........", "...i...i.", "i...i...."],
     at: [[3, -9]] },
   bubbles: { motion: "float", sprite: [".iii.", "iW..i", "iW..i", "i...i", ".iii."], at: [[-6, 6], [17, 11], [-6, 15]] },
-  // 불꽃은 머리 양옆에 (책상에서 일할 때 몸은 모니터에 가린다)
-  fire: { motion: "worn", sprite: ["..r..", ".rr..", ".ryr.", "rygyr", "ryWgr", ".ggg."],
-    spriteB: ["...r.", "..rr.", ".ryr.", "rygyr", "rgWyr", ".ggg."], a: [[-1, 4], [12, 3]], b: [[-1, 3], [12, 5]],
-    busyOnly: true },
+  // 불꽃(8차 F81): 몸에서 두 칸 넘게 떨어진 양옆에서 일렁인다(진한 주황 f 그늘)
+  fire: { motion: "bob", sprite: ["..r..", ".rr..", ".ryr.", "rygyr", "fyWgf", ".fgf."],
+    spriteB: ["...r.", "..rr.", ".ryr.", "rygyr", "fgWyf", ".fgf."], at: [[-6, 3], [17, 5]], busyOnly: true },
   // 5차(F63): 셋째 묶음
   zzz: { motion: "float", sprites: [["NNNNN", "...N.", "..N..", ".N...", "NNNNN"], ["GGGG", "..G.", ".G..", "GGGG"]],
     at: [[17, -3], [19, -8]] },
   exclaim: { motion: "bob", sprite: ["rW", "rr", "rr", "rr", "..", "rr"], at: [[13, -8]] },
   wifi: { motion: "bob", sprite: [".bbbbb.", "b.....b", "..bbb..", ".b...b.", "...b..."],
     spriteB: [".......", ".......", "..bbb..", ".b...b.", "...b..."], at: [[4, -7]] },
-  sparks: { motion: "twinkle", sprite: ["..gg", ".gg.", "gYgg", "..g.", ".g..", "g..."], at: [[-6, 2], [17, 8], [-6, 13]] },
-  leaves: { motion: "fall", sprite: ["..yy", ".yyf", "yyf.", "n..."], at: [[-5, -1], [17, 3], [-5, 9]] },
+  sparks: { motion: "twinkle", sprite: BOLT, spriteB: BOLT_FLASH, at: [[-6, 1], [17, 7], [-6, 12]] },
+  leaves: { motion: "fall", sprites: [LEAF_ORANGE, LEAF_RED, LEAF_GOLD], at: [[-6, -1], [17, 3], [-6, 9]] },
   butterflies: { motion: "bob", sprite: ["dd.dd", "deOed", ".dOd.", "dd.dd"],
     spriteB: [".d.d.", ".dOd.", "..O..", ".d.d."], at: [[-7, 4], [18, 0]] },
-  fireflies: { motion: "twinkle", sprite: [".g.", "gYg", ".g."], spriteB: ["...", ".Y.", "..."],
-    at: [[-4, 4], [18, 2], [-5, 12], [17, 16]] },
+  // 반딧불(8차 F81): 노란 점 둘레로 빛이 한 칸 번졌다가 꺼지듯 작아진다
+  fireflies: { motion: "float", sprite: ["..x..", ".xYx.", "xYWYx", ".xYx.", "..x.."],
+    spriteB: [".....", "..x..", ".xYx.", "..x..", "....."], at: [[-6, 4], [18, 2], [-6, 12], [17, 16]] },
   cherry_blossom: { motion: "fall", sprite: [".d.e.", "ddYdd", ".ddd.", "..d.."], at: [[-6, -1], [17, 4], [-6, 10]] },
   mini_rainbow: { motion: "bob",
     sprite: ["...rrrr...", "..ryyyyr..", ".ryzzzzyr.", "ryzTTTTzyr", "yzT....Tzy", "zT......Tz"], at: [[3, -8]] },
-  orbit_stars: { motion: "orbit", sprite: STAR, at: [[-4, 10], [-4, 10]] },
+  orbit_stars: { motion: "orbit", sprite: STAR, spriteB: STAR_DIM, at: [[-6, 10], [-6, 10]] },
   halo: { motion: "bob", sprite: [".gYYg.", "g....g", ".hhhh."], at: [[5, -5]] },
-  coin_rain: { motion: "fall", sprite: COIN, spriteB: COIN_EDGE, at: [[-5, -3], [17, 2], [-5, 9]] },
-  aura: { motion: "worn", sprite: ["i", "T", "a", "T", "i", "T", "a", "T", "i", "T", "a", "T"],
-    spriteB: ["T", "a", "T", "i", "T", "a", "T", "i", "T", "a", "T", "i"], a: [[-1, 6], [16, 6]], b: [[-1, 6], [16, 6]] },
-  // 반짝 전구(7차): 트리처럼 몸통에 사선으로 두 번 감긴 줄(왼쪽 어깨 → 오른쪽 옆구리, 등 뒤로 돌아 다시 왼쪽에서)
+  coin_rain: { motion: "fall", sprite: COIN, spriteB: COIN_EDGE, at: [[-7, -3], [17, 2], [-7, 9]] },
+  // 오라(8차 F81): 머리 위 호와 몸 양옆 두 칸 빛이 두 프레임으로 일렁인다
+  aura: { motion: "worn",
+    sprite: [
+      "....aaaaaaaa....", "..ii........ii..", "T..............T", "i..............i", "aa............aa",
+      "i..............i", "T..............T", "ia............ai", "a..............a", "i..............i",
+      "Ta............aT", "i..............i", "a..............a", "ia............ai", "T..............T",
+      "i..............i", "aa............aa", "i..............i", "T..............T", "ia............ai"],
+    spriteB: [
+      "....iiiiiiii....", "..TT........TT..", "i..............i", "aa............aa", "i..............i",
+      "T..............T", "ia............ai", "a..............a", "i..............i", "Ta............aT",
+      "i..............i", "a..............a", "ia............ai", "T..............T", "i..............i",
+      "aa............aa", "i..............i", "T..............T", "ia............ai", "a..............a"],
+    a: [[0, 2]], b: [[0, 2]] },
+  // 반짝 전구(7차): 트리처럼 몸통에 사선으로 두 번 감긴 줄(왼쪽 어깨 → 오른쪽 옆구리, 등 뒤로 돌아 다시 왼쪽에서).
+  // 8차(F81): 전구가 반씩 번갈아 켜진다(켜진 전구는 W·Y 빛, 꺼진 전구는 회색 K·D)
   fairy_lights: { motion: "worn",
-    sprite: ["OO........", "rWOO......", "..gWOO....", "OO..TWOO..", "jWOO..rWOO", "..rWOO..g.", "....gW...."],
-    spriteB: ["OO........", "gYOO......", "..TYOO....", "OO..jYOO..", "rYOO..gYOO", "..gYOO..T.", "....TY...."],
+    sprite: ["OO........", "rWOO......", "..KDOO....", "OO..TWOO..", "KDOO..rWOO", "..jWOO..K.", "....KD...."],
+    spriteB: ["OO........", "KDOO......", "..gYOO....", "OO..KDOO..", "jYOO..KDOO", "..KDOO..g.", "....TY...."],
     a: [[3, 12]], b: [[3, 12]] },
+  // 8차(F86) 크리스마스: 금 리본 선물 상자가 둥실 떠오르며 뚜껑이 팡(둘째 프레임), 사탕·눈송이가 섞여 내린다
+  gift_pop: { motion: "float", sprite: ["gg.gg", ".ggg.", "rrgrr", "rrgrr", "IIgII"],
+    spriteB: ["Y.g.Y", ".ggg.", "rrgrr", "rrgrr", "IIgII"], at: [[-6, 2], [17, 8], [-6, 13]] },
+  candy_snow: { motion: "fall",
+    sprites: [[".rrr.", "drWrd", ".rrr."], ["a.i.a", ".aia.", "iiWii", ".aia.", "a.i.a"], [".zzz.", "xzWzx", ".zzz."]],
+    at: [[-6, -2], [17, 3], [-6, 10]] },
 };
 
 // --- 걸음 자국 (5차 F63 · 7차 F72 다시) ----------------------------------------------------------------
@@ -466,10 +437,17 @@ export const TRAILS = {
   sprouts: { motion: "fall", a: ["xz.zx", ".zsz.", "..s.."] },
   ribbon_trail: { motion: "fall", a: ["dd..dd", "edAAde", "dd..dd"] },
   pixel_blocks: { motion: "fall", a: ["ab.Yg", "bb.gg", ".xk..", ".kk.."] },
-  coin_trail: { motion: "fall", a: [".hh.", "hgWh", "hggh", ".hh."], b: [".h..", ".g..", ".g..", ".h.."] },
-  lightning: { motion: "streak", a: ["..gg", ".gg.", "gggg", ".gg.", "gg.."], b: ["..YY", ".YY.", "YYYY", ".YY.", "YY.."] },
+  // 8차(F82): 반짝이는 앞면 동전과 돌아서 옆으로 선 동전
+  coin_trail: { motion: "fall", a: [".hhh.", "hgWgh", "hWggh", "hgggh", ".hhh."],
+    b: ["..h..", ".hgh.", ".hYh.", ".hgh.", "..h.."] },
+  // 8차(F82): 가운데가 밝은 지그재그 번개와 번쩍이는 둘째 프레임
+  lightning: { motion: "streak", a: ["...gW", "..gY.", ".gYgg", "ghhgY", "...gh", "..gh.", ".gh.."],
+    b: ["...YW", "..YW.", ".YWYY", "YYYYW", "...YW", "..YW.", ".YW.."] },
   fire_steps: { motion: "rise", a: ["..r.", ".rr.", "ryrr", "rygr", ".gg."], b: ["....", ".r..", ".ry.", "ryyr", ".gg."] },
-  candy_cane: { motion: "fall", a: [".rWr", "W..W", "...r", "...W", "...r"] },
+  // 8차(F82): 두 칸 굵기에 빨강·흰 사선 줄무늬가 감긴 지팡이
+  candy_cane: { motion: "fall", a: [".rWr.", "W..Wr", "r...W", "...rW", "...Wr", "...rW", "...Wr"] },
+  // 8차(F86) 크리스마스: 쿠키 부스러기(초코 칩 c)
+  cookie_crumbs: { motion: "puff", a: [".oo..", "ocoo.", ".oo.c", "...oo"], b: ["o..o.", ".oc..", "..oo.", "o...c"] },
 };
 
 // --- 내 책상 (상점, F38) -------------------------------------------------------------------------
@@ -514,10 +492,11 @@ export const DESK_ITEMS = {
     ".OgYYggggO", ".OggggggO.", "..OyyOyyO.", "OOOOOOOOOO", "OKKKKKKKKO", "ODDDDDDDDO", "OOOOOOOOOO"],
   figure_cactus: ["..OO..", "O.OsO.", "OsOsOO", "OsssO.", ".OssO.", "OnnnnO", ".OnnO."],
   coffee: ["OOOOO.", "OcccOO", "OwwwOO", "OwwwO.", ".OOO.."],
-  bubble_tea: ["...O.", "...O.", "OOOOO", "OuuuO", "OuuuO", "OpupO", ".OOO."],
+  bubble_tea: ["....d..", "....d..", ".OLLdLO", ".OWuuuO", ".OWuuuO", ".OuuuuO", ".OpupuO", ".OupupO", "..OOOO."],
   hot_choco: ["OOOOO.", "OcwcOO", "OrrrOO", "OrrrO.", ".OOO.."],
   donut: [".OOOO.", "OddddO", "OdOOdO", "OuuuuO", ".OOOO."],
-  cup_noodle: ["OOOOOO", "OuuuuO", "OwwwwO", "OrwwrO", "OwwwwO", ".OOOO."],
+  cup_noodle: ["....n.n", "...n.n.", "OOOOOOO", "OYuYuYO", "OOOOOOO", "OwrrrwO", "OrWrWrO", "OwwwwwO", ".OwwwO.",
+    ".OOOOO."],
   mini_tree: ["...g...", "..OsO..", ".OssrO.", "..OsO..", ".OsssO.", "OsrssgO", "OOOOOOO", "..OnO..", "..OOO.."],
   // 4차(F55) 둘째 묶음
   figure_robot: ["..OO..", ".OKKO.", "OKTTKO", "OKKKKO", ".OOOO.", "OKKKKO", "OKOOKO"],
@@ -525,7 +504,7 @@ export const DESK_ITEMS = {
   milk: ["..O..", ".OwO.", "OwwwO", "OiiiO", "OwiwO", "OwwwO", "OOOOO"],
   energy_drink: [".OO.", "OKKO", "OzzO", "OgzO", "OzgO", "OzzO", ".OO."],
   kimbap: [".ppp.ppp.", "pwywpwrwp", "pwzwpwzwp", ".ppp.ppp.", "LLLLLLLLL"],
-  snack_bag: ["OOOOOO", "OrrrrO", "OrggrO", "OryyrO", "OrrrrO", "OrrrrO", "OOOOOO"],
+  snack_bag: ["OOOOOOO", "OIrIrIO", ".OrrrO.", "OrWyyrO", "OryuyrO", "OryyyrO", "OrrrrIO", "OIrIrIO", "OOOOOOO"],
   desk_lamp: ["..OOO..", ".ODDDO.", "ODDDDDO", "..OYO..", "...D...", "...D...", "...D...", ".OOOOO.", "ODDDDDO"],
   desk_plant: [".s..s.", ".ss.s.", "..sss.", "...s..", "OOOOOO", "OccccO", ".OccO.", ".OOOO."],
   gingerbread: ["..OOO..", ".OnnnO.", ".OEnEO.", "OOnwnOO", "OnnRnnO", ".OnRnO.", ".OnOnO.", ".OO.OO."],
@@ -543,6 +522,19 @@ export const DESK_ITEMS = {
   // 6차(F70) 꼬마전구: 4칸 무늬(윗변에 걸린 전선이 늘어지고 낮은 곳에 전구). 모니터 너비만큼 되풀이한다(SPAN_ITEMS)
   topper_lights: ["D...D...D...", ".D.D.D.D.D.D", "..Y...Y...Y."],
   topper_santa: ["......OWW", ".....OrOW", "...OOrrO.", "..OrrrrO.", ".OWWWWWWO", ".OOOOOOOO"],
+  // 8차(F86) 크리스마스: 트리 그린 머그(코코아·마시멜로), 스노볼, 리스(빨간 리본·열매)
+  xmas_mug: ["OOOOO.", "OcwcOO", "OrgrOO", "OsssOO", "OwswO.", ".OOO.."],
+  snow_globe: ["..OOO..", ".OiWiO.", "OiisiiO", "OisssiO", ".OwwwO.", "OnnnnnO", "OOOOOOO"],
+  topper_wreath: ["..OOO..", ".OsrsO.", "OsO.OsO", "OrO.OsO", "OsO.OrO", ".OsssO.", ".rrOrr.", "..r.r.."],
+  // 8차(F85) 책상 옆 가구: 책상 오른쪽 바닥에 선다(서랍 손잡이 O, 철제는 회색 L·K·D, 책꽂이는 책 색 여럿)
+  side_desk: ["OOOOOOOOOO", "OuuuuuuuuO", "OOOOOOOOOO", ".OuuuuuuO.", ".OuuOOuuO.", ".OOOOOOOO.", ".On....nO.",
+    ".On....nO.", ".On....nO.", ".OO....OO."],
+  drawer_cabinet: ["OOOOOOOO", "OuuuuuuO", "OuuOOuuO", "OOOOOOOO", "OuuuuuuO", "OuuOOuuO", "OOOOOOOO", "OuuuuuuO", "OuuOOuuO",
+    "OOOOOOOO", ".OO..OO."],
+  file_cabinet: ["OOOOOOOO", "OLLLLLLO", "OLWWWWLO", "OLLDDLLO", "OKKKKKKO", "OOOOOOOO", "OLLLLLLO", "OLWWWWLO", "OLLDDLLO",
+    "OKKKKKKO", "OOOOOOOO", "OLLLLLLO", "OLWWWWLO", "OLLDDLLO", "OKKKKKKO", "OOOOOOOO"],
+  mini_shelf: ["OOOOOOOOO", "OnnnnnnnO", "OOOOOOOOO", "OrbgyrbkO", "OrbgyrbkO", "OrbgyrbkO", "OnnnnnnnO", "OdkwbnssO",
+    "OdkwbnssO", "OdkwbnnnO", "OnnnnnnnO", "OOOOOOOOO"],
 };
 // 책상 물건이 실제 책상에 놓였을 때의 높이 (6차 F66, 모니터 칸 단위). 기준: 모니터 1대 = 11칸 ≈ 45cm.
 // 작은 물건은 알아보기 쉽게 실제보다 조금 크게. drawDeskItem 이 높이 ÷ 그림 줄 수를 --item-scale 로 단다
@@ -553,6 +545,9 @@ export const DESK_ITEM_HEIGHT = {
   donut: 3.5, kimbap: 3,
   topper_duck: 3.5, topper_cat: 3.5, topper_bear: 3.5, topper_frog: 3.5, topper_cactus: 3, topper_santa: 3,
   topper_notes: 3, topper_lights: 3,
+  xmas_mug: 4.5, snow_globe: 5, topper_wreath: 3.5,
+  // 8차(F85) 책상 옆 가구: 바닥에서 상판 윗면까지가 10칸쯤
+  side_desk: 10, drawer_cabinet: 9, file_cabinet: 11, mini_shelf: 12,
 };
 // 깜박이는 책상 물건(5차 F62 꼬마전구): 두 프레임의 전구 색을 바탕 그림 위에 번갈아 덧그린다
 export const BLINKS = {
@@ -563,5 +558,5 @@ export const BLINKS = {
 };
 // 모니터 너비로 늘어나는 책상 물건(6차 F70): 그림·깜박 프레임을 가로로 되풀이해 span 칸까지 그린다
 export const SPAN_ITEMS = new Set(["topper_lights"]);
-export const HOT_DRINKS = new Set(["coffee", "hot_choco"]);
+export const HOT_DRINKS = new Set(["coffee", "hot_choco", "xmas_mug"]);
 export const STEAM = [["w.w", ".w.", "w.."], [".w.", "w.w", "..w"]];

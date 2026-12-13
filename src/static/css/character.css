@@ -626,6 +626,29 @@
   box-shadow: var(--pixel-outline);
 }
 
+/* 8차(F79) 옷 색 견본: 누를 수 있는 44px 칸 12개 */
+.color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.color-swatch {
+  width: var(--tap);
+  height: var(--tap);
+  margin: var(--px);
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  box-shadow: var(--pixel-outline);
+}
+
+.color-swatch:focus-visible {
+  outline: calc(var(--px) * 2) solid var(--ink);
+  outline-offset: calc(var(--px) * 2);
+}
+
 .accessory-field {
   display: flex;
   flex-direction: column-reverse;

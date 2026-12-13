@@ -141,3 +141,26 @@ def test_bought_topper_sits_on_my_desk(conn, people):
     shop.buy(conn, user_id, shop.Order("topper_cat"), OUTSIDE_SEASON, NOW)
     desk = characters.save_desk(conn, user_id, {"topper": "topper_cat"})
     assert desk == {**characters.default_desk(), "topper": "topper_cat"}
+
+
+def test_desk_side_defaults_to_none_and_old_desks_read_as_none(conn, people):
+    # 8차 F85: 책상 옆 가구 칸은 기본 없음, side 칸이 생기기 전에 저장한 책상도 없음으로 읽힌다
+    user_id = people["member"].id
+    assert characters.default_desk()["side"] == "none"
+    characters.save_desk(conn, user_id, {})
+    conn.execute(
+        "UPDATE characters SET desk_json = ? WHERE user_id = ?",
+        ('{"color": "wood", "monitor": "laptop", "topper": "none"}', user_id),
+    )
+    conn.commit()
+    assert characters.get_character(conn, user_id)["desk"]["side"] == "none"
+
+
+def test_only_bought_side_furniture_stands_by_my_desk(conn, people):
+    user_id = people["member"].id
+    with pytest.raises(ValidationError):
+        characters.save_desk(conn, user_id, {"side": "side_desk"})
+    give_coins(conn, user_id, RICH)
+    shop.buy(conn, user_id, shop.Order("side_desk"), OUTSIDE_SEASON, NOW)
+    desk = characters.save_desk(conn, user_id, {"side": "side_desk"})
+    assert desk == {**characters.default_desk(), "side": "side_desk"}

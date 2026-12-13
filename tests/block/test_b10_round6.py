@@ -102,7 +102,7 @@ def test_room_ai_hints_stay_without_the_key_link(app):
 def test_notes_stick_to_the_side_and_lights_span_the_monitor():
     """6차 추가 F70: 포스트잇은 오른쪽 옆 테두리, 꼬마전구는 모니터 너비만큼 윗변 전체."""
     desk_view = read(JS_DIR / "desk-view.js")
-    assert 'const TOPPER_PLACES = { topper_notes: "side", topper_lights: "span" };' in desk_view
+    assert 'topper_notes: "side", topper_lights: "span"' in desk_view  # 8차(F84) 표에 모든 장식
     assert "drawDeskItem(desk[key], { span: lid.width })" in desk_view
     assert 'slot.style.setProperty("--lid-start", lid.start)' in desk_view
     assert 'slot.style.setProperty("--lid-end", lid.end)' in desk_view

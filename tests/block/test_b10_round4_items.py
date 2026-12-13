@@ -37,7 +37,10 @@ def test_desk_has_a_place_for_every_server_desk_slot():
     on_sides, on_monitor = keys_of("const DESK_SIDES"), keys_of("const ON_MONITOR")
     assert not set(on_sides) & set(on_monitor)
     assert len(on_sides) + len(on_monitor) == len(set(on_sides) | set(on_monitor))
-    assert set(on_sides) | set(on_monitor) == set(characters.DESK_KEYS) - {"color", "monitor"}
+    # 8차(F85) 책상 옆 가구(side)는 상판 위가 아니라 책상 오른쪽 바닥에 선다(sideFurniture)
+    assert "sideFurniture(desk)" in desk_view
+    beside = {"color", "monitor", "side"}
+    assert set(on_sides) | set(on_monitor) == set(characters.DESK_KEYS) - beside
     me_js = _read(JS_DIR / "me.js")
     order_line = next(row for row in me_js.splitlines() if row.startswith("const DESK_ORDER"))
     assert set(re.findall(r'"(\w+)"', order_line)) == set(characters.DESK_KEYS)

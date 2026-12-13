@@ -32,7 +32,7 @@ def _table(text: str, start: str) -> str:
 
 def test_every_topper_has_art_and_lights_blink():
     toppers = [entry.id for entry in shop.catalog() if entry.slot == TOPPER_SLOT]
-    assert len(toppers) == 8
+    assert len(toppers) == 9  # 8차(F86) 리스
     art = _read(JS_DIR / "look-art.js")
     desk_items = _table(art, "export const DESK_ITEMS")
     for item_id in toppers:
@@ -55,7 +55,9 @@ def test_topper_sits_on_the_monitor():
     assert "position: absolute" in slot
     topper = _rule(office_css, ".monitor-slot .desk-item.desk-topper")
     assert "bottom: calc(100% - var(--cell) * var(--item-scale, 0.6))" in topper
-    assert ".monitor-slot-monitor_two .desk-item.desk-topper {" in office_css
+    # 8차(F84): 모니터 종류마다 따로 두지 않고 덮개 오른쪽 끝(--lid-end)에서 한 칸 안쪽
+    sit = _rule(office_css, ".monitor-slot .desk-item.desk-topper.topper-sit")
+    assert "right: calc(var(--cell) * (var(--lid-end, 0) + 1))" in sit
 
 
 def test_decorate_page_has_a_topper_choice():

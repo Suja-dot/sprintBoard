@@ -29,8 +29,8 @@ const LABELS = {
 };
 const WEAR_SLOTS = [["outfit", "옷"], ["hat", "모자·소품"], ["effect", "주변 이펙트"], ["trail", "걸음 자국"]];
 const DESK_TITLES = { desk_color: "책상 색", monitor: "모니터", figure: "피규어", drink: "마실 것", food: "먹을 것",
-  deco: "장식", lamp: "스탠드·화분", topper: "모니터 위" };
-const DESK_ORDER = ["color", "monitor", "topper", "figure", "drink", "food", "lamp", "deco"];  // 책상 칸 (서버 응답의 키 순서와 상관없이)
+  deco: "장식", lamp: "스탠드·화분", topper: "모니터 위", side: "책상 옆" };
+const DESK_ORDER = ["color", "monitor", "topper", "figure", "drink", "food", "lamp", "deco", "side"];  // 책상 칸 (서버 응답의 키 순서와 상관없이)
 
 const state = { catalog: null, character: null, look: null, desk: null, owned: new Set(), pets: [] };
 
@@ -296,7 +296,28 @@ async function removePhoto() {
   fill(character);
 }
 
+// 8차(F79): 자주 쓰는 옷 색 견본. 누르면 옷 색 입력 값을 바꾸고 미리보기·고르기 칸을 새 색으로
+const OUTFIT_SWATCHES = [
+  ["빨강", "#e04b4b"], ["주황", "#ff9e3d"], ["노랑", "#ffd84a"], ["연두", "#9bd770"], ["초록", "#3f9e5a"],
+  ["하늘", "#8ec5ff"], ["파랑", "#3f6fd1"], ["남색", "#2f3f73"], ["보라", "#9b6bd6"], ["분홍", "#ffb3c6"],
+  ["갈색", "#8a5a34"], ["회색", "#8a8f99"],
+];
+
+function outfitSwatches() {
+  $("outfit-swatches").replaceChildren(...OUTFIT_SWATCHES.map(([name, hex]) => {
+    const button = el("button", { type: "button", class: "color-swatch", "aria-label": `옷 색 ${name}` });
+    button.style.backgroundColor = hex;  // CSP: style 속성 대신 CSSOM
+    button.addEventListener("click", () => {
+      $("color-outfit").value = hex;
+      readColors();
+      setLook({});
+    });
+    return button;
+  }));
+}
+
 function wire() {
+  outfitSwatches();
   for (const field of COLOR_FIELDS) {
     $(`color-${field}`).addEventListener("input", () => {
       readColors();
