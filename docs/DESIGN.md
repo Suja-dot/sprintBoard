@@ -549,6 +549,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
     - `character.css`: `.trail-mark` 는 `trail-fly` 애니메이션(`steps(6)`) — 0% 제자리·크기 1·불투명 → 100% `translate(var(--drift-x), var(--drift-y))`·크기 0.3·투명. 움직임별로 덧붙임: `puff` 는 처음에 1.4배로 부풀었다 작아짐, `rise` 는 위로 0.8rem 더, `fall` 은 아래로 0.5rem·`--turn` 만큼 회전, `streak` 는 흩날림을 반으로 줄이고 가로로 1.5배 늘어진 채 옅어짐. 그림 한 칸 = 캐릭터 한 칸(3rem ÷ 16 = 0.1875em, `--trail-cell`). 매점 미리보기(F64)는 지금처럼 `--trail-life`·글자 크기를 따른다. 견본(`trailSample`)은 움직임 없이 크기만 다른 셋.
     - 데이터 파일(B20): `footprints` 이름 `흙먼지`, `snow_steps` 이름 `눈가루`, `puddles` 이름 `물방울`(미정 53). id·값·시즌 그대로.
   - 잔상 다시(F73, `walk.js`·`character.css`): 잔상은 0.15초마다가 아니라 0.1초마다·최대 2·수명 0.3초. 자리는 발 자리 − 방향 × 0.5 몸 너비(뒤쪽, 같은 발 높이). `.trail-afterimage svg :is(rect, path)` 의 `fill` 을 CSS 로 `--afterimage`(옅은 보라 `#c7b0f5`) 하나로 덮어 실루엣으로, 투명도 0.4 → 0, 크기 0.9 → 0.7. 견본은 지금처럼 하늘색 사람 그림자를 보라로.
+  - 잔상 제 색으로(F76, 7차 추가, `walk.js`·`character.css`): F73 의 실루엣 칠하기(`fill` 덮어쓰기)를 지우고 베낀 캐릭터를 제 색 그대로 쓴다. `GHOST = {everyMs: 110, lifeMs: 440, max: 4}`, 자리는 뒤로 미루지 않고 지나간 발 자리 그대로(`GHOST_BEHIND` 없앰). `ghost-fade`: 투명도 0.55 → 0, `translate` 로 걷는 반대쪽으로 몸 너비의 45% 밀려남(왼쪽으로 걸으면 `ghost-left` 가 그림을 뒤집으므로 같은 키프레임이 반대쪽으로 민다 — 뒤집기는 transform 맨 끝), 크기는 그대로. 견본(옷장·매점 카드)은 그림이 없으므로 지금처럼 사람 모양 상자 셋이되, 보라 한 색 대신 옅은 분홍(`--rug-pink`)으로 앞에서 뒤로 갈수록 옅게(투명도 0.7·0.45·0.25).
+  - 매점 자국 미리보기 빨리(F75, 7차 추가, `shop-art.js`): `walkAcross` 가 `stepTo(..., PREVIEW_SPEED_REM)` 를 자국 선택값 없이 불러 교실·복도와 같은 수명 0.7초·최대 10 을 쓴다(F64 의 `lifeMs`·`max` 계산을 지운다). 움직임 줄이기의 멈춘 견본(`trailSample(kind, STILL_MARKS)`)은 그대로.
   - 주변 이펙트 다시(F74, `look-art.js`·`character.js`·`character.css`):
     - `EFFECTS` 항목에 `motion` — `float`·`fall`·`twinkle`·`bob`·`orbit`·`worn`(불꽃·오라·반짝 전구: 몸에 붙는 것, 지금처럼 두 프레임만). `a`·`b` 두 자리 목록 대신 입자 자리 목록 `at: [[x, y], ...]`(캐릭터 칸, 몸 밖은 음수·16 이상). 입자 자리는 몸 칸(가로 1~14, 세로 0~21)에서 **2칸 이상** 떨어진 곳에 둔다(`worn` 제외).
     - `character.js` `effectParts`: 입자마다 바깥 `<g transform="translate(x y)">` 안에 움직이는 `<g class="fx-particle fx-<motion> fx-delay-<n>">`(n = 입자 순번 0~3)를 둔다 — 바깥 g 가 자리, 안쪽 g 가 CSS `transform` 애니메이션이라 서로 덮지 않는다. `spriteB` 가 있으면 안쪽에 두 프레임 그룹(지금 `fx-frame-a`·`b` 깜박임 규칙 그대로). `worn` 은 지금처럼 프레임 a·b 그룹.
@@ -726,6 +728,8 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | F72 걸음 자국 흩날리기 | B20(데이터 이름), B10 |
 | F73 잔상 다시 | B10 |
 | F74 주변 이펙트 다시 | B10 |
+| F75 매점 자국 미리보기도 빨리 | B10 |
+| F76 잔상을 제 색으로 | B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -802,6 +806,7 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | Block | B9 web (6차 추가) | `tests/block/test_b9_web.py` | (더함) GET `/api/me/room-items` 로그인 없으면 401·응답 모양 |
 | Block | B10 frontend (6차 추가) | `tests/block/test_b10_round6.py` | (더함) 장식 자리 표(notes side·lights span), `drawDeskItem` span 되풀이, office.css `.topper-side`·`.topper-span`, me.html `#tab-room`·`#panel-room`, me.js `/api/me/room-items`, decor.js `decor=1`, room-view.js `decorRow`·`toggleRoomItem` 을 decor.js·me.js 가 씀 |
 | Block | B10 frontend (7차) | `tests/block/test_b10_round7.py` (새) | `TRAILS` 에 자국 21종(잔상 제외) 모두·`motion` 이 넷 중 하나·줄 길이 고름, character.css 에 예전 도형 규칙(`.trail-footprints` 등 6개) 없음·`trail-fly`·움직임 넷 규칙, walk.js 가 방향으로 `--drift-x`·`--drift-y` 를 넣음·간격·수명·최대 상수, 잔상 `fill` 덮어쓰기·최대 2, `EFFECTS` 모두 `motion`·입자 자리가 몸 칸에서 2칸 이상(`worn` 제외), 반짝 전구 줄이 사선(줄마다 칠한 칸의 가로 자리가 아래로 갈수록 옮겨 감), 음표 `workingOnly` 없음·그림 셋, 새 움직임 CSS 모두 prefers-reduced-motion 안에서 멈춤 |
+| Block | B10 frontend (7차 추가) | `tests/block/test_b10_round7.py`·`test_b10_round5_trails.py` | (바꿈) 잔상: `fill` 덮어쓰기 없음·`ghost-fade` 투명도 0.55·밀려남, GHOST 간격·수명·최대 0.11·0.44·4. 미리보기: shop-art.js `walkAcross` 에 `lifeMs`·`max` 없음(F64 시험의 미리보기 수명 단언을 바꿈) |
 | Block | B20 shop (7차) | `tests/block/test_b20_shop.py` | (더함) 데이터 파일의 `footprints`·`snow_steps`·`puddles` 이름이 `흙먼지`·`눈가루`·`물방울` |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5*.py` | (바꿈) 예전 CSS 도형 자국·이펙트 두 자리(`a`·`b`)·음표 일할 때만을 단언하던 시험은 F72~F74 모양으로 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
@@ -816,6 +821,7 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 - **자국·이펙트를 canvas 입자 엔진으로** (7차 F72·F74): 더 부드럽지만 교실·복도·매점의 사람 층(DOM·SVG)과 그리기 방식이 둘로 갈리고, 사람마다 canvas 를 두거나 화면 전체 canvas 와 좌표를 맞춰야 한다. 지금처럼 DOM 요소 + CSS 애니메이션(`steps()`)으로 하고 자리·방향만 JS 가 정한다.
 - **입자를 JS 로 프레임마다 움직이기** (7차): 사람 20명 × 자국 10개를 매 프레임 옮기면 휴대폰에서 무겁다. 처음 자리와 흩날림 값만 JS 가 넣고 움직임은 CSS 가 한다.
 - **발자국 모양을 남기고 크기만 키우기** (7차 F72): 사용자가 발자국일 필요 없다고 했고, 21종이 모두 발밑 도장이라 비슷해 보이는 게 문제였다.
+- **잔상을 하늘빛으로 물들이기** (7차 추가 F76): 시험 화면에서 CSS 필터(sepia·hue-rotate)로 물들인 복사본은 탁한 회색으로 보였다. 제 색 그대로의 반투명 복사본을 택했다.
 - **책상 물건을 다시 일괄 비율로(60% → 80%)** (6차 F66): 컵은 맞아도 스탠드·트리는 여전히 작다. 물건마다 실제 높이가 달라 표로 정하는 쪽을 택했다.
 - **내 정보를 모달 창으로 고치기** (6차 F69): 창을 하나 더 열면 '복잡하다'는 느낌이 남는다. 줄 안에서 바로 고치는 쪽이 짧다.
 - **눈사람을 문보다 앞(z-index 위)에 그리기** (5차 F57): 겹침은 그대로 남고 문 손잡이·창을 가린다. 계단 칸을 넓혀 자리를 주는 쪽을 택했다.
