@@ -7,7 +7,7 @@
 // 몸 좌표(character.js 16×22): 몸통 12~17째 줄(가운데 4~11칸, 팔은 14·15째 줄의 3·12칸), 18째 줄 허리 테두리,
 // 다리 19·20째 줄(걷기 프레임에서도 19째 줄은 같다), 21째 줄 신발. 옆모습은 오른쪽이 앞(4~11칸).
 // 글자: X 옷 밝은 면(+0.6) · U 밝게(+0.35) · C 고른 옷 색 · V 어둡게(−0.25) · Z 진한 선(−0.5).
-// 단색 옷은 X·C·V·Z 네 단계만 쓴다(설계 F79).
+// 단색 옷은 X·C·V·Z 네 단계만 쓴다(설계 F79). 노란 우비는 고른 색 대신 고정 노랑 Y·g·y·J.
 // 나머지 글자는 character.js 고정 색·look-art.js ART_COLORS 와 같다.
 
 import { layer } from "./look-art.js";
@@ -202,24 +202,26 @@ export const OUTFITS = {
     if (vertical && horizontal) return "Z";
     return vertical || horizontal ? "V" : null;
   } },
-  // 우비(단색): 무릎까지 오는 한 벌(밝게 번들거리는 왼쪽), 단추 셋, 늘어진 후드, 장화
+  // 노란 우비: 고른 옷 색과 상관없이 늘 노랑(2026-12-13 사용자 결정 — 고른 색을 따르니 매점에서 보라색이었다).
+  // 고정 노랑 네 단계 Y 밝은 노랑 · g 노랑 · y 그림자 주황 · J 진한 겨자. 무릎까지 오는 한 벌(밝게 번들거리는
+  // 왼쪽), 단추 셋, 장화. 옷 칸을 그대로 두면 고른 색이 보이므로 규칙은 늘 글자를 돌려준다
   raincoat: {
     rule: (x, y, view, cell) => {
-      if (cell === "P") return y >= LEG_LOW ? "Z" : "C";
-      if (y === COLLAR || cuff(x, y)) return "V";
+      if (cell === "P") return y >= LEG_LOW ? "J" : "g";
+      if (y === COLLAR || cuff(x, y)) return "y";
       if (view === "side") {
-        if (x === 11 && y % 2 === 1) return "Z";
-        return x === 5 && y < HEM ? "X" : null;
+        if (x === 11 && y % 2 === 1) return "J";
+        return x === 5 && y < HEM ? "Y" : "g";
       }
-      if (x === 4 && y < HEM) return "X";
-      if (view === "back") return y === CHEST && between(x, 6, 9) ? "V" : null;
-      if (x === 7 && y % 2 === 1) return "Z";
-      return x === 8 ? "V" : null;
+      if (x === 4 && y < HEM) return "Y";
+      if (view === "back") return y === CHEST && between(x, 6, 9) ? "y" : "g";
+      if (x === 7 && y % 2 === 1) return "J";
+      return x === 8 ? "y" : "g";
     },
     over: {
-      front: layer(18, ["...OCCCCVCCCO...", "..OVVVVVVVVVVO.."]),
-      side: layer(18, ["...OCCCCCCCCO...", "...OVVVVVVVVVO.."]),
-      back: layer(18, ["...OCCCCCCCCO...", "..OVVVVVVVVVVO.."]),
+      front: layer(18, ["...OggggygggO...", "..OyyyyyyyyyyO.."]),
+      side: layer(18, ["...OggggggggO...", "...OyyyyyyyyyO.."]),
+      back: layer(18, ["...OggggggggO...", "..OyyyyyyyyyyO.."]),
     },
   },
   // 우주복: 흰 한 벌, 목 둘레 링, 가슴 조종판(앞)·생명 유지 가방(뒤·옆), 무릎 주름, 회색 장화

@@ -38,6 +38,7 @@ const FIXED_COLORS = {
   R: "#ff6f91", A: "#e5627f", D: "#6b7280", W: "#ffffff", Y: "#fff0a0",
   G: "#7f93bd", N: "#53648c", T: "#7cc4ff",
   I: "#a83a3a",  // 8차(F80) 빨간 모자 그늘
+  J: "#b07d12",  // 노란 우비 진한 겨자(늘 노랑, 2026-12-13 사용자 결정)
 };
 
 const HEAD_FRONT = layer(3, [

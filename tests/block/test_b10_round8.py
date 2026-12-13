@@ -10,8 +10,10 @@ from src import shop
 from tests.block.static_helpers import CSS_DIR, JS_DIR, STATIC, read, rule, table
 
 GRID_W = 16
-SOLID_OUTFITS = ("hoodie", "stripe_knit", "check_shirt", "tracksuit", "overalls", "raincoat")
+SOLID_OUTFITS = ("hoodie", "stripe_knit", "check_shirt", "tracksuit", "overalls")
 SHADE_LETTERS = set("XCVZ")
+# 노란 우비는 고른 색 대신 고정 노랑 네 단계(2026-12-13 사용자 결정)
+RAINCOAT_YELLOWS = set("YgyJ")
 # 몸 밖으로 천이 나오는 옷(꼬리·가시·자락·치마 폭·후드)은 덧그림이 있다.
 # 몸 안 표시(끈·넥타이·주머니)는 규칙 칸으로 칠한다
 OUTSIDE_THE_BODY = (
@@ -115,6 +117,21 @@ def test_palette_has_two_more_shades_and_solid_outfits_use_only_shades():
         rule_part = outfits[item_id].split("over:")[0]
         letters = set(re.findall(r'"([A-Za-z])"', rule_part)) - {"P"}
         assert letters <= SHADE_LETTERS, (item_id, letters - SHADE_LETTERS)
+
+
+def test_raincoat_is_always_yellow():
+    """F79 결정: 노란 우비는 고른 옷 색을 따르지 않는다.
+
+    규칙·덧그림 모두 고정 노랑 글자만 쓰고, 칸을 비워 두지 않는다.
+    """
+    raincoat = _outfits()["raincoat"]
+    rule_part, over_part = raincoat.split("over:")
+    letters = set(re.findall(r'"([A-Za-z])"', rule_part)) - {"P"}
+    assert letters == RAINCOAT_YELLOWS
+    assert "null" not in rule_part  # null 이면 옷 칸에 고른 색(C)이 남는다
+    over_cells = set("".join(re.findall(r'"([.A-Za-z]{16})"', over_part))) - {".", "O"}
+    assert over_cells <= RAINCOAT_YELLOWS, over_cells - RAINCOAT_YELLOWS
+    assert 'J: "#b07d12"' in read(JS_DIR / "character.js")
 
 
 def test_me_page_has_twelve_outfit_swatches():
