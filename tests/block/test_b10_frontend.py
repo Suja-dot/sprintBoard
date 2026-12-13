@@ -1144,7 +1144,8 @@ def test_effects_and_trails_respect_reduced_motion():
     assert ".char-effect.fx-frame-b {\n  opacity: 0;" in character_css  # 기본은 첫 프레임만
     walk_js = _read(JS_DIR / "walk.js")
     assert "if (!kind || reducedMotion.matches) return () => {};" in walk_js
-    assert "const TRAIL_MAX = 8;" in walk_js and "const TRAIL_LIFE_MS = 600;" in walk_js
+    # 7차(F72): 0.15초마다·0.7초 동안·한 사람 10개
+    assert "const TRAIL_MAX = 10;" in walk_js and "const TRAIL_LIFE_MS = 700;" in walk_js
     assert "svg.dataset.trail = look.trail" in _read(JS_DIR / "character.js")
 
 

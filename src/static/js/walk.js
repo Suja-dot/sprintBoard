@@ -2,15 +2,24 @@
 // 교실(wander.js)과 복도(lobby.js)가 함께 쓴다.
 
 import { drawTrailSprite } from "./character.js";
+import { TRAILS } from "./look-art.js";
 
 const STEP_MS = 150;
 const SPEED_REM_PER_S = 3.2;
-// 걸음 자국(F37): 걷는 동안 이만큼마다 발밑에 하나 찍고, 0.6초 뒤 지운다. 한 사람 최대 8개
-const TRAIL_EVERY_MS = 300;
-const TRAIL_LIFE_MS = 600;
-const TRAIL_MAX = 8;
+// 걸음 자국(F37 · 7차 F72): 걷는 동안 이만큼마다 발 뒤쪽에 하나 날리고, 0.7초 뒤 지운다. 한 사람 최대 10개
+export const TRAIL_EVERY_MS = 150;
+const TRAIL_LIFE_MS = 700;
+const TRAIL_MAX = 10;
+// 흩날림 (rem): 발밑에서 걷는 반대쪽으로 BEHIND 뒤·LIFT 위에서 생겨, 뒤쪽으로 DRIFT 만큼 날린다. 옆으로는 조금씩 흔들린다
+const BEHIND_REM = 0.6;
+const LIFT_REM = 0.2;
+const SIDE_JITTER_REM = 0.2;
+const DRIFT_REM = 1.2;
+const DRIFT_JITTER_REM = 0.4;
+const TURN_DEG = 30;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const trailMarks = new WeakMap();  // 걷는 노드 → 지금 남아 있는 자국들
+const trailCounts = new WeakMap();  // 걷는 노드 → 지금까지 날린 자국 수 (둘에 하나 작게)
 
 // 걷는 방향에 맞는 모습: 옆으로 더 많이 가면 옆모습(왼쪽으로 가면 .face-left 로 뒤집는다),
 // 위로 가면 뒷모습, 아래로 가면 앞모습. 게걸음처럼 앞모습으로 옆으로 가지 않는다
@@ -35,32 +44,70 @@ export function placeAt(node, x, y) {
   node.style.setProperty("--z", String(Math.round(y)));
 }
 
-// 잔상(4차 F55): 걷는 캐릭터 그림을 그대로 베껴 반투명하게 남긴다 (크기는 지금 그려진 너비로)
+// 잔상(4차 F55 · 7차 F73): 걷는 캐릭터 그림을 베껴 CSS 가 한 색 실루엣으로 칠한다. 반 몸 뒤에 둘까지, 0.3초
 const GHOST_TRAIL = "afterimage";
+const GHOST = { everyMs: 100, lifeMs: 300, max: 2 };
+const GHOST_BEHIND = 0.5;  // 몸 너비의 반
 
-function addGhost(mark, node) {
-  const svg = node.querySelector(":scope > svg.char");
-  if (!svg) return;
+function jitter(range) {
+  return (Math.random() * 2 - 1) * range;
+}
+
+function addGhost(mark, svg) {
   const ghost = svg.cloneNode(true);
   ghost.removeAttribute("aria-label");
   mark.style.width = `${svg.getBoundingClientRect().width}px`;
   mark.append(ghost);
 }
 
-// trail: { lifeMs, max } — 자국이 남는 시간과 한 사람 최대 개수. 매점 미리보기(5차 F64)는 칸을 건너는 동안 남긴다
-function dropMark(node, kind, point, trail) {
+// 자국 하나의 자리와 흩날림: dir 은 걷는 방향 단위 벡터. 자리는 발 뒤쪽, 흩날림은 CSS 변수로(CSSOM, CSP)
+function placeFlying(mark, point, dir) {
+  const rem = remPx();
+  const side = { x: -dir.y, y: dir.x };
+  const sway = jitter(SIDE_JITTER_REM);
+  const x = point.x + (-dir.x * BEHIND_REM + side.x * sway) * rem;
+  const y = point.y + (-dir.y * BEHIND_REM + side.y * sway - LIFT_REM) * rem;
+  mark.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  const drift = jitter(DRIFT_JITTER_REM);
+  mark.style.setProperty("--drift-x", `${(-dir.x * DRIFT_REM + side.x * drift).toFixed(2)}rem`);
+  mark.style.setProperty("--drift-y", `${(-dir.y * DRIFT_REM + side.y * drift).toFixed(2)}rem`);
+  mark.style.setProperty("--turn", `${Math.round(jitter(TURN_DEG))}deg`);
+  if (dir.x < 0) mark.style.setProperty("--flip", "-1");  // 별똥별처럼 머리가 있는 그림은 걷는 쪽을 본다
+}
+
+// 잔상 자리: 반 몸 뒤, 같은 발 높이(CSS 가 반 칸 올려 발밑을 맞춘다)
+function placeGhost(mark, point, dir, svg) {
+  const back = svg.getBoundingClientRect().width * GHOST_BEHIND;
+  mark.style.transform = `translate(${point.x - dir.x * back}px, ${point.y - dir.y * back}px) translate(-50%, -50%)`;
+  addGhost(mark, svg);
+}
+
+function newMark(node, kind, at) {
+  const mark = document.createElement("span");
+  mark.setAttribute("aria-hidden", "true");
+  if (kind === GHOST_TRAIL) {
+    mark.className = `trail-mark trail-${kind}${node.classList.contains("face-left") ? " ghost-left" : ""}`;
+    const svg = node.querySelector(":scope > svg.char");
+    if (svg) placeGhost(mark, at.point, at.dir, svg);
+    return mark;
+  }
+  const count = (trailCounts.get(node) || 0) + 1;
+  trailCounts.set(node, count);
+  const small = count % 2 ? "" : " trail-small";
+  mark.className = `trail-mark trail-${kind} trail-${TRAILS[kind]?.motion || "puff"}${small}`;
+  placeFlying(mark, at.point, at.dir);
+  const art = drawTrailSprite(kind);
+  if (art) mark.append(art);
+  return mark;
+}
+
+// trail: { lifeMs, max } — 자국이 남는 시간과 한 사람 최대 개수. 매점 미리보기(5차 F64)는 칸을 건너는 동안 남긴다.
+// at: { point, dir } — 지금 발 자리와 걷는 방향
+function dropMark(node, kind, at, trail) {
   const { lifeMs = TRAIL_LIFE_MS, max = TRAIL_MAX } = trail;
   const marks = trailMarks.get(node) || [];
-  const mark = document.createElement("span");
-  mark.className = `trail-mark trail-${kind}`;
-  mark.setAttribute("aria-hidden", "true");
-  mark.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+  const mark = newMark(node, kind, at);
   if (lifeMs !== TRAIL_LIFE_MS) mark.style.setProperty("--trail-life", `${lifeMs}ms`);  // 사라지는 CSS 시간도 같게
-  if (kind === GHOST_TRAIL) addGhost(mark, node);
-  else {
-    const art = drawTrailSprite(kind);  // 5차 F63 의 자국은 픽셀 그림, 예전 자국은 CSS 도형
-    if (art) mark.append(art);
-  }
   node.before(mark);
   marks.push(mark);
   if (marks.length > max) marks.shift().remove();
@@ -77,12 +124,17 @@ function leaveTrail(node, path, duration, trail) {
   const kind = node.querySelector(":scope > svg.char")?.dataset.trail;
   if (!kind || reducedMotion.matches) return () => {};
   const { from, to } = path;
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  // 잔상은 어디서나(매점 미리보기도) 짧게 둘까지(F73)
+  const ghost = kind === GHOST_TRAIL;
+  const options = ghost ? { lifeMs: GHOST.lifeMs, max: GHOST.max } : trail;
   const started = performance.now();
   const timer = setInterval(() => {
     const progress = Math.min(1, (performance.now() - started) / duration);
     const point = { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress };
-    dropMark(node, kind, point, trail);
-  }, TRAIL_EVERY_MS);
+    dropMark(node, kind, { point, dir }, options);
+  }, ghost ? GHOST.everyMs : TRAIL_EVERY_MS);
   return () => clearInterval(timer);
 }
 

@@ -195,3 +195,11 @@ def test_wear_tabs_fill_three_shelf_rows():
     # 5차 F63: 옷·모자·이펙트·걸음 자국은 칸마다 21개(1440px 진열대 7개 × 3줄)
     counts = {slot: sum(entry.slot == slot for entry in shop.catalog()) for slot in shop.WEAR_SLOTS}
     assert counts == dict.fromkeys(shop.WEAR_SLOTS, 21)
+
+
+def test_trail_names_without_footprints():
+    """7차(F72, 미정 53): 발자국 모양이 없어진 자국 셋의 이름. id·값은 그대로."""
+    labels = {item.id: (item.label, item.price) for item in shop.catalog()}
+    assert labels["footprints"] == ("흙먼지", 10)
+    assert labels["snow_steps"] == ("눈가루", 20)
+    assert labels["puddles"] == ("물방울", 20)

@@ -22,7 +22,7 @@
 import {
   ART_COLORS, BLINKS, DESK_ITEM_HEIGHT, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE,
   HAIR_EXTRA, HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPAN_ITEMS, SPECIES_EXTRA,
-  STEAM, TRAILS, layer,
+  STEAM, TRAILS, FX_COLORS, layer,
 } from "./look-art.js";
 import { NPC_HATS, NPC_OUTFITS } from "./npc.js";
 
@@ -736,23 +736,56 @@ function faceParts(art, pose) {
     layerGroup(art, [FACE_HAPPY], "face face-cheer"), ...tears];
 }
 
-// 주변 이펙트(F37): 서 있거나 앉아 있을 때 몸 둘레에서 두 프레임으로. 음표는 일할 때만. 걷는 동안은 걸음 자국이 대신한다
+// 주변 이펙트(F37 · 7차 F74): 서 있거나 앉아 있을 때 몸 둘레에서. 걷는 동안은 걸음 자국이 대신한다
 const MOVING_POSES = new Set(["walking", "walking-side", "walking-back", "carrying", "carrying-side"]);
-const WORKING_POSES = new Set(["working", "sitting"]);
+const FX_DELAYS = 4;  // 입자 시차 단계(fx-delay-0~3): 주기의 1/4 씩
+// 책상에 앉은 자세(sitting)는 이 줄부터 키보드라(가로 몸 칸 1~14), 몸 위에 붙는 이펙트(반짝 전구)를 여기까지만 그린다
+const SEATED_TORSO_END = 16;
+const BODY_COLUMNS = [1, 14];
+
+// 프레임 하나 또는 둘(spriteB: 날갯짓·전구 번갈아 켜기 등)을 CSS 가 번갈아 보이는 그룹으로
+function frameRects(rows, rowsB, colors) {
+  if (!rowsB) return mapRects(rows, colors);
+  return [group("fx-frame-a", mapRects(rows, colors)), group("fx-frame-b", mapRects(rowsB, colors))];
+}
+
+// 입자 하나: 바깥 g 가 자리(transform 속성), 안쪽 g 가 CSS 움직임(transform 애니메이션)이라 서로 덮지 않는다
+function particle(effect, index, colors) {
+  const count = effect.at.length;
+  const [x, y] = effect.at[index];
+  const rows = effect.sprites ? effect.sprites[index % effect.sprites.length] : effect.sprite;
+  const delay = Math.floor((index * FX_DELAYS) / count);
+  const moving = group(`fx-particle fx-${effect.motion} fx-delay-${delay}`, frameRects(rows, effect.spriteB, colors));
+  const place = svgNode("g", { transform: `translate(${x} ${y})` });
+  place.append(moving);
+  return place;
+}
+
+// 앉은 자세에서 몸 위(키보드와 같은 가로)에 걸치는 그림은 키보드 위까지만. 몸 옆(오라)은 그대로
+function seatedRows(rows, [x, y], pose) {
+  const overBody = x <= BODY_COLUMNS[1] && x + rows[0].length - 1 >= BODY_COLUMNS[0];
+  return pose === "sitting" && overBody ? rows.slice(0, Math.max(0, SEATED_TORSO_END - y)) : rows;
+}
+
+// 몸에 붙는 이펙트(worn): 예전처럼 a·b 두 프레임 자리에 깜박
+function wornParts(effect, colors, { busy, pose }) {
+  const sprites = { a: effect.sprite, b: effect.spriteB || effect.sprite };
+  return ["a", "b"].map((key) => group(`char-effect fx-frame-${key}${busy}`, effect[key].map(([x, y]) => {
+    const rows = seatedRows(sprites[key], [x, y], pose);
+    const sprite = group("fx-sprite", mapRects(rows, colors));
+    sprite.setAttribute("transform", `translate(${x} ${y})`);
+    return sprite;
+  })));
+}
 
 function effectParts(art, pose) {
   const effect = EFFECTS[art.look.effect];
   if (!effect || pose === "face" || MOVING_POSES.has(pose)) return [];
-  if (effect.workingOnly && !WORKING_POSES.has(pose)) return [];
   // 불꽃처럼 바쁠 때만 보이는 이펙트는 표시만 해 두고 CSS(.on-fire)가 고른다
   const busy = effect.busyOnly ? " fx-busy-only" : "";
-  // spriteB: 둘째 프레임 모양이 다른 이펙트(5차 F63: 날개 접기·전구 번갈아 켜기 등), 없으면 같은 모양
-  const sprites = { a: effect.sprite, b: effect.spriteB || effect.sprite };
-  return ["a", "b"].map((key) => group(`char-effect fx-frame-${key}${busy}`, effect[key].map(([x, y]) => {
-    const sprite = group("fx-sprite", mapRects(sprites[key], art.colors));
-    sprite.setAttribute("transform", `translate(${x} ${y})`);
-    return sprite;
-  })));
+  const colors = { ...art.colors, ...FX_COLORS };
+  if (effect.motion === "worn") return wornParts(effect, colors, { busy, pose });
+  return [group(`char-effect${busy}`, effect.at.map((_, index) => particle(effect, index, colors)))];
 }
 
 const BACK_POSES = new Set(["standing", "writing", "walking-back", "warming", "tilt"]);
@@ -783,14 +816,14 @@ export function drawCharacter(character, pose = "sitting", label = "") {
   return svg;
 }
 
-// 걸음 자국 픽셀 그림 (5차 F63): walk.js 가 찍는 자국과 매점·옷장 견본이 함께 쓴다. 예전 자국(CSS 도형)이면 null.
+// 걸음 자국 픽셀 그림 (5차 F63 · 7차 F72): walk.js 가 찍는 자국과 매점·옷장 견본이 함께 쓴다. 잔상처럼 그림이 없으면 null.
 // 둘째 프레임(b)이 있으면 두 그룹을 CSS 가 번갈아 보인다
 export function drawTrailSprite(kind) {
   const trail = TRAILS[kind];
   if (!trail) return null;
   const svg = pixelSvg(trail.a, "trail-art");
   svg.classList.remove("char");  // 캐릭터 그림 규칙(.char 크기 등)을 타지 않게
-  const colors = { ...FIXED_COLORS, ...ART_COLORS };
+  const colors = { ...FIXED_COLORS, ...ART_COLORS, ...FX_COLORS };
   if (!trail.b) {
     svg.append(...mapRects(trail.a, colors));
     return svg;

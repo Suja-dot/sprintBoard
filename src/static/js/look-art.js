@@ -383,60 +383,93 @@ export const OUTFIT_RULES = {
   },
 };
 
-// --- 주변 이펙트 (상점, F37): 캐릭터 둘레에 두 프레임으로 ---------------------------------------
-// sprite: 작은 픽셀 지도, a·b: 프레임마다 놓을 [x, y] (캐릭터 칸 기준, 머리 위는 음수)
-export const EFFECTS = {
-  sparkle: { sprite: [".g.", "ggg", ".g."], a: [[0, 3], [13, 8], [1, 15]], b: [[13, 2], [0, 10], [13, 15]] },
-  hearts: { sprite: [".R.R.", "RRRRR", ".RRR.", "..R.."], a: [[11, 0]], b: [[12, -3]] },
-  music: { sprite: ["..OO", "..O.", "..O.", "OOO.", "OO.."], a: [[12, 0]], b: [[0, -2]], workingOnly: true },
-  snowflakes: { sprite: ["i.i", ".i.", "i.i"], a: [[1, 1], [13, 5], [2, 12]], b: [[12, 0], [0, 7], [13, 13]] },
-  // 4차(F55): 머리 위 먹구름(비·번개), 둥실 비눗방울, 불꽃 — 불꽃은 진행중 일이 3개 넘을 때만 보인다(busyOnly:
-  // 교실 사람 노드의 .on-fire, 매점·꾸미기 미리보기에서는 늘 보인다)
-  storm_cloud: { sprite: [".KKKK..", "KDDDDKK", "DDDDDDD", ".i.i.g."], a: [[4, -4]], b: [[5, -5]] },
-  bubbles: { sprite: [".ii.", "iW.i", "i..i", ".ii."], a: [[0, 4], [12, 10], [2, 15]], b: [[1, 2], [13, 7], [0, 12]] },
-  // 불꽃은 머리 양옆에 (책상에서 일할 때 몸은 모니터에 가린다)
-  fire: { sprite: ["..r.", ".rr.", "ryrr", "rygr", ".gg."], a: [[0, 4], [12, 3]], b: [[0, 3], [12, 5]],
-    busyOnly: true },
-  // 5차(F63): 셋째 묶음. spriteB 가 있으면 둘째 프레임은 그 모양(날갯짓·전구 번갈아 켜기)
-  zzz: { sprite: ["NNN", "..N", ".N.", "NNN"], a: [[11, 1]], b: [[13, -2]] },
-  exclaim: { sprite: ["rr", "rr", "rr", "..", "rr"], a: [[12, -1]], b: [[12, -2]] },
-  wifi: { sprite: [".bbbbb.", "b.....b", "..bbb..", ".b...b.", "...b..."],
-    spriteB: [".......", ".......", "..bbb..", ".b...b.", "...b..."], a: [[10, -4]], b: [[10, -4]] },
-  sparks: { sprite: ["..g", ".g.", "ggg", ".g.", "g.."], a: [[0, 2], [13, 9]], b: [[13, 1], [0, 11]] },
-  leaves: { sprite: ["..y", ".yy", "yn."], a: [[1, 2], [13, 9], [2, 15]], b: [[0, 5], [12, 12], [3, 18]] },
-  butterflies: { sprite: ["d.d", ".O.", "d.d"], spriteB: [".d.", ".O.", ".d."], a: [[0, 4], [13, 1]],
-    b: [[1, 3], [12, 2]] },
-  fireflies: { sprite: ["YY", "YY"], spriteB: ["gg", "gg"], a: [[1, 4], [14, 2], [0, 12], [14, 15]],
-    b: [[2, 6], [13, 4], [1, 10], [13, 17]] },
-  cherry_blossom: { sprite: [".d.", "dWd", ".d."], a: [[0, 2], [13, 7], [1, 14]], b: [[1, 5], [12, 10], [0, 17]] },
-  mini_rainbow: { sprite: ["..rrrr..", ".ryyyyr.", "ryzzzzyr", "yz....zy", "z......z"], a: [[4, -5]], b: [[4, -6]] },
-  orbit_stars: { sprite: [".g.", "gYg", ".g."], a: [[1, 1], [12, 5]], b: [[12, 0], [1, 6]] },
-  halo: { sprite: [".gggg.", "gY..Yg", ".gggg."], a: [[5, -1]], b: [[5, -2]] },
-  coin_rain: { sprite: [".gg.", "gYYg", "gYYg", ".gg."], spriteB: [".g..", ".Y..", ".Y..", ".g.."],
-    a: [[0, 0], [12, 6], [1, 13]], b: [[1, 3], [13, 10], [0, 16]] },
-  aura: { sprite: ["i", "T", "i", "T", "i", "T", "i", "T", "i", "T"],
-    spriteB: ["T", "i", "T", "i", "T", "i", "T", "i", "T", "i"], a: [[0, 8], [15, 8]], b: [[0, 8], [15, 8]] },
-  fairy_lights: { sprite: ["OOOOOOOOOOOOOOOO", ".r...b...r...b..", ".r...b...r...b.."],
-    spriteB: ["OOOOOOOOOOOOOOOO", "...g...k...g...k", "...g...k...g...k"], a: [[0, 11]], b: [[0, 11]] },
+// --- 이펙트·자국 전용 색 (7차 F72·F74): 캐릭터 색(art.colors)·ART_COLORS 위에 덮어 쓴다 -------------------
+export const FX_COLORS = {
+  a: "#d4efff", e: "#ffd6e2", f: "#e07a2e", h: "#e0a21b", j: "#7fe0c3", l: "#ece7e1", m: "#bdb5ad",
+  o: "#c49a6c", t: "#c7b0f5", v: "#9b7be0",
 };
 
-// --- 걸음 자국 픽셀 그림 (5차 F63) --------------------------------------------------------------------
-// 걷는 발밑에 찍히는 작은 그림. a: 모양, b: (있으면) 둘째 프레임 — 같은 크기. 예전 자국 7개는 CSS 도형(character.css)
+// --- 주변 이펙트 (상점, F37 · 7차 F74 다시) -------------------------------------------------------------
+// motion: float 둥실 떠오름 · fall 살랑 떨어짐 · twinkle 반짝 · bob 제자리 둥실 · orbit 몸 둘레 돌기 · worn 몸에 붙음.
+// at: 입자 자리 [x, y](캐릭터 칸, 몸 밖은 음수·16 이상) — 몸 칸(가로 1~14, 세로 0~21)에서 2칸 이상 떨어진다.
+// 입자 순번마다 움직임 시차(fx-delay-0~3)를 CSS 가 준다. sprites: 입자마다 다른 그림(돌아가며), spriteB: 둘째 프레임.
+// worn(불꽃·오라·반짝 전구)은 예전처럼 a·b 두 프레임 자리에 깜박인다
+const SPARKLE = ["..g..", "..Y..", "gYWYg", "..Y..", "..g.."];
+const STAR = [".g.", "gYg", ".g."];
+const COIN = [".hh.", "hgWh", "hggh", ".hh."];
+const COIN_EDGE = [".h..", ".g..", ".g..", ".h.."];
+const EIGHTH_NOTE = (color) => ["..CC.", "..C.C", "..C..", "..C..", "CCC..", "CC..."].map((row) => row.replaceAll("C", color));
+export const EFFECTS = {
+  sparkle: { motion: "twinkle", sprite: SPARKLE, at: [[-6, 2], [17, 6], [-6, 13], [18, 16]] },
+  hearts: { motion: "float", sprite: [".RR.RR.", "RWRRRRA", "RRRRRRA", ".RRRRA.", "..RRA..", "...A..."],
+    at: [[17, 1], [-8, 6]] },
+  music: { motion: "float",
+    sprites: [EIGHTH_NOTE("R"), [".TTTTT", ".T...T", ".T...T", ".T...T", "TT..TT", "TT..TT"], EIGHTH_NOTE("j")],
+    at: [[-7, 2], [17, 0], [-7, 10]] },
+  snowflakes: { motion: "fall", sprite: ["a.i.a", ".aia.", "iiWii", ".aia.", "a.i.a"],
+    at: [[-6, -2], [17, 3], [-6, 10]] },
+  // 4차(F55): 머리 위 먹구름(빗방울이 번갈아), 둥실 비눗방울, 불꽃 — 불꽃은 진행중 일이 3개 넘을 때만 보인다(busyOnly:
+  // 교실 사람 노드의 .on-fire, 매점·꾸미기 미리보기에서는 늘 보인다)
+  storm_cloud: { motion: "bob",
+    sprite: ["..KKKK...", ".KLLLLKK.", "KLLLLLLLK", "DKKKKKKKD", ".........", ".i...i...", "....i...i"],
+    spriteB: ["..KKKK...", ".KLLLLKK.", "KLLLLLLLK", "DKKKKKKKD", ".........", "...i...i.", "i...i...."],
+    at: [[3, -9]] },
+  bubbles: { motion: "float", sprite: [".iii.", "iW..i", "iW..i", "i...i", ".iii."], at: [[-6, 6], [17, 11], [-6, 15]] },
+  // 불꽃은 머리 양옆에 (책상에서 일할 때 몸은 모니터에 가린다)
+  fire: { motion: "worn", sprite: ["..r..", ".rr..", ".ryr.", "rygyr", "ryWgr", ".ggg."],
+    spriteB: ["...r.", "..rr.", ".ryr.", "rygyr", "rgWyr", ".ggg."], a: [[-1, 4], [12, 3]], b: [[-1, 3], [12, 5]],
+    busyOnly: true },
+  // 5차(F63): 셋째 묶음
+  zzz: { motion: "float", sprites: [["NNNNN", "...N.", "..N..", ".N...", "NNNNN"], ["GGGG", "..G.", ".G..", "GGGG"]],
+    at: [[17, -3], [19, -8]] },
+  exclaim: { motion: "bob", sprite: ["rW", "rr", "rr", "rr", "..", "rr"], at: [[13, -8]] },
+  wifi: { motion: "bob", sprite: [".bbbbb.", "b.....b", "..bbb..", ".b...b.", "...b..."],
+    spriteB: [".......", ".......", "..bbb..", ".b...b.", "...b..."], at: [[4, -7]] },
+  sparks: { motion: "twinkle", sprite: ["..gg", ".gg.", "gYgg", "..g.", ".g..", "g..."], at: [[-6, 2], [17, 8], [-6, 13]] },
+  leaves: { motion: "fall", sprite: ["..yy", ".yyf", "yyf.", "n..."], at: [[-5, -1], [17, 3], [-5, 9]] },
+  butterflies: { motion: "bob", sprite: ["dd.dd", "deOed", ".dOd.", "dd.dd"],
+    spriteB: [".d.d.", ".dOd.", "..O..", ".d.d."], at: [[-7, 4], [18, 0]] },
+  fireflies: { motion: "twinkle", sprite: [".g.", "gYg", ".g."], spriteB: ["...", ".Y.", "..."],
+    at: [[-4, 4], [18, 2], [-5, 12], [17, 16]] },
+  cherry_blossom: { motion: "fall", sprite: [".d.e.", "ddYdd", ".ddd.", "..d.."], at: [[-6, -1], [17, 4], [-6, 10]] },
+  mini_rainbow: { motion: "bob",
+    sprite: ["...rrrr...", "..ryyyyr..", ".ryzzzzyr.", "ryzTTTTzyr", "yzT....Tzy", "zT......Tz"], at: [[3, -8]] },
+  orbit_stars: { motion: "orbit", sprite: STAR, at: [[-4, 10], [-4, 10]] },
+  halo: { motion: "bob", sprite: [".gYYg.", "g....g", ".hhhh."], at: [[5, -5]] },
+  coin_rain: { motion: "fall", sprite: COIN, spriteB: COIN_EDGE, at: [[-5, -3], [17, 2], [-5, 9]] },
+  aura: { motion: "worn", sprite: ["i", "T", "a", "T", "i", "T", "a", "T", "i", "T", "a", "T"],
+    spriteB: ["T", "a", "T", "i", "T", "a", "T", "i", "T", "a", "T", "i"], a: [[-1, 6], [16, 6]], b: [[-1, 6], [16, 6]] },
+  // 반짝 전구(7차): 트리처럼 몸통에 사선으로 두 번 감긴 줄(왼쪽 어깨 → 오른쪽 옆구리, 등 뒤로 돌아 다시 왼쪽에서)
+  fairy_lights: { motion: "worn",
+    sprite: ["OO........", "rWOO......", "..gWOO....", "OO..TWOO..", "jWOO..rWOO", "..rWOO..g.", "....gW...."],
+    spriteB: ["OO........", "gYOO......", "..TYOO....", "OO..jYOO..", "rYOO..gYOO", "..gYOO..T.", "....TY...."],
+    a: [[3, 12]], b: [[3, 12]] },
+};
+
+// --- 걸음 자국 (5차 F63 · 7차 F72 다시) ----------------------------------------------------------------
+// 걷는 반대쪽 뒤로 흩날리는 작은 픽셀 그림(캐릭터와 같은 도트 크기). motion: puff 뭉게뭉게 퍼짐 · rise 둥실 떠오름 ·
+// fall 팔랑 떨어짐 · streak 뒤로 길게 남는 꼬리. a: 모양, b: (있으면) 둘째 프레임 — 같은 크기. 잔상은 그림 대신 실루엣(walk.js)
 export const TRAILS = {
-  paw_prints: { a: ["c.c.c", ".....", ".ccc.", "ccccc", ".ccc."] },
-  smoke: { a: ["..LL.", ".LLLL", "LLLLL", ".KLL."], b: [".LL..", "LLLL.", "LLLLL", ".LLK."] },
-  heart_steps: { a: [".R.R.", "RRRRR", ".RRR.", "..R.."] },
-  puddles: { a: ["......", ".iiii.", "iTTTTi", ".iiii."], b: ["i....i", ".iiii.", "iTTTTi", ".iiii."] },
-  note_steps: { a: ["..NN", "..N.", "..N.", "NNN.", "NN.."] },
-  bubble_trail: { a: [".ii.", "iW.i", "i..i", ".ii."] },
-  stardust: { a: ["..g..", ".gYg.", "..g.."], b: ["g...g", "..Y..", "g...g"] },
-  sprouts: { a: ["zz.zz", ".zzz.", "..s..", "..s.."] },
-  ribbon_trail: { a: ["dd..dd", "ddAAdd", "dd..dd"] },
-  pixel_blocks: { a: ["bb.gg", "bb.gg", ".kk..", ".kk.."] },
-  coin_trail: { a: [".gg.", "gYYg", "gYYg", ".gg."], b: [".g..", ".Y..", ".Y..", ".g.."] },
-  lightning: { a: ["..gg", ".gg.", "gggg", ".gg.", "gg.."], b: ["..YY", ".YY.", "YYYY", ".YY.", "YY.."] },
-  fire_steps: { a: ["..r.", ".rr.", "ryrr", "rygr", ".gg."], b: ["....", ".r..", ".ry.", "ryyr", ".gg."] },
-  candy_cane: { a: [".rW.", "W..r", "...W", "...r", "...W"] },
+  footprints: { motion: "puff", a: ["..uu.", ".uuuo", "uuuoo", ".oo.."], b: ["u..u.", ".uu.o", "u.oo.", "..o.."] },
+  dust: { motion: "puff", a: ["..ll.", ".lWll", "lllll", ".mlm."], b: [".l..l", "l.ll.", ".lllm", "m..l."] },
+  rainbow: { motion: "streak", a: [".rrrrr", "yyyyyy", "zzzzzz", ".TTTTT"] },
+  snow_steps: { motion: "puff", a: ["W.a.W", ".aWa.", "aWWWa", ".a.a."], b: ["a...a", "..W..", ".a.a.", "W...W"] },
+  petals: { motion: "fall", a: ["..dd", ".ded", "dd.."], b: ["dd..", "ded.", "..dd"] },
+  shooting_star: { motion: "streak", a: ["......g.", "..aWWgYg", "......g."] },
+  paw_prints: { motion: "rise", a: ["d.d.d", ".....", ".ddd.", "deddd", ".ddd."] },
+  smoke: { motion: "puff", a: ["..LL.", ".LWLL", "LLLLL", ".KLL."], b: [".LL..", "LLLL.", "LLLLL", ".LLK."] },
+  heart_steps: { motion: "rise", a: [".R.R.", "RWRRA", ".RRA.", "..A.."] },
+  puddles: { motion: "puff", a: ["..i..", ".iWi.", "iTTTi", ".iii."], b: ["i...i", "..i..", ".iWi.", "..i.."] },
+  note_steps: { motion: "rise", a: ["..vv", "..vt", "..v.", "vvv.", "vv.."] },
+  bubble_trail: { motion: "rise", a: [".ii.", "iW.i", "i..i", ".ii."] },
+  stardust: { motion: "rise", a: ["..g..", ".gWg.", "..g.."], b: ["g...g", "..Y..", "g...g"] },
+  sprouts: { motion: "fall", a: ["xz.zx", ".zsz.", "..s.."] },
+  ribbon_trail: { motion: "fall", a: ["dd..dd", "edAAde", "dd..dd"] },
+  pixel_blocks: { motion: "fall", a: ["ab.Yg", "bb.gg", ".xk..", ".kk.."] },
+  coin_trail: { motion: "fall", a: [".hh.", "hgWh", "hggh", ".hh."], b: [".h..", ".g..", ".g..", ".h.."] },
+  lightning: { motion: "streak", a: ["..gg", ".gg.", "gggg", ".gg.", "gg.."], b: ["..YY", ".YY.", "YYYY", ".YY.", "YY.."] },
+  fire_steps: { motion: "rise", a: ["..r.", ".rr.", "ryrr", "rygr", ".gg."], b: ["....", ".r..", ".ry.", "ryyr", ".gg."] },
+  candy_cane: { motion: "fall", a: [".rWr", "W..W", "...r", "...W", "...r"] },
 };
 
 // --- 내 책상 (상점, F38) -------------------------------------------------------------------------

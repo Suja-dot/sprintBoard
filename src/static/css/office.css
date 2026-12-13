@@ -2424,6 +2424,13 @@ a.classroom-door:focus-visible .door-slide {
   width: 3.6em;
 }
 
+/* 7차(F74): 이펙트가 몸에서 2칸 넘게 떨어져 머리 위로도 뜨므로(먹구름·Zzz 는 떠올라 13칸 위까지),
+   이펙트 카드는 그림 칸을 높이고 캐릭터를 아래에 붙인다 */
+.shelf-art:has(.char-effect) {
+  height: 7em;
+  align-items: end;
+}
+
 /* 책상 물건·모니터도 위 svg.char 규칙(너비 3.2em)을 따르므로, 세로로 긴 그림(에너지 음료·받침대 피규어)이
    카드 그림 칸(5em)을 넘어 이름을 덮지 않게 높이만 막는다(viewBox 가 가운데 맞춤으로 줄인다) */
 .shelf-art :is(.monitor, .desk-item) {

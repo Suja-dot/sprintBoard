@@ -103,11 +103,11 @@ def test_pets_left_the_room_decor_and_room_slots():
 
 
 def test_afterimage_trail_copies_the_walker():
-    """잔상(F55): walk.js 가 걷는 캐릭터 그림을 베껴 자국에 넣는다. 움직임 줄이기면 찍지 않는다."""
+    """잔상(F55): walk.js 가 걷는 캐릭터 그림을 베껴 자국에 넣는다. 움직임 줄이기면 찍지 않는다.
+    꽃잎·별똥별은 7차(F72)부터 CSS 도형이 아니라 픽셀 그림(round7 시험)."""
     walk = _read(JS_DIR / "walk.js")
     assert 'const GHOST_TRAIL = "afterimage";' in walk
-    assert "if (kind === GHOST_TRAIL) addGhost(mark, node);" in walk
+    assert "addGhost(mark, svg);" in walk
     assert "if (!kind || reducedMotion.matches) return () => {};" in walk
     css = _read(CSS_DIR / "character.css")
-    for trail in ("petals", "shooting_star", "afterimage"):
-        assert f".trail-{trail} {{" in css, trail
+    assert ".trail-afterimage {" in css

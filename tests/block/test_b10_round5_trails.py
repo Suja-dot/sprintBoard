@@ -65,8 +65,9 @@ def test_new_trail_classes_are_sized_for_sprites():
     trails = _table(_read(JS_DIR / "look-art.js"), "export const TRAILS = {")
     for item_id in _ids("trail") - OLD_TRAILS:
         assert f"\n  {item_id}: {{" in trails, item_id
-    assert "width: auto;" in _rule(css, ".trail-mark:has(> .trail-art) {")
-    assert "calc(var(--cells) * 0.1em)" in _rule(css, ".trail-art {")
+    # 7차(F72): 그림 한 칸 = 캐릭터 한 칸(--trail-cell)
+    assert "--trail-cell: 0.1875em;" in _rule(css, ".trail-mark {")
+    assert "calc(var(--cells) * var(--trail-cell))" in _rule(css, ".trail-art {")
 
 
 def test_buy_preview_keeps_small_trail_walker():
@@ -98,7 +99,7 @@ def test_shop_preview_keeps_marks_while_crossing():
     art = _read(JS_DIR / "shop-art.js")
     walk_across = art[art.index("async function walkAcross") :]
     walk_across = walk_across[: walk_across.index("\n}\n")]
-    assert "lifeMs:" in walk_across and "max: PREVIEW_MARKS" in walk_across
+    assert "lifeMs" in walk_across and "max: Math.ceil(lifeMs / TRAIL_EVERY_MS) + 1" in walk_across
     assert "PREVIEW_SPEED_REM,\n        trail)" in walk_across
     assert "drawTrailSprite(kind)" in art[art.index("export function trailSample") :]
 
@@ -107,10 +108,10 @@ def test_trail_marks_follow_font_size_and_life():
     css = _read(CSS_DIR / "character.css")
     mark = _rule(css, ".trail-mark {")
     assert "font-size: 1rem;" in mark
-    assert "var(--trail-life, 0.6s)" in mark
+    assert "var(--trail-life, 0.7s)" in mark
     stage = _rule(css, ".trail-stage .trail-mark {")
     assert "font-size: 1.5em;" in stage
-    trails = css[css.index("/* 걸음 자국 (F37)") : css.index(".trail-sample {")]
+    trails = css[css.index("/* 걸음 자국 (F37") : css.index(".trail-sample {")]
     assert not re.search(
         r"(width|height): [0-9.]+rem;", trails
     )  # 도형은 em 이라 미리보기에서 함께 커진다
@@ -118,7 +119,7 @@ def test_trail_marks_follow_font_size_and_life():
 
 def test_reduced_motion_covers_trail_frames():
     css = _read(CSS_DIR / "character.css")
-    start = css.index("@media (prefers-reduced-motion: reduce) {\n  .char-effect.fx-frame-b,")
+    start = css.index("@media (prefers-reduced-motion: reduce) {\n  .fx-particle,")
     reduced = css[start : css.index("\n}\n", start)]
     assert ".trail-mark {\n    display: none;" in reduced
     assert ".trail-art :is(.trail-frame-a, .trail-frame-b)" in reduced

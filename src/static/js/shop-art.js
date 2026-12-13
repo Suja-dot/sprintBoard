@@ -6,8 +6,7 @@ import { el } from "./api.js";
 import {
   drawCharacter, drawDeskItem, drawMonitor, drawTrailSprite, group, mapRects, NONE, pixelSvg,
 } from "./character.js";
-import { EFFECTS } from "./look-art.js";
-import { remPx, stepTo } from "./walk.js";
+import { remPx, stepTo, TRAIL_EVERY_MS } from "./walk.js";
 
 const TRAIL_SAMPLE = 3;
 
@@ -19,10 +18,10 @@ export function trailSample(kind, count = TRAIL_SAMPLE) {
     ...Array.from({ length: count }, () => el("span", { class: `trail-mark trail-${kind}` }, drawTrailSprite(kind))));
 }
 
-// 입는 것: 모자는 얼굴, 일할 때만 보이는 이펙트(음표)는 앉아서 일하는 모습, 나머지는 서 있는 앞모습
+// 입는 것: 모자는 얼굴, 나머지는 서 있는 앞모습 (7차 F74: 음표도 서 있을 때 보인다)
 export function wearArt(slot, value, character) {
   if (slot === "trail") return trailSample(value);
-  const pose = slot === "hat" ? "face" : (EFFECTS[value]?.workingOnly ? "sitting" : "front");
+  const pose = slot === "hat" ? "face" : "front";
   return drawCharacter({ ...character, look: { ...character.look, [slot]: value } }, pose);
 }
 
@@ -85,7 +84,6 @@ const PREVIEW_SPEED_REM = 2.4;
 const PREVIEW_PAUSE_MS = 500;
 const PREVIEW_EDGE_REM = 1.5;   // 칸 밖에서 들어와 칸 밖으로 나간다
 const PREVIEW_FLOOR = 0.86;     // 발밑 높이 (칸 높이에 대한 비율)
-const PREVIEW_MARKS = 24;       // 한 번 건너는 동안 남는 자국 수 상한
 const previews = new WeakMap();  // 칸 → { walker, visible, running }
 const watched = new Set();  // 지켜보는 칸: 진열대를 다시 그려 떼어진 칸은 한 번도 안 보였어도 놓아 준다
 const watcher = "IntersectionObserver" in window ? new IntersectionObserver(onPreviewSeen) : null;
@@ -124,8 +122,9 @@ async function walkAcross(stage, state) {
       const y = stage.clientHeight * PREVIEW_FLOOR;
       const edge = remPx() * PREVIEW_EDGE_REM;
       const width = stage.clientWidth + edge * 2;
-      // 5차 F64: 복도 자국(0.6초)으로는 발밑에 가려 거의 안 보여서, 칸을 건너는 동안 자국 줄을 남긴다
-      const trail = { lifeMs: (width / (PREVIEW_SPEED_REM * remPx())) * 1000 + PREVIEW_PAUSE_MS, max: PREVIEW_MARKS };
+      // 5차 F64: 칸을 건너는 동안 자국 줄을 남긴다. 상한은 그동안 찍히는 수만큼(7차: 0.15초마다라 다 남게)
+      const lifeMs = (width / (PREVIEW_SPEED_REM * remPx())) * 1000 + PREVIEW_PAUSE_MS;
+      const trail = { lifeMs, max: Math.ceil(lifeMs / TRAIL_EVERY_MS) + 1 };
       if (!(await stepTo(state.walker, { x: -edge, y }, { x: stage.clientWidth + edge, y }, PREVIEW_SPEED_REM,
         trail))) break;
       await pause(PREVIEW_PAUSE_MS);

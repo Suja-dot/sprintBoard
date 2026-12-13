@@ -694,96 +694,250 @@
   animation: frame-b 0.8s steps(1) infinite;
 }
 
+/* 7차(F74) 입자 이펙트: 입자(.fx-particle)마다 움직임 하나. SVG 안의 1px = 캐릭터 한 칸이라 칸 단위로 뚝뚝(steps(1)) 옮겨
+   도트답게 움직인다. 시차(fx-delay-1~3)는 음수 지연이라 처음부터 흩어져 보인다. 둘째 프레임 그림(spriteB)은 안에서 깜박 */
+.fx-particle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fx-particle .fx-frame-b {
+  opacity: 0;
+}
+
+.fx-particle .fx-frame-a {
+  animation: frame-a 0.6s steps(1) infinite;
+}
+
+.fx-particle .fx-frame-b {
+  animation: frame-b 0.6s steps(1) infinite;
+}
+
+/* 둥실 떠오르며 사라짐 (하트·음표·비눗방울·Zzz) */
+.fx-float {
+  --fx-period: 2.4s;
+  animation: fx-float var(--fx-period) steps(1) infinite;
+}
+
+@keyframes fx-float {
+  0% { opacity: 0; transform: translate(0, 1px); }
+  17% { opacity: 1; transform: translate(0, 0); }
+  33% { transform: translate(0, -1px); }
+  50% { transform: translate(0, -2px); }
+  67% { transform: translate(0, -3px); }
+  83% { opacity: 1; transform: translate(0, -4px); }
+  100% { opacity: 0; transform: translate(0, -4px); }
+}
+
+/* 살랑살랑 좌우로 흔들리며 떨어짐 (눈송이·낙엽·벚꽃·코인 비) */
+.fx-fall {
+  --fx-period: 3.2s;
+  animation: fx-fall var(--fx-period) steps(1) infinite;
+}
+
+@keyframes fx-fall {
+  0% { opacity: 0; transform: translate(0, -1px); }
+  12.5% { opacity: 1; transform: translate(1px, 0); }
+  25% { transform: translate(1px, 1px); }
+  37.5% { transform: translate(0, 2px); }
+  50% { transform: translate(-1px, 3px); }
+  62.5% { transform: translate(-1px, 4px); }
+  75% { transform: translate(0, 5px); }
+  87.5% { opacity: 1; transform: translate(1px, 6px); }
+  100% { opacity: 0; transform: translate(1px, 6px); }
+}
+
+/* 커졌다 작아지며 반짝 (반짝이·번개·반딧불) */
+.fx-twinkle {
+  --fx-period: 1.6s;
+  animation: fx-twinkle var(--fx-period) steps(1) infinite;
+}
+
+@keyframes fx-twinkle {
+  0% { opacity: 0.5; transform: scale(0.6); }
+  20% { opacity: 1; transform: scale(1); }
+  40% { opacity: 0.5; transform: scale(0.6); }
+  60%, 100% { opacity: 0; transform: scale(0.4); }
+}
+
+/* 제자리에서 한 칸 둥실 (먹구름·천사 고리·작은 무지개·느낌표·와이파이·나비) */
+.fx-bob {
+  --fx-period: 1.6s;
+  animation: fx-bob var(--fx-period) steps(1) infinite;
+}
+
+@keyframes fx-bob {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0, -1px); }
+}
+
+/* 몸 둘레를 돎 (도는 별): 왼쪽 → 머리 위 → 오른쪽으로 몸 칸 밖의 큰 호를 오간다. 둘이 반 주기 차이라 늘 맞은편 */
+.fx-orbit {
+  --fx-period: 4s;
+  animation: fx-orbit var(--fx-period) steps(1) infinite;
+}
+
+@keyframes fx-orbit {
+  0%, 100% { transform: translate(0, 0); }
+  8.33%, 91.67% { transform: translate(1px, -8px); }
+  16.67%, 83.33% { transform: translate(5px, -15px); }
+  25%, 75% { transform: translate(11px, -17px); }
+  33.33%, 66.67% { transform: translate(17px, -15px); }
+  41.67%, 58.33% { transform: translate(21px, -8px); }
+  50% { transform: translate(21px, 0); }
+}
+
+.fx-delay-1 {
+  animation-delay: calc(var(--fx-period) * -0.25);
+}
+
+.fx-delay-2 {
+  animation-delay: calc(var(--fx-period) * -0.5);
+}
+
+.fx-delay-3 {
+  animation-delay: calc(var(--fx-period) * -0.75);
+}
+
 /* 불꽃 이펙트(4차 F55): 교실·복도의 사람은 진행중 일이 3개 넘을 때(.on-fire)만 활활. 미리보기는 늘 보인다 */
 :is(.person, .hall-me):not(.on-fire) .fx-busy-only {
   display: none;
 }
 
-/* 걸음 자국 (F37): walk.js 가 걷는 사람 발밑에 찍고 0.6초 뒤 지운다. 사람 층과 같은 좌표.
-   도형은 em 이라 글자 크기(복도·교실 1rem)를 따른다. 매점 미리보기는 글자를 키우고 사라지는 시간(--trail-life)을 늘린다 (5차 F64) */
+/* 걸음 자국 (F37 · 7차 F72): walk.js 가 걷는 사람 발 뒤쪽에 놓고 0.7초 뒤 지운다. 사람 층과 같은 좌표.
+   자리(.trail-mark 의 transform)는 walk.js 가, 흩날림(--drift-x·--drift-y·--turn·--flip)은 그림(.trail-art)의 애니메이션이 맡는다.
+   그림 한 칸 = 캐릭터 한 칸(3rem ÷ 16). 크기는 em 이라 매점 미리보기는 글자를 키우고 사라지는 시간(--trail-life)을 늘린다 (5차 F64) */
 .trail-mark {
+  --trail-cell: 0.1875em;
   position: absolute;
   font-size: 1rem;
   top: 0;
   left: 0;
   z-index: 0;
-  width: 0.5em;
-  height: 0.25em;
+  line-height: 0;
   pointer-events: none;
-  animation: trail-fade var(--trail-life, 0.6s) steps(3) forwards;
+  animation: trail-fade var(--trail-life, 0.7s) steps(4) forwards;
 }
 
 @keyframes trail-fade {
+  40% {
+    opacity: 1;
+  }
+
   to {
     opacity: 0;
   }
 }
 
-/* 발자국: 작은 신발 두 짝 */
-.trail-footprints {
-  background: linear-gradient(90deg, var(--ink-soft) 0 35%, transparent 35% 65%, var(--ink-soft) 65%);
-  opacity: 0.6;
-}
-
-/* 먼지 폴폴: 회색 뭉치 둘 (자리는 walk.js 가 transform 으로 정해서, 사라질 때는 투명도만 바꾼다) */
-.trail-dust {
-  width: 0.5em;
-  height: 0.5em;
-  background: var(--line);
-  box-shadow: calc(var(--px) * 2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--line);
-}
-
-/* 무지개 꼬리: 일곱 빛 줄 */
-.trail-rainbow {
-  width: 0.75em;
-  height: 0.5em;
-  background: linear-gradient(var(--danger) 0 25%, var(--lemon) 25% 50%, var(--mint) 50% 75%, var(--sky) 75%);
-}
-
-/* 눈 위 발자국: 하늘색 테두리의 흰 발자국 */
-.trail-snow_steps {
-  background: linear-gradient(90deg, var(--white) 0 35%, transparent 35% 65%, var(--white) 65%);
-  box-shadow: 0 var(--px) 0 0 var(--sky);
-}
-
-/* 꽃잎 (4차 F55): 분홍 꽃잎 둘이 흩날린 자리 */
-.trail-petals {
-  width: 0.5em;
-  height: 0.5em;
-  background: var(--rug-pink);
-  box-shadow: calc(var(--px) * 2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--accent);
-}
-
-/* 별똥별: 노란 별 머리와 하얗게 사라지는 꼬리 */
-.trail-shooting_star {
-  width: 1em;
-  height: 0.25em;
-  background: linear-gradient(90deg, transparent 0 15%, var(--white) 15% 55%, var(--lemon) 55%);
-  box-shadow: calc(var(--px) * 1) calc(var(--px) * -1) 0 0 var(--lemon);
-}
-
-/* 잔상(분신): walk.js 가 걷는 캐릭터 그림을 베껴 넣는다. 발밑이 걷던 자리에 오게 반 칸 더 올린다 */
-.trail-afterimage {
+/* .trail-mark > 로 묶어, 고르기 칸의 .preset-grid svg(너비 3.5em) 규칙보다 앞서게 한다 */
+.trail-mark > .trail-art {
+  display: block;
+  width: calc(var(--cells) * var(--trail-cell));
   height: auto;
-  opacity: 0.45;
+  shape-rendering: crispEdges;
+  animation: trail-fly var(--trail-life, 0.7s) steps(6) forwards;
+}
+
+/* 둘에 하나는 조금 작게 — 같은 크기만 이어지지 않게 */
+.trail-small {
+  --trail-cell: 0.14em;
+}
+
+/* 뒤로 흩날리며 작아짐. 움직임마다 아래 변수만 바꾼다:
+   --grow 중간에 부푸는 정도 · --end-x·--end-y 끝 크기 · --rise 끝에 더 오르내림 · --spin 끝 회전 · --drift-k 흩날림 배율.
+   왼쪽으로 걸으면 맨 끝의 scale(var(--flip)) 이 그림만 뒤집는다(맨 끝 함수가 먼저 적용돼 날아가는 방향은 그대로) */
+@keyframes trail-fly {
+  from {
+    transform: translate(0, 0) scale(1) rotate(0) scale(var(--flip, 1), 1);
+  }
+
+  35% {
+    transform: translate(calc(var(--drift-x, 0rem) * var(--drift-k, 1) * 0.35),
+      calc(var(--drift-y, 0rem) * var(--drift-k, 1) * 0.35 + var(--rise, 0rem) * 0.35)) scale(var(--grow, 1))
+      rotate(calc(var(--spin, 0deg) * 0.35)) scale(var(--flip, 1), 1);
+  }
+
+  to {
+    transform: translate(calc(var(--drift-x, 0rem) * var(--drift-k, 1)),
+      calc(var(--drift-y, 0rem) * var(--drift-k, 1) + var(--rise, 0rem))) scale(var(--end-x, 0.3), var(--end-y, 0.3))
+      rotate(var(--spin, 0deg)) scale(var(--flip, 1), 1);
+  }
+}
+
+/* 뭉게뭉게 퍼짐 (먼지·흙먼지·눈가루·연기·물방울) */
+.trail-puff {
+  --grow: 1.4;
+  --end-x: 0.6;
+  --end-y: 0.6;
+}
+
+/* 둥실 떠오름 (하트·음표·비눗방울·별가루·불꽃·발바닥) */
+.trail-rise {
+  --rise: -0.8rem;
+}
+
+/* 팔랑 떨어짐 (꽃잎·새싹·리본·사탕 지팡이·동전·픽셀 블록) */
+.trail-fall {
+  --rise: 0.5rem;
+  --spin: var(--turn, 0deg);
+}
+
+/* 뒤로 길게 남는 꼬리 (무지개·별똥별·번개): 덜 날리고 가로로 늘어진 채 옅어진다 */
+.trail-streak {
+  --drift-k: 0.5;
+  --end-x: 1.5;
+  --end-y: 0.6;
+}
+
+/* 둘째 프레임이 있는 자국: 사라지는 동안 두 모양이 번갈아 */
+.trail-art .trail-frame-b {
+  opacity: 0;
+}
+
+.trail-art .trail-frame-a {
+  animation: frame-a 0.3s steps(1) infinite;
+}
+
+.trail-art .trail-frame-b {
+  animation: frame-b 0.3s steps(1) infinite;
+}
+
+/* 잔상(7차 F73): 베낀 캐릭터를 한 색(옅은 보라) 실루엣으로 칠해 반 몸 뒤에, 작아지며 0.3초 안에 사라진다.
+   발밑이 걷던 자리에 오게 반 칸 더 올린다 */
+.trail-afterimage {
   translate: 0 -50%;
+}
+
+/* 왼쪽으로 걷는 사람(.face-left)의 잔상은 사람 노드 밖이라 뒤집기 규칙을 못 받아 따로 뒤집는다 */
+.trail-afterimage.ghost-left svg {
+  scale: -1 1;
 }
 
 .trail-afterimage > svg {
   display: block;
   width: 100%;
   height: auto;
+  transform-origin: 50% 100%;
+  animation: ghost-fade var(--trail-life, 0.3s) steps(3) forwards;
 }
 
-/* 견본(매점·옷장)은 그림이 없으니 하늘색 사람 그림자로 */
-.trail-sample .trail-afterimage {
-  width: 0.75em;
-  height: 1.25em;
-  background: var(--sky);
-  translate: none;
+.trail-afterimage svg :is(rect, path) {
+  fill: var(--lavender);
 }
 
-/* 옷장·매점 카드의 걸음 자국 견본: 자국 셋을 나란히 멈춘 채로 */
+@keyframes ghost-fade {
+  from {
+    opacity: 0.4;
+    transform: scale(0.9);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+/* 옷장·매점 카드의 걸음 자국 견본: 자국 셋을 나란히 멈춘 채로 (잔상은 그림이 없으니 보라 사람 그림자로) */
 .trail-sample {
   display: flex;
   align-items: center;
@@ -796,41 +950,16 @@
   animation: none;
 }
 
-/* 5차(F63) 픽셀 자국: walk.js·견본이 그림(svg.trail-art)을 넣는다(look-art.js TRAILS 표). 그림 한 칸 = 0.1em */
-.trail-mark:has(> .trail-art) {
-  width: auto;
-  height: auto;
-  line-height: 0;
-}
-
-.trail-art {
-  display: block;
-  width: calc(var(--cells) * 0.1em);
-  height: auto;
-  shape-rendering: crispEdges;
-}
-
-/* 발바닥·연기는 바닥에 옅게 */
-.trail-paw_prints,
-.trail-smoke {
-  opacity: 0.7;
-}
-
-/* 둘째 프레임이 있는 자국(연기·물웅덩이·별가루·동전·번개·불꽃): 사라지는 동안 두 모양이 번갈아 */
-.trail-art .trail-frame-b {
-  opacity: 0;
-}
-
-.trail-art .trail-frame-a {
-  animation: frame-a 0.4s steps(1) infinite;
-}
-
-.trail-art .trail-frame-b {
-  animation: frame-b 0.4s steps(1) infinite;
-}
-
+.trail-sample .trail-art,
 .trail-sample .trail-art :is(.trail-frame-a, .trail-frame-b) {
   animation: none;
+}
+
+.trail-sample .trail-afterimage {
+  width: 0.75em;
+  height: 1.25em;
+  background: var(--lavender);
+  translate: none;
 }
 
 /* 매점 카드·확인 창의 걷는 미리보기(5차 F64): 작은 캐릭터 발 너비쯤으로 키운다 */
@@ -844,6 +973,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .fx-particle,
+  .fx-particle .fx-frame-a {
+    animation: none;
+  }
+
+  .fx-particle .fx-frame-b,
   .char-effect.fx-frame-b,
   .desk-item .steam-b,
   .desk-item .blink-b {
