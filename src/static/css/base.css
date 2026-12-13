@@ -596,7 +596,7 @@ fieldset.field {
   padding: var(--space-5);
 }
 
-/* 내 정보: 이름·아이디 한 장, 비밀번호 바꾸기 한 장 */
+/* 내 정보 (6차 F69): 카드 한 장에 줄마다 이름표 · 값 · 연필 단추. 연필을 누르면 그 줄만 고치기 칸으로 */
 .account-page {
   max-width: 32rem;
 }
@@ -605,51 +605,85 @@ fieldset.field {
   margin-bottom: var(--space-4);
 }
 
-.account-card + .account-card {
-  margin-top: var(--space-5);
+.account-rows {
+  margin: 0;
 }
 
-.account-card h2 {
-  margin-bottom: var(--space-3);
-}
-
-.account-facts {
+.account-row {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-2) var(--space-4);
-  margin: 0 0 var(--space-3);
+  grid-template-columns: 5.5rem 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-2) 0;
 }
 
-.account-facts dt {
+.account-row + .account-row {
+  border-top: var(--px) dashed var(--line);
+}
+
+.account-row dt {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
   color: var(--ink-soft);
 }
 
-.account-facts dd {
+.account-row dd {
   margin: 0;
+  min-width: 0;
+}
+
+.account-show {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}
+
+.account-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-title);
+}
+
+.edit-pencil {
+  flex: none;
+}
+
+.edit-pencil svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.pencil-eraser {
+  fill: var(--accent);
+}
+
+.account-edit {
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.account-edit .hint {
+  margin-top: 0;
 }
 
 .account-note {
   margin: var(--space-4) 0 0;
 }
 
-/* AI API 키: 등록 상태 한 줄 (등록됨이면 초록 점) */
-.ai-key-status {
-  margin: var(--space-3) 0;
-  padding: var(--space-2) var(--space-3);
-  font-family: var(--font-title);
-  background: var(--white);
-  box-shadow: 0 0 0 var(--px) var(--line);
-}
+/* 좁은 화면: 이름표를 값 위에 얹어 값(긴 이메일)과 고치기 칸이 카드 너비를 다 쓴다 */
+@media (max-width: 480px) {
+  .account-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 
-.ai-key-status.ok::before {
-  content: "";
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
-  margin-right: 0.5em;
-  background: var(--hp-high);
-  box-shadow: 0 0 0 var(--px) var(--ink);
+  .account-row dt {
+    min-height: auto;
+    padding-top: var(--space-1);
+    font-size: var(--fs-2);
+  }
 }
 
 .narrow {

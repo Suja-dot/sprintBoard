@@ -1,9 +1,11 @@
-// 내 정보: 이름 바꾸기, 비밀번호 바꾸기, 이메일(비밀번호 찾기), AI API 키 등록·바꾸기·지우기 (아이디는 서버가 그려 준다).
-// 키는 보내기만 하고 다시 받지 않는다: 서버는 등록됐는지와 끝 네 글자만 알려 준다.
+// 내 정보 (6차 F69): 카드 한 장. 아이디는 서버가 그려 주고, 이름·이메일·비밀번호는 줄마다 연필을 눌러
+// 그 자리에서 고친다(한 번에 한 줄만 열림). AI API 키 칸은 화면에서 뺐다(서버 API 는 남아 있다).
 
-import { api, byId, initTopbar, showError, toast } from "./api.js";
+import { api, byId, errorText, initTopbar, showError, toast } from "./api.js";
 
 const $ = byId;
+const ROWS = ["name", "email", "password"];
+const ERROR_IDS = { name: "name-error", email: "email-error", password: "pw-error" };
 
 // 위 막대의 내 이름(내 정보로 가는 링크)도 바로 새 이름으로
 function showTopbarName(name) {
@@ -11,105 +13,88 @@ function showTopbarName(name) {
   if (link?.firstChild?.nodeType === Node.TEXT_NODE) link.firstChild.textContent = name;
 }
 
-async function changeName(event) {
-  event.preventDefault();
-  $("name-error").textContent = "";
-  try {
-    const { user } = await api("/api/me/name", { method: "PUT", body: { name: $("name-input").value } });
-    $("name-input").value = user.name;
-    showTopbarName(user.name);
-    toast("이름을 바꿨어요.");
-  } catch (error) {
-    showError($("name-error"), error);
-  }
-}
-
-async function changePassword(event) {
-  event.preventDefault();
-  $("pw-error").textContent = "";
-  try {
-    await api("/api/me/password", { method: "PUT", body: { old: $("pw-old").value, new: $("pw-new").value } });
-    event.target.reset();
-    toast("비밀번호를 바꿨어요.");
-  } catch (error) {
-    showError($("pw-error"), error);
-  }
-}
-
 function showEmail(email) {
-  $("email-now").textContent = email ? `지금 이메일: ${email}` : "등록한 이메일이 없어요.";
+  $("email-now").textContent = email || "등록한 이메일이 없어요";
 }
 
-async function changeEmail(event) {
+function closeRow(key) {
+  const form = $(`${key}-form`);
+  if (form.hidden) return;
+  form.reset();
+  form.hidden = true;
+  $(ERROR_IDS[key]).textContent = "";
+  $(`${key}-show`).hidden = false;
+  $(`${key}-edit`).setAttribute("aria-expanded", "false");
+}
+
+function openRow(key) {
+  ROWS.filter((other) => other !== key).forEach(closeRow);
+  $(ERROR_IDS[key]).textContent = "";
+  if (key === "name") $("name-input").value = $("name-now").textContent;
+  $(`${key}-show`).hidden = true;
+  $(`${key}-edit`).setAttribute("aria-expanded", "true");
+  const form = $(`${key}-form`);
+  form.hidden = false;
+  form.querySelector("input").focus();
+}
+
+// 저장·취소 뒤에는 연필로 초점을 돌려 키보드로 이어 쓸 수 있게
+function finishRow(key) {
+  closeRow(key);
+  $(`${key}-edit`).focus();
+}
+
+// 줄마다 같은 저장 흐름: 오류 지우기 → API → 성공이면 줄 닫고 알림, 실패면 그 폼 안에 오류.
+// 요청 동안은 저장 단추를 막고(두 번 보내기 방지), 그사이 줄이 닫혔으면 초점·오류를 건드리지 않는다
+async function saveRow(event, key, send) {
   event.preventDefault();
-  $("email-error").textContent = "";
+  const form = event.currentTarget;
+  const submit = form.querySelector("[type=submit]");
+  $(ERROR_IDS[key]).textContent = "";
+  submit.disabled = true;
   try {
-    const { email } = await api("/api/me/email", {
-      method: "PUT", body: { email: $("email-input").value, password: $("email-pw").value },
-    });
-    event.target.reset();
-    showEmail(email);
-    toast(email ? "이메일을 바꿨어요." : "이메일을 지웠어요.");
+    toast(await send());
+    if (!form.hidden) finishRow(key);
   } catch (error) {
-    showError($("email-error"), error);
-  }
-}
-
-function showKeyStatus(status) {
-  let text;
-  if (!status.registered) {
-    text = status.server_key ? "등록한 키가 없어요. 지금은 서버에 설정된 키로 AI 기능을 써요."
-      : "등록한 키가 없어요. 키를 등록하면 AI 기능을 쓸 수 있어요.";
-  } else if (status.broken) {
-    text = "등록한 키를 읽을 수 없어요(서버 설정이 바뀌었어요). 키를 다시 등록해 주세요.";
-  } else {
-    text = `등록됨 · sk-ant-…${status.hint}`;
-  }
-  const box = $("ai-key-status");
-  box.textContent = text;
-  box.classList.toggle("ok", status.registered && !status.broken);
-  $("ai-key-label").textContent = status.registered ? "새 키로 바꾸기" : "API 키";
-  $("ai-key-save").textContent = status.registered ? "바꾸기" : "등록하기";
-  $("ai-key-remove").hidden = !status.registered;
-}
-
-async function loadKeyStatus() {
-  try {
-    showKeyStatus(await api("/api/me/ai-key"));
-  } catch (error) {
-    showError($("ai-key-error"), error);
-  }
-}
-
-async function saveKey(event) {
-  event.preventDefault();
-  $("ai-key-error").textContent = "";
-  const input = $("ai-key-input");
-  try {
-    showKeyStatus(await api("/api/me/ai-key", { method: "PUT", body: { key: input.value } }));
-    toast("AI API 키를 등록했어요.");
-  } catch (error) {
-    showError($("ai-key-error"), error);
+    if (!form.hidden) showError($(ERROR_IDS[key]), error);
   } finally {
-    input.value = "";  // 맞든 틀리든 화면에 키를 남겨 두지 않는다
+    submit.disabled = false;
   }
 }
 
-async function removeKey() {
-  $("ai-key-error").textContent = "";
-  try {
-    showKeyStatus(await api("/api/me/ai-key", { method: "DELETE" }));
-    toast("AI API 키를 지웠어요.");
-  } catch (error) {
-    showError($("ai-key-error"), error);
-  }
+async function sendName() {
+  const { user } = await api("/api/me/name", { method: "PUT", body: { name: $("name-input").value } });
+  $("name-now").textContent = user.name;
+  showTopbarName(user.name);
+  return "이름을 바꿨어요.";
 }
+
+async function sendPassword() {
+  await api("/api/me/password", { method: "PUT", body: { old: $("pw-old").value, new: $("pw-new").value } });
+  return "비밀번호를 바꿨어요.";
+}
+
+async function sendEmail() {
+  const { email } = await api("/api/me/email", {
+    method: "PUT", body: { email: $("email-input").value, password: $("email-pw").value },
+  });
+  showEmail(email);
+  return email ? "이메일을 바꿨어요." : "이메일을 지웠어요.";
+}
+
+const SENDERS = { name: sendName, email: sendEmail, password: sendPassword };
 
 initTopbar();
-$("name-form").addEventListener("submit", changeName);
-$("password-form").addEventListener("submit", changePassword);
-$("email-form").addEventListener("submit", changeEmail);
-$("ai-key-form").addEventListener("submit", saveKey);
-$("ai-key-remove").addEventListener("click", removeKey);
-loadKeyStatus();
-api("/api/me").then(({ email }) => showEmail(email)).catch((error) => showError($("email-error"), error));
+ROWS.forEach((key) => {
+  const form = $(`${key}-form`);
+  $(`${key}-edit`).addEventListener("click", () => openRow(key));
+  form.addEventListener("submit", (event) => saveRow(event, key, SENDERS[key]));
+  form.querySelector("[data-cancel]").addEventListener("click", () => finishRow(key));
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") finishRow(key);
+  });
+});
+// 이메일 칸은 닫혀 있어 그 안의 오류 글이 안 보이므로, 못 불러오면 값 자리에 알린다
+api("/api/me").then(({ email }) => showEmail(email)).catch((error) => {
+  $("email-now").textContent = `이메일을 불러오지 못했어요 (${errorText(error)})`;
+});

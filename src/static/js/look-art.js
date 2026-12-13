@@ -474,8 +474,11 @@ export const MONITOR_COLORS = { O: "#3b2f3a", L: "#d9dee4", M: "#aab3bd", D: "#7
 
 // 책상 위 작은 것들. steam: 마실 것 위로 김이 두 프레임 모락모락
 export const DESK_ITEMS = {
-  figure_cat: ["O....O", "OO..OO", "OyyyyO", "OEyyEO", "OyyyyO", ".OOOO."],
-  figure_duck: [".OOO..", "OgggO.", "OgEgyy", "OgggO.", "OggggO", ".OOOO."],
+  // 6차(F67): 진열용 피규어 — 둥근 받침대(K 윗면·D 옆면) 위에 앉은 고양이, 선 오리. Y·W 는 밝은 면
+  figure_cat: ["O.....O..", "OyOOOyO..", "OyyyyyO..", "OEyyyEO..", "OyyByyO..", ".OyyyO...", "OyYyyyO..",
+    "OyYyyyO..", "OyyyyyOOO", "OWyyyWOyO", "OOOOOOOOO", "OKKKKKKKO", "ODDDDDDDO", "OOOOOOOOO"],
+  figure_duck: ["....OOOO..", "...OggggO.", "...OEgggO.", ".OOOggggO.", "OyyyOgggO.", ".OOOgggO..", "..OggggggO",
+    ".OgYYggggO", ".OggggggO.", "..OyyOyyO.", "OOOOOOOOOO", "OKKKKKKKKO", "ODDDDDDDDO", "OOOOOOOOOO"],
   figure_cactus: ["..OO..", "O.OsO.", "OsOsOO", "OsssO.", ".OssO.", "OnnnnO", ".OnnO."],
   coffee: ["OOOOO.", "OcccOO", "OwwwOO", "OwwwO.", ".OOO.."],
   bubble_tea: ["...O.", "...O.", "OOOOO", "OuuuO", "OuuuO", "OpupO", ".OOO."],
@@ -495,13 +498,25 @@ export const DESK_ITEMS = {
   gingerbread: ["..OOO..", ".OnnnO.", ".OEnEO.", "OOnwnOO", "OnnRnnO", ".OnRnO.", ".OnOnO.", ".OO.OO."],
   // 5차(F62) 모니터 위: 모니터 윗변에 앉는 작은 장식 (desk-view.js 가 .monitor-slot 위에 얹는다)
   topper_duck: ["...OOO..", "..OggEOy", "O.OgggO.", "OOggggO.", "OgggggO.", ".OOOOO.."],
-  topper_cat: ["O.O......", "OyOOOOOO.", "OyyyyyyyO", "OEyyyyyyO", "OOOOOOOOO"],
+  // 6차(F67) 식빵 자세: 세모 귀 둘, 눈·코, 흰 앞발, 줄무늬 등, 앞으로 감싼 꼬리
+  topper_cat: ["O...O.....", "OyOyOOOOO.", "OyyyyyuyuO", "OEyEyyyyyO", "OyByyyyyyO", "OWWyOOOOyO", "OOOOuyuyOO",
+    ".....OOOO."],
   topper_cactus: [".OOO.", ".OsO.", "OsssO", ".OsO.", "OnnnO", ".OOO."],
   topper_bear: ["OO...OO", "OnOOOnO", "OnnnnnO", "OnEnEnO", "OnnunnO", ".OOOOO."],
   topper_frog: [".OO.OO.", "OzEOEzO", "OzzzzzO", "OzOOOzO", ".OOOOO."],
   topper_notes: ["OOOO....", "OYYYOOOO", "OYDYOBBO", "OYYYOBDO", "OOOOOBBO", "....OOOO"],
   topper_lights: ["............", "............", ".DD..DD..DD.", "DDDDDDDDDDDD"],
   topper_santa: ["......OWW", ".....OrOW", "...OOrrO.", "..OrrrrO.", ".OWWWWWWO", ".OOOOOOOO"],
+};
+// 책상 물건이 실제 책상에 놓였을 때의 높이 (6차 F66, 모니터 칸 단위). 기준: 모니터 1대 = 11칸 ≈ 45cm.
+// 작은 물건은 알아보기 쉽게 실제보다 조금 크게. drawDeskItem 이 높이 ÷ 그림 줄 수를 --item-scale 로 단다
+export const DESK_ITEM_HEIGHT = {
+  desk_lamp: 11, mini_tree: 8, desk_plant: 6.5, bubble_tea: 6,
+  figure_cat: 5.5, figure_duck: 5.5, figure_cactus: 5.5, figure_robot: 5.5, figure_dino: 5.5,
+  snack_bag: 5, milk: 4.5, energy_drink: 4.5, gingerbread: 4.5, coffee: 4, hot_choco: 4, cup_noodle: 4,
+  donut: 3.5, kimbap: 3,
+  topper_duck: 3.5, topper_cat: 3.5, topper_bear: 3.5, topper_frog: 3.5, topper_cactus: 3, topper_santa: 3,
+  topper_notes: 2.5, topper_lights: 1.5,
 };
 // 깜박이는 책상 물건(5차 F62 꼬마전구): 두 프레임의 전구 색을 바탕 그림 위에 번갈아 덧그린다
 export const BLINKS = {

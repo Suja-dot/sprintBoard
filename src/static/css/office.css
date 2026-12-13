@@ -564,16 +564,13 @@ body:has(.note.dragging) .wander .person {
   height: auto;
 }
 
-/* 모니터 위 장식: 책상 물건의 반쯤(그림 칸 0.45), 맨 아랫줄 테두리가 모니터 윗변 테두리와 겹치게 앉는다.
+/* 모니터 위 장식: 크기는 책상 물건처럼 높이 표(6차 F66), 맨 아랫줄 테두리가 모니터 윗변 테두리와 겹치게 앉는다.
    모니터 윗변은 앉은 사람의 눈 바로 아래라, 눈을 가리지 않게 오른쪽 귀퉁이에 살짝 걸쳐 앉힌다.
    모니터 2대는 넓어서 오른쪽 모니터의 바깥쪽 위에 */
 .monitor-slot .desk-item.desk-topper {
-  --topper-cell: calc(var(--cell) * 0.45);
-
   position: absolute;
   right: calc(var(--cell) * -1.5);
-  bottom: calc(100% - var(--topper-cell));
-  width: calc(var(--topper-cell) * var(--cells));
+  bottom: calc(100% - var(--cell) * var(--item-scale, 0.6));
 }
 
 .monitor-slot-monitor_two .desk-item.desk-topper {
@@ -601,17 +598,16 @@ body:has(.note.dragging) .wander .person {
   --wood-dark: var(--desk-black-dark);
 }
 
-/* 책상 위 물건 (F38): 왼쪽 끝(장식·먹을 것)과 오른쪽 끝(마실 것·피규어).
-   그림 칸은 캐릭터 칸의 60%(5차 F61: 캐릭터와 같은 칸이면 컵이 모니터의 반만 해 보였다) */
+/* 책상 위 물건 (F38): 왼쪽 끝(스탠드·장식)과 오른쪽 끝(먹을 것·마실 것·피규어).
+   크기는 물건마다 실제 높이(6차 F66, look-art.js 의 DESK_ITEM_HEIGHT → 그림에 단 --item-scale).
+   자리가 모자라면 모니터 앞쪽에 살짝 겹쳐 놓인다(앞에 놓인 것처럼) */
 .desk-items {
-  --item-cell: calc(var(--cell) * 0.6);
-
   position: absolute;
   z-index: 1;  /* 모니터 두 대처럼 넓어도 모니터 앞에 놓인다 */
   bottom: calc(100% - var(--cell));
   display: flex;
   align-items: flex-end;
-  gap: var(--item-cell);
+  gap: calc(var(--cell) * 0.5);
 }
 
 .desk-items-left {
@@ -624,7 +620,7 @@ body:has(.note.dragging) .wander .person {
 
 .desk-item {
   display: block;
-  width: calc(var(--item-cell, var(--cell)) * var(--cells));
+  width: calc(var(--cell) * var(--item-scale, 0.6) * var(--cells));
   height: auto;
   overflow: visible;
 }
@@ -2412,9 +2408,10 @@ a.classroom-door:focus-visible .door-slide {
   width: 3.6em;
 }
 
+/* 책상 물건·모니터도 위 svg.char 규칙(너비 3.2em)을 따르므로, 세로로 긴 그림(에너지 음료·받침대 피규어)이
+   카드 그림 칸(5em)을 넘어 이름을 덮지 않게 높이만 막는다(viewBox 가 가운데 맞춤으로 줄인다) */
 .shelf-art :is(.monitor, .desk-item) {
-  width: calc(var(--cells) * 0.28em);
-  height: auto;
+  max-height: 3.6em;
 }
 
 .shelf-name {

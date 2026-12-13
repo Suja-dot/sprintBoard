@@ -1,66 +1,77 @@
 {% extends "base.html" %}
 {% block title %}내 정보{% endblock %}
+{# 연필 단추 (6차 F69): 8×8 도트 연필. 누르면 그 줄만 그 자리에서 고치기 칸으로 바뀐다 #}
+{% macro pencil(key, label) -%}
+<button class="icon-btn edit-pencil" id="{{ key }}-edit" type="button" aria-label="{{ label }}" title="{{ label }}" aria-expanded="false" aria-controls="{{ key }}-form">
+  <svg viewBox="0 0 8 8" width="20" height="20" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path class="pencil-eraser" d="M6 0h2v1h-2zM5 1h3v1h-3z"/><path fill="currentColor" d="M4 2h3v1h-3zM3 3h3v1h-3zM2 4h3v1h-3zM1 5h3v1h-3zM0 6h2v1h-2zM0 7h1v1h-1z"/></svg>
+</button>
+{%- endmacro %}
+{% macro edit_buttons() -%}
+<div class="row">
+  <button class="btn btn-primary btn-small" type="submit">저장</button>
+  <button class="btn btn-small" type="button" data-cancel>취소</button>
+</div>
+{%- endmacro %}
 {% block content %}
 <main class="page account-page">
   <h1>내 정보</h1>
-  <section class="card account-card" aria-labelledby="name-title">
-    <h2 id="name-title">이름 바꾸기</h2>
-    <dl class="account-facts">
-      <dt>아이디</dt><dd>{{ user.login_id }}</dd>
-      {% if user.is_admin %}<dt>권한</dt><dd>관리자</dd>{% endif %}
+  {# 카드 한 장 (6차 F69): 아이디는 보기만, 이름·이메일·비밀번호는 연필로 한 줄씩 고친다 #}
+  <section class="card account-card" aria-label="내 계정">
+    <dl class="account-rows">
+      <div class="account-row">
+        <dt>아이디</dt>
+        <dd><div class="account-show"><span class="account-value">{{ user.login_id }}</span></div></dd>
+      </div>
+      {% if user.is_admin %}
+      <div class="account-row">
+        <dt>권한</dt>
+        <dd><div class="account-show"><span class="account-value">관리자</span></div></dd>
+      </div>
+      {% endif %}
+
+      <div class="account-row">
+        <dt>이름</dt>
+        <dd>
+          <div class="account-show" id="name-show"><span class="account-value" id="name-now">{{ user.display_name }}</span>{{ pencil("name", "이름 고치기") }}</div>
+          <form class="account-edit" id="name-form" novalidate hidden>
+            <div class="field">
+              <label for="name-input">이름 (교실 보드·이름표에 보여요)</label>
+              <input id="name-input" type="text" maxlength="{{ max_name_len }}" autocomplete="nickname" value="{{ user.display_name }}" required>
+            </div>
+            <p class="error-text" id="name-error" role="alert"></p>
+            {{ edit_buttons() }}
+          </form>
+        </dd>
+      </div>
+
+      <div class="account-row">
+        <dt>이메일</dt>
+        <dd>
+          <div class="account-show" id="email-show"><span class="account-value" id="email-now" role="status">확인하는 중…</span>{{ pencil("email", "이메일 고치기") }}</div>
+          <form class="account-edit" id="email-form" novalidate hidden>
+            <p class="hint">선택이에요. 비밀번호 찾기에 쓸 주소예요. 빈칸으로 저장하면 지워요.</p>
+            <div class="field"><label for="email-input">새 이메일</label><input id="email-input" type="email" autocomplete="email" maxlength="254"></div>
+            <div class="field"><label for="email-pw">지금 비밀번호</label><input id="email-pw" type="password" autocomplete="current-password"></div>
+            <p class="error-text" id="email-error" role="alert"></p>
+            {{ edit_buttons() }}
+          </form>
+        </dd>
+      </div>
+
+      <div class="account-row">
+        <dt>비밀번호</dt>
+        <dd>
+          <div class="account-show" id="password-show"><span class="account-value">••••••••<span class="sr-only">(숨김)</span></span>{{ pencil("password", "비밀번호 고치기") }}</div>
+          <form class="account-edit" id="password-form" novalidate hidden>
+            <div class="field"><label for="pw-old">지금 비밀번호</label><input id="pw-old" type="password" autocomplete="current-password"></div>
+            <div class="field"><label for="pw-new">새 비밀번호 (8자 이상)</label><input id="pw-new" type="password" autocomplete="new-password"></div>
+            <p class="error-text" id="pw-error" role="alert"></p>
+            {{ edit_buttons() }}
+          </form>
+        </dd>
+      </div>
     </dl>
-    <form id="name-form" novalidate>
-      <div class="field">
-        <label for="name-input">이름 (교실 보드·이름표에 보여요)</label>
-        <input id="name-input" type="text" maxlength="{{ max_name_len }}" autocomplete="nickname" value="{{ user.display_name }}" required>
-      </div>
-      <p class="error-text" id="name-error" role="alert"></p>
-      <button class="btn btn-primary" type="submit">바꾸기</button>
-    </form>
     <p class="hint account-note">아이디는 바꿀 수 없어요. 캐릭터 모습은 <a href="{{ url_for('pages.my_page') }}">내 캐릭터</a>에서 바꿔요.</p>
-  </section>
-
-  <section class="card account-card" aria-labelledby="password-title">
-    <h2 id="password-title">비밀번호 바꾸기</h2>
-    <form id="password-form" novalidate>
-      <div class="field"><label for="pw-old">지금 비밀번호</label><input id="pw-old" type="password" autocomplete="current-password"></div>
-      <div class="field"><label for="pw-new">새 비밀번호 (8자 이상)</label><input id="pw-new" type="password" autocomplete="new-password"></div>
-      <p class="error-text" id="pw-error" role="alert"></p>
-      <button class="btn btn-primary" type="submit">바꾸기</button>
-    </form>
-  </section>
-
-  <section class="card account-card" aria-labelledby="email-title">
-    <h2 id="email-title">이메일</h2>
-    <p class="hint">선택이에요. 나중에 비밀번호 찾기에 쓸 주소예요. 빈칸으로 바꾸면 지워요.</p>
-    <p class="account-facts" id="email-now" role="status">확인하는 중…</p>
-    <form id="email-form" novalidate>
-      <div class="field"><label for="email-input">새 이메일</label><input id="email-input" type="email" autocomplete="email" maxlength="254"></div>
-      <div class="field"><label for="email-pw">지금 비밀번호</label><input id="email-pw" type="password" autocomplete="current-password"></div>
-      <p class="error-text" id="email-error" role="alert"></p>
-      <button class="btn btn-primary" type="submit">바꾸기</button>
-    </form>
-  </section>
-
-  <section class="card account-card" id="ai-key" aria-labelledby="ai-key-title">
-    <h2 id="ai-key-title">AI API 키</h2>
-    <p class="hint">Anthropic API 키를 한 번 등록해 두면 AI 기능을 쓸 수 있어요:
-      회의록에서 할 일 뽑기, 막 적은 글을 할 일로 정리하기, 스프린트 정리 AI 총평.
-      키는 <a href="https://console.anthropic.com/settings/keys" rel="noopener noreferrer" target="_blank">Anthropic 콘솔</a>에서 만들어요.</p>
-    <p class="ai-key-status" id="ai-key-status" role="status">확인하는 중…</p>
-    <form id="ai-key-form" novalidate>
-      <div class="field">
-        <label for="ai-key-input" id="ai-key-label">API 키</label>
-        <input id="ai-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
-      </div>
-      <p class="error-text" id="ai-key-error" role="alert"></p>
-      <div class="row">
-        <button class="btn btn-primary" id="ai-key-save" type="submit">등록하기</button>
-        <button class="btn btn-danger" id="ai-key-remove" type="button" hidden>지우기</button>
-      </div>
-    </form>
-    <p class="hint account-note">키는 감춰서 저장하고 화면에는 끝 네 글자만 보여요. AI 기능을 쓰면 그 글(회의록·할 일)이
-      Anthropic 으로 보내지고, 쓴 만큼 내 키로 요금이 나가요.</p>
   </section>
 </main>
 {% endblock %}

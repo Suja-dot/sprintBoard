@@ -1,7 +1,7 @@
 // 매점: 복도 첫머리(첫 쪽 복도 맨 왼쪽) 계단으로 내려오면 있다. 내 캐릭터는 왼쪽 계단을 걸어 내려와 가게 앞에 선다.
 // 셔터가 말려 올라가면 아래에 진열대가 열린다(F35): 칸 탭 일곱(옷·모자·이펙트·자국·책상·애완동물·교실, 4차 F53 부터
 // 글자 대신 픽셀 아이콘), 상품 카드(그림·이름·가격·그날 할인 F36·시즌 F39·가짐, 할인은 빨간 테두리·시즌은 초록과
-// 금색 테두리). 카드를 누르면 확인 창(내가 입은·내 책상에 놓은 미리보기, 걸음 자국은 걷는 미리보기, 가격, 남을 코인)
+// 금색 테두리). 카드를 누르면 확인 창(내가 입은·내 책상에 놓은 미리보기, 걸음 자국은 걷는 미리보기, 가격, 내 코인)
 // → 사기 → 위 막대 코인이 줄고 '입어 보기'(꾸미기 화면의 그 탭), 창구 안의 매점 아주머니가 '고마워요!'.
 // 교실 칸(3단계 F40)은 교실 상품: 교실을 골라 사고, 사면 '교실에 가 보기' (shop-room.js).
 // 애완동물 칸(4차 F54)은 내 것: 털색을 골라 산다. 가게 진열장에는 과자·음료 그림 줄(F52).
@@ -253,15 +253,17 @@ function tryHref(item) {
   return `/me?tab=${isDesk(item.slot) ? "desk" : "wardrobe"}`;
 }
 
+// 사기 창에는 가진 코인만 보인다(6차 F68: 사면 남는 코인은 쓰지 않음). 모자라면 단추 글로 알린다
 function fillBuy(item) {
-  const left = shop.data.coins - priceOf(item);
+  const short = shop.data.coins < priceOf(item);
   const blocked = fillRoomBuy(item, shop.data, (variant) => $("buy-preview").replaceChildren(roomArt(item, variant)));
   $("buy-title").textContent = item.label;
   $("buy-price").textContent = item.owned ? "이미 가지고 있어요." : `${priceOf(item)}코인`;
-  $("buy-left").textContent = blocked || (left >= 0 ? `사면 ${left}코인이 남아요.` : `${-left}코인 더 필요해요.`);
+  $("buy-left").textContent = blocked || `내 코인 ${shop.data.coins}`;
   $("buy-left").hidden = item.owned;
   $("buy-ok").hidden = item.owned;
-  $("buy-ok").disabled = left < 0 || Boolean(blocked);
+  $("buy-ok").textContent = short ? "코인이 모자라요" : "사기";
+  $("buy-ok").disabled = short || Boolean(blocked);
   $("buy-try").hidden = !item.owned;
   $("buy-try").href = tryHref(item);
   $("buy-error").textContent = "";

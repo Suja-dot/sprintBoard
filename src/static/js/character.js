@@ -20,8 +20,9 @@
 // 새 머리 모양·동물·모자·옷·이펙트·책상 물건 그림은 look-art.js 에 있다.
 
 import {
-  ART_COLORS, BLINKS, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE, HAIR_EXTRA,
-  HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM, TRAILS, layer,
+  ART_COLORS, BLINKS, DESK_ITEM_HEIGHT, DESK_ITEMS, EFFECTS, EYES_FRONT, EYES_SIDE, GLASSES_FRONT, GLASSES_SIDE,
+  HAIR_EXTRA, HATS_EXTRA, HOT_DRINKS, MONITOR_COLORS, MONITORS, OUTFIT_RULES, PATTERN_MASKS, SPECIES_EXTRA, STEAM,
+  TRAILS, layer,
 } from "./look-art.js";
 import { NPC_HATS, NPC_OUTFITS } from "./npc.js";
 
@@ -854,6 +855,9 @@ export function drawDeskItem(itemId) {
   if (!rows) return null;
   const hot = HOT_DRINKS.has(itemId);
   const svg = pixelSvg(rows, `desk-item desk-item-${itemId}`, hot ? STEAM_ROWS : 0);
+  // 책상 위 크기(6차 F66): 그림 한 칸 = 캐릭터 칸 × (실제 높이 ÷ 줄 수). 진열대·고르기 칸은 CSS 가 따로 정한다
+  const height = DESK_ITEM_HEIGHT[itemId];
+  if (height) svg.style.setProperty("--item-scale", (height / rows.length).toFixed(3));
   svg.append(...mapRects(rows, ITEM_COLORS));
   if (hot) {
     STEAM.forEach((steam, index) => {

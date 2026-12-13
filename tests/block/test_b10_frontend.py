@@ -588,9 +588,9 @@ def test_desks_rows_by_headcount():
     assert ".desk-grid.per-4 {\n    grid-template-columns: repeat(3, auto);" in wide
 
 
-def test_copier_opens_report_popup_and_ai_key_lives_in_my_info(app):
-    """복사기는 새 탭이 아니라 교실 위 창(iframe)에 보고서를 띄운다. AI 키는 내 정보에서 한 번
-    등록한다.
+def test_copier_opens_report_popup_and_ai_key_input_is_hidden(app):
+    """복사기는 새 탭이 아니라 교실 위 창(iframe)에 보고서를 띄운다. AI 키 입력 칸은 6차 F69 로
+    화면에서 뺐다(서버 API 는 남김) — 교실 안내에도 내 정보 링크가 없다.
     """
     office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
     assert "window.open" not in office_js
@@ -598,14 +598,14 @@ def test_copier_opens_report_popup_and_ai_key_lives_in_my_info(app):
     client = login(app.test_client(), "member")
     html = client.get(f"/p/{ids(app)['project']}").get_data(as_text=True)
     assert 'id="report-frame"' in html
-    assert 'id="minutes-key"' not in html and 'href="/account#ai-key"' in html
+    assert 'id="minutes-key"' not in html and "#ai-key" not in html
     assert 'id="new-task-tab-ai"' in html and 'id="organize-text"' in html
     minutes_js = (SRC / "static" / "js" / "minutes.js").read_text(encoding="utf-8")
     assert "api_key" not in minutes_js
     account = client.get("/account").get_data(as_text=True)
-    assert 'id="ai-key"' in account and 'id="ai-key-form"' in account
+    assert 'id="ai-key"' not in account and 'id="ai-key-form"' not in account
     account_js = (SRC / "static" / "js" / "account.js").read_text(encoding="utf-8")
-    assert '"/api/me/ai-key"' in account_js and 'input.value = ""' in account_js
+    assert "/api/me/ai-key" not in account_js
 
 
 def test_trash_shows_heap_not_count_and_can_be_emptied(app):
@@ -1126,8 +1126,8 @@ def test_pixel_maps_keep_their_width():
     assert rows and all(len(row) == 16 for row in rows), [row for row in rows if len(row) != 16]
     pictures = re.findall(r"rows: \[(.*?)\]", desk_part, re.S)
     pictures += re.findall(
-        r"^\s+\w+: \[(.*?)\],$", _table(desk_part, "export const DESK_ITEMS"), re.M
-    )
+        r"^\s+\w+: \[(.*?)\],$", _table(desk_part, "export const DESK_ITEMS"), re.M | re.S
+    )  # 6차(F67) 피규어처럼 여러 줄에 걸친 지도도 하나로 센다
     # 모니터 5, 책상 물건 18 (4차 F55 까지), 모니터 위 8 (5차 F62)
     assert len(pictures) == 5 + 18 + 8
     for picture in pictures:
@@ -1194,7 +1194,7 @@ def test_shop_page_has_shelf_tabs_buy_dialog_and_season(app):
     for piece in (
         "const body = buyBody(item)",
         "setTopbarCoins(result.coins)",
-        "`${-left}코인 더 필요해요.`",
+        "`내 코인 ${shop.data.coins}`",  # 6차 F68: 사면 남는 코인 대신 가진 코인만
         'seasonDecor("shop", $("shop-hall"), season)',
         '$("shop-front").classList.add("open")',
     ):

@@ -1,5 +1,7 @@
 """B10 frontend 시험 (5차 F61·F62): 책상 물건 크기와 모니터 위 장식.
 
+크기는 6차 F66 에서 일괄 비율 대신 물건별 높이 표로 바뀌었다(시험은 test_b10_round6.py).
+
 정적 파일만 읽는다.
 """
 
@@ -12,8 +14,6 @@ STATIC = Path(__file__).resolve().parents[2] / "src" / "static"
 JS_DIR = STATIC / "js"
 CSS_DIR = STATIC / "css"
 TOPPER_SLOT = "topper"
-ITEM_SCALE = 0.6  # 책상 물건 칸 = 캐릭터 칸 × 0.6
-TOPPER_SCALE = 0.45  # 모니터 위 장식 칸 = 캐릭터 칸 × 0.45
 
 
 def _read(path: Path) -> str:
@@ -28,15 +28,6 @@ def _rule(css: str, selector: str) -> str:
 def _table(text: str, start: str) -> str:
     block = text[text.index(start) :]
     return block[: block.index("\n};")]
-
-
-def test_desk_items_use_a_smaller_cell_than_the_character():
-    office_css = _read(CSS_DIR / "office.css")
-    items = _rule(office_css, ".desk-items")
-    assert f"--item-cell: calc(var(--cell) * {ITEM_SCALE})" in items
-    assert "var(--item-cell" in _rule(office_css, ".desk-item")
-    # 진열대 카드·꾸미기 칸의 그림은 지금 크기 그대로(따로 정한 너비)
-    assert ".shelf-art :is(.monitor, .desk-item) {" in office_css
 
 
 def test_every_topper_has_art_and_lights_blink():
@@ -63,8 +54,7 @@ def test_topper_sits_on_the_monitor():
     slot = _rule(office_css, ".desk-top .monitor-slot")
     assert "position: absolute" in slot
     topper = _rule(office_css, ".monitor-slot .desk-item.desk-topper")
-    assert f"--topper-cell: calc(var(--cell) * {TOPPER_SCALE})" in topper
-    assert "bottom: calc(100% - var(--topper-cell))" in topper
+    assert "bottom: calc(100% - var(--cell) * var(--item-scale, 0.6))" in topper
     assert ".monitor-slot-monitor_two .desk-item.desk-topper {" in office_css
 
 

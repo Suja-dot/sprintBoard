@@ -168,8 +168,7 @@
                   placeholder="로그인이 사파리에서 안 됨 급함, 쿠키 문제 같음&#10;배포 문서 정리는 나중에&#10;다음 주 회의실 예약"></textarea>
       </div>
       <p class="hint" id="organize-ai-note" hidden>적은 글은 할 일로 정리하려고 Anthropic 으로 보내져요.</p>
-      <p class="hint" id="organize-key-hint" hidden><a href="{{ url_for('pages.account') }}#ai-key">내 정보</a>에서
-        AI API 키를 등록하면 AI가 제목·설명·우선순위를 뽑아 정리해 줘요. 지금은 한 줄을 할 일 하나로 나눠요.</p>
+      <p class="hint" id="organize-key-hint" hidden>지금은 AI 정리를 쓸 수 없어서 한 줄을 할 일 하나로 나눠요.</p>
     </div>
     <div id="organize-step-review" hidden>
       <p class="hint" id="organize-summary"></p>
@@ -289,8 +288,7 @@
       <textarea id="minutes-text" placeholder="- [ ] 로그인 화면 다듬기 (높음)&#10;TODO: 배포 스크립트 정리"></textarea>
     </div>
     <p class="hint" id="minutes-ai-note" hidden>AI로 뽑으면 회의록 내용이 Anthropic 으로 보내져요.</p>
-    <p class="hint" id="minutes-key-hint" hidden>AI로 뽑으려면 <a href="{{ url_for('pages.account') }}#ai-key">내 정보</a>에서
-      AI API 키를 등록해 주세요.</p>
+    <p class="hint" id="minutes-key-hint" hidden>지금은 AI로 뽑을 수 없어서 규칙으로 할 일을 뽑아요.</p>
   </div>
   <div id="minutes-step-review" hidden>
     <p class="hint" id="minutes-summary"></p>

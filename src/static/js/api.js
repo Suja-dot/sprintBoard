@@ -160,8 +160,13 @@ export function askConfirm({ title, message, hint = "", ok = "확인", cancel = 
   });
 }
 
+// 서버가 알려 준 글만 그대로 보이고, 그 밖의 오류(네트워크 끊김 등 브라우저 영어 글)는 한 문장으로
+export function errorText(error) {
+  return error instanceof ApiError ? error.message : "문제가 생겼어요.";
+}
+
 export function showError(target, error) {
-  target.textContent = error instanceof ApiError ? error.message : "문제가 생겼어요.";
+  target.textContent = errorText(error);
 }
 
 export const byId = (id) => document.getElementById(id);
