@@ -81,12 +81,20 @@ def test_afterimage_is_an_own_color_copy_sliding_back():
     walk = read(JS_DIR / "walk.js")
     assert "const GHOST = { everyMs: 110, lifeMs: 440, max: 4 };" in walk
     assert "GHOST_BEHIND" not in walk
-    assert 'node.classList.contains("face-left") ? " ghost-left"' in walk
+    # 재승인: 걷는 반대쪽(위·아래도)으로 미는 값을 CSSOM 으로, 왼쪽이면 가로 부호를 뒤집는다
+    assert "const GHOST_SLIDE = 0.45;" in walk
+    for name in ("--ghost-x", "--ghost-y"):
+        assert f'mark.style.setProperty("{name}"' in walk, name
+    assert "-at.dir.x * slide * flip" in walk and "-at.dir.y * slide" in walk
+    assert "const flip = facingLeft ? -1 : 1;" in walk
+    assert 'const facingLeft = node.classList.contains("face-left");' in walk
+    assert 'facingLeft ? " ghost-left" : ""' in walk
     css = read(CSS_DIR / "character.css")
     assert ".trail-afterimage svg :is(rect, path)" not in css and "--lavender" not in css
     fade = css[css.index("@keyframes ghost-fade {") :]
     fade = fade[: fade.index("\n}\n")]
-    assert "opacity: 0.55;" in fade and "translateX(-45%)" in fade and "scale(" not in fade
+    assert "opacity: 0.55;" in fade and "scale(" not in fade
+    assert "translate(var(--ghost-x, -45%), var(--ghost-y, 0))" in fade
     sample = rule(css, ".trail-sample .trail-afterimage")
     assert "background: var(--rug-pink);" in sample
     # 견본 상자는 셋(옷장)이든 다섯(멈춘 미리보기)이든 앞(오른쪽 끝)에서 뒤로 갈수록 옅게

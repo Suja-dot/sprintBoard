@@ -107,7 +107,7 @@ def test_afterimage_trail_copies_the_walker():
     꽃잎·별똥별은 7차(F72)부터 CSS 도형이 아니라 픽셀 그림(round7 시험)."""
     walk = _read(JS_DIR / "walk.js")
     assert 'const GHOST_TRAIL = "afterimage";' in walk
-    assert "addGhost(mark, svg);" in walk
+    assert "addGhost(mark, svg, width);" in walk
     assert "if (!kind || reducedMotion.matches) return () => {};" in walk
     css = _read(CSS_DIR / "character.css")
     assert ".trail-afterimage {" in css

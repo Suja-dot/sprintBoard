@@ -48,15 +48,16 @@ export function placeAt(node, x, y) {
 // 0.11초마다, 한 사람 넷까지, 0.44초
 const GHOST_TRAIL = "afterimage";
 const GHOST = { everyMs: 110, lifeMs: 440, max: 4 };
+const GHOST_SLIDE = 0.45;  // 사라지는 동안 뒤로 밀리는 거리(몸 너비 비율)
 
 function jitter(range) {
   return (Math.random() * 2 - 1) * range;
 }
 
-function addGhost(mark, svg) {
+function addGhost(mark, svg, width) {
   const ghost = svg.cloneNode(true);
   ghost.removeAttribute("aria-label");
-  mark.style.width = `${svg.getBoundingClientRect().width}px`;
+  mark.style.width = `${width}px`;
   mark.append(ghost);
 }
 
@@ -75,19 +76,26 @@ function placeFlying(mark, point, dir) {
   if (dir.x < 0) mark.style.setProperty("--flip", "-1");  // 별똥별처럼 머리가 있는 그림은 걷는 쪽을 본다
 }
 
-// 잔상 자리: 지나간 발 자리 그대로(CSS 가 반 칸 올려 발밑을 맞춘다)
-function placeGhost(mark, point, svg) {
-  mark.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
-  addGhost(mark, svg);
+// 잔상 자리: 지나간 발 자리 그대로(CSS 가 반 칸 올려 발밑을 맞춘다). 밀리는 방향은 걷는 반대쪽(위·아래·비스듬히도).
+// 왼쪽으로 걸으면 ghost-left 의 scale: -1 1 이 밀림까지 뒤집으므로 가로 값 부호를 한 번 더 바꿔 넣는다
+function placeGhost(mark, at, svg, facingLeft) {
+  mark.style.transform = `translate(${at.point.x}px, ${at.point.y}px) translate(-50%, -50%)`;
+  const width = svg.getBoundingClientRect().width;
+  const slide = width * GHOST_SLIDE;
+  const flip = facingLeft ? -1 : 1;
+  mark.style.setProperty("--ghost-x", `${(-at.dir.x * slide * flip).toFixed(1)}px`);
+  mark.style.setProperty("--ghost-y", `${(-at.dir.y * slide).toFixed(1)}px`);
+  addGhost(mark, svg, width);
 }
 
 function newMark(node, kind, at) {
   const mark = document.createElement("span");
   mark.setAttribute("aria-hidden", "true");
   if (kind === GHOST_TRAIL) {
-    mark.className = `trail-mark trail-${kind}${node.classList.contains("face-left") ? " ghost-left" : ""}`;
+    const facingLeft = node.classList.contains("face-left");
+    mark.className = `trail-mark trail-${kind}${facingLeft ? " ghost-left" : ""}`;
     const svg = node.querySelector(":scope > svg.char");
-    if (svg) placeGhost(mark, at.point, svg);
+    if (svg) placeGhost(mark, at, svg, facingLeft);
     return mark;
   }
   const count = (trailCounts.get(node) || 0) + 1;

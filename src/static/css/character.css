@@ -903,13 +903,14 @@
 }
 
 /* 잔상(7차 추가 F76): 베낀 캐릭터를 제 색 그대로 반투명하게, 걷는 반대쪽으로 몸 너비의 45% 밀려나며 0.44초 안에 옅어진다.
+   미는 거리·방향은 walk.js 가 --ghost-x·--ghost-y 로 넣는다(위·아래로 걸어도 뒤로).
    발밑이 걷던 자리에 오게 반 칸 더 올린다 */
 .trail-afterimage {
   translate: 0 -50%;
 }
 
 /* 왼쪽으로 걷는 사람(.face-left)의 잔상은 사람 노드 밖이라 뒤집기 규칙을 못 받아 따로 뒤집는다.
-   ghost-fade 의 transform 이 먼저 적용되고 그다음 따로 쓴 scale 로 뒤집혀, 밀려남도 오른쪽(뒤쪽)이 된다 */
+   ghost-fade 의 transform 이 먼저 적용되고 그다음 따로 쓴 scale 로 뒤집히므로 walk.js 가 가로 값 부호를 미리 바꿔 둔다 */
 .trail-afterimage.ghost-left svg {
   scale: -1 1;
 }
@@ -927,12 +928,12 @@
 @keyframes ghost-fade {
   from {
     opacity: 0.55;
-    transform: translateX(0);
+    transform: translate(0, 0);
   }
 
   to {
     opacity: 0;
-    transform: translateX(-45%);
+    transform: translate(var(--ghost-x, -45%), var(--ghost-y, 0));
   }
 }
 
