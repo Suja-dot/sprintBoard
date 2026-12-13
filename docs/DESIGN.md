@@ -231,6 +231,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - look = `{base, hair, eyes, glasses, pattern, colors: {skin, hair, outfit}, outfit, hat, effect, trail}`. outfit·hat·effect·trail 은 상품 id 또는 무료 값(`tshirt`·`none`·`ribbon`·`hat`·`headset`). desk = `{color, monitor, figure, drink, food, deco}`, 무료 기본 `{wood, laptop, none…}`.
   - 예전 `save_preset`·`preset_key`·`accessory` 는 판 12 이전 자료를 옮기는 데만 쓰고 새 API 는 `save_look` 을 쓴다. 판 12 로 올릴 때 예전 캐릭터를 look 으로 바꾼다(프리셋의 종·머리 모양, 색 그대로, 소품 glasses→안경 round, ribbon/hat/headset→hat 무료 값; 사람 프리셋은 눈 round, 동물 무늬 none).
 - (2026-12-12 5차, F62) desk 에 `topper`(모니터 위) 칸을 더한다: `DESK_KEYS["topper"] = "topper"`, 무료 값 `FREE_DESK["topper"] = ("none",)`. 저장된 `desk_json` 에 없으면 지금의 `{**default_desk(), **저장값}` 합치기로 none — 판(schema)은 그대로.
+- (2026-12-13 8차 1단계, F85) desk 에 `side`(책상 옆 가구) 칸을 더한다: `DESK_KEYS["side"] = "side"`, `FREE_DESK["side"] = ("none",)`. 저장된 `desk_json` 에 없으면 지금처럼 기본값과 합쳐 none — 판(schema)은 그대로.
 - 의존: B2, Pillow, (2026-12-10) B20(가진 상품)
 
 ### B11. memos
@@ -377,6 +378,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - `my_pets(conn, user_id) -> list[{item_id, variant}]` (산 순서) — `/api/me` 에 싣는다.
   - `shelf` 의 동물 `owned` 는 inventory 로(교실 것처럼 `in_rooms` 로 붙이지 않음).
 - (2026-12-12 5차, F62·F63) `DESK_SLOTS` 에 `topper` 를 더한다(데이터 파일 검사의 칸 목록도 이것을 따른다). 상품 줄 57개(미정 46)를 데이터 파일에 더한다. 사기·할인·시즌 규칙은 그대로.
+- (2026-12-13 8차 1단계, F85·F86) `DESK_SLOTS` 에 `side` 를 더한다(데이터 파일 검사 칸 목록도 따른다). 데이터 파일에 책상 옆 가구 4종(미정 58)과 크리스마스 상품 12개(미정 57, `season: "christmas"`)를 더한다. 사기·할인·시즌 규칙은 그대로.
 - (2026-12-13 7차, F72) 데이터 파일의 자국 이름 셋만 바꾼다: `footprints` → `흙먼지`, `snow_steps` → `눈가루`, `puddles` → `물방울`(미정 53). id·값·시즌·가진 것은 그대로.
 
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
@@ -552,6 +554,20 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 잔상 제 색으로(F76, 7차 추가, `walk.js`·`character.css`): F73 의 실루엣 칠하기(`fill` 덮어쓰기)를 지우고 베낀 캐릭터를 제 색 그대로 쓴다. `GHOST = {everyMs: 110, lifeMs: 440, max: 4}`, 자리는 뒤로 미루지 않고 지나간 발 자리 그대로(`GHOST_BEHIND` 없앰). `ghost-fade`: 투명도 0.55 → 0, 걷는 반대쪽으로 몸 너비의 45% 밀려남, 크기는 그대로. 밀리는 방향은 위·아래·비스듬히 걸을 때도 뒤가 되게(7차 추가 재승인) `placeGhost` 가 걷는 방향(`dir`)과 원본 너비로 `--ghost-x`·`--ghost-y`(px, = −dir × 너비 × `GHOST_SLIDE` 0.45)를 CSSOM 으로 넣고, 키프레임은 `translate(var(--ghost-x), var(--ghost-y))` 로 간다. 왼쪽으로 걸으면 `ghost-left` 의 개별 `scale: -1 1` 이 밀림까지 뒤집으므로 그때만 가로 값의 부호를 한 번 더 바꿔 넣는다(화면에서는 뒤쪽). 견본(옷장·매점 카드)은 그림이 없으므로 지금처럼 사람 모양 상자 셋이되, 보라 한 색 대신 옅은 분홍(`--rug-pink`)으로 앞에서 뒤로 갈수록 옅게(투명도 0.7·0.45·0.25).
   - 매점 자국 미리보기 빨리(F75, 7차 추가, `shop-art.js`): `walkAcross` 가 `stepTo(..., PREVIEW_SPEED_REM)` 를 자국 선택값 없이 불러 교실·복도와 같은 수명 0.7초·최대 10 을 쓴다(F64 의 `lifeMs`·`max` 계산을 지운다). 움직임 줄이기의 멈춘 견본(`trailSample(kind, STILL_MARKS)`)은 그대로.
   - 걸음 자국 간격 고르게(F77, 7차 추가 2, `walk.js`): `leaveTrail` 의 자국 타이머 간격을 고정 0.15초(`TRAIL_EVERY_MS`) 대신 걸은 거리로 정한다 — `trailEveryMs(speedPxPerMs) = clamp(TRAIL_GAP_REM(0.8) × remPx() ÷ 빠르기, TRAIL_MIN_MS 150, TRAIL_MAX_MS 400)`, 빠르기 = 이 구간 길이 ÷ `duration`. `TRAIL_EVERY_MS` 는 지운다. 잔상은 `GHOST.everyMs`(0.11초) 그대로, 수명 0.7초·최대 10 그대로. 시험 화면(스크래치 ui_gap9.py)에서 0.8·1.1·1.4rem 을 비교: 1.1 이상은 교실 걸음에서 자국이 하나뿐이고 느린 걸음에서는 안 보여, 0.8rem + 0.4초 상한을 고름. **재승인(짧은 구간 이어 세기)**: stepTo 마다 타이머를 새로 시작하면 구간이 간격보다 짧을 때 자국이 0개, 꺾이는 곳에서 사이가 벌어지므로, 간격 타이머 대신 `TRAIL_TICK_MS`(50ms)마다 지금 발 자리를 보고 사람(node)마다 `trailWalked`(WeakMap: `{ walked: 지난 자국 뒤 걸은 px, lastAt: 지난 자국 시각 }`)를 구간 너머로 이어 간다. 틱마다 걸은 거리를 더하고, 지난 자국 뒤 `TRAIL_MIN_MS` 이상 지났고 (걸은 거리 ≥ 0.8rem 이거나 `TRAIL_MAX_MS` 이상 지났으면) 자국을 찍고 걸은 거리를 0 으로. `trailEveryMs` 는 지운다. 잔상은 지금처럼 `GHOST.everyMs` 타이머.
+- (2026-12-13 8차 1단계) 그림 퀄리티·모니터 장식 자리·책상 옆 가구·크리스마스 상품. 교실 가구 배치·충돌·상호작용은 2단계(다음 설계).
+  - 옷 다리까지(F78, `look-art.js`·`character.js`):
+    - 옷 한 벌 = `OUTFITS[id] = { rule, over? }`. `rule(x, y, view)` 은 지금처럼 글자나 null 을 돌려주되 **옷 칸(C)과 다리 칸(P) 모두**에 쓴다(`dressGrid` 가 P 칸에도 규칙을 부른다). null 이면 그 칸 그대로(다리면 지금 바지). 다리 규칙이 없는 옷은 `legs: "keep"` 으로 표시해 일부러 그대로임을 드러낸다.
+    - `over = { front, side, back }` 은 `layer(y, rows)` 하나씩(16칸 너비, 몸 좌표) — 몸 밖으로 나오는 천(후드·코트 자락·치마 폭·멜빵·넥타이·꼬리·등 가시)을 몸 다음, 머리 앞에 칠한다. 머리 위로 올라가는 것(잠옷 후드 귀·뿔)은 `overHead = { front, side, back }` 로 머리 다음·모자 앞에 칠한다(모자를 쓰면 모자가 덮는다).
+    - 걷기 프레임(LEGS_A/B·LEGS_SIDE_A/B)과 앉기·일하기 자세는 규칙이 칸 좌표(y ≥ 19 다리, 앉기는 그 자세의 P 칸)를 보고 칠하므로 따로 그리지 않는다. 덧그림이 다리 위로 오는 옷(가운·치마·우비)은 걷기에서도 같은 자락을 덮어 다리가 아래로만 보인다.
+    - 옷마다의 표시는 FEATURES 미정 56. 바꾸기 전·후 화면을 나란히 찍어 고른다.
+  - 명암·색(F79, `character.js`·`look-art.js`·`me.html`·`me.js`·`base.css`): `palette` 에 고른 옷 색의 밝은 면(+0.6)·진한 선(−0.5) 두 단계를 더한다(글자는 `FIXED_COLORS`·`ART_COLORS`·지금 palette 와 겹치지 않는 대문자, 구현 때 정해 PROGRESS 에 적음). 단색 옷(후드티·줄무늬 니트·체크 셔츠·체육복·멜빵바지·노란 우비)의 규칙은 고정색 대신 이 네 단계(밝은 면·C·V·진한 선)만 쓴다. 내 캐릭터 화면 옷 색 입력(`#color-outfit`) 옆에 견본 단추 12개(`.color-swatches`, 단추마다 44px·`aria-label="옷 색 ○○"`, 누르면 입력 값을 바꾸고 미리보기 갱신). 서버·저장 형식(colors.outfit hex)은 그대로.
+  - 모자(F80, `look-art.js`): `HATS_EXTRA` 의 10종을 머리 위 3~6줄로 다시 그리고 front·side·back 을 모두 둔다(뒤에서 보면 뒤통수 쪽 모양). 밝은 면·그림자 글자를 쓴다. 다른 모자는 그대로.
+  - 이펙트(F81, `look-art.js`·`character.css`): 7종을 다시 그린다 — 반짝 전구(몸을 감는 줄 + 전구가 번갈아 켜짐, `worn` 유지), 번개(지그재그 둘 `twinkle`), 낙엽(잎맥 있는 5×5 잎 셋 `fall`), 반딧불(노란 점 + 둘레 빛 번짐 1칸 `float`), 도는 별(5×5 별 둘 `orbit`), 코인 비(옆에서 본 동전·반짝임 `fall`), 오라(몸 둘레 테두리가 두 프레임으로 일렁, `worn`). **불꽃**은 `worn` 에서 `bob` 으로 바꾸고 입자 자리를 몸 칸에서 2칸 이상(왼쪽 −5·오른쪽 17 근처)으로, `busyOnly` 그대로. 7차 시험(입자 2칸 규칙)이 불꽃에도 걸린다.
+  - 자국(F82, `look-art.js`): `TRAILS` 의 `coin_trail`·`lightning`·`candy_cane` 그림을 다시(움직임 값은 그대로).
+  - 책상 물건(F83, `look-art.js`): `DESK_ITEMS` 의 `snack_bag`·`bubble_tea`·`cup_noodle` 지도를 다시, 높이 표(미정 50)는 그대로.
+  - 모니터 위 장식(F84, `desk-view.js`·`office.css`): `TOPPER_PLACES` 에 모든 장식을 적는다 — `topper_notes: "side"`, `topper_lights: "span"`, `topper_santa: "cap"`, 나머지(인형·선인장·리스) `"sit"`. `sit`: 바닥이 덮개 윗변(top 0)에 닿고 오른쪽 끝이 `lid-end − 1` 칸(덮개 안쪽), 모니터 2대면 오른쪽 모니터 덮개 기준. `cap`: 덮개 오른쪽 위 모서리에 씌우듯 한 칸 겹침. 예전 `corner`(모서리 밖 −1.5칸)는 지운다.
+  - 책상 옆 가구(F85, `desk-view.js`·`look-art.js`·`office.css`·`shop.js`): `DESK_SIDES` 와 따로 `side` 를 책상 오른쪽 바깥 바닥에 놓는다(`.desk-side`, 책상 그림 오른쪽 끝에 붙고 바닥선 맞춤, 높이는 높이 표). 그림 4종을 `DESK_ITEMS` 에, 높이를 `DESK_ITEM_HEIGHT` 에. 매점 책상 칸·꾸미기 미리보기·사기 창은 지금 책상 그리기를 그대로 써서 함께 보인다. 교실에서 옆 책상과 겹치지 않게 책상 칸 너비 안에서 그린다(390 에서 확인).
+  - 크리스마스 상품(F86, `look-art.js`·`room-art.js`): 미정 57 의 12개 그림. 옷은 F78 방식, 이펙트·자국은 7차 방식(움직임 값), 가구는 지금 `FURNITURE` 형식(앉는 자리는 2단계에서).
   - 주변 이펙트 다시(F74, `look-art.js`·`character.js`·`character.css`):
     - `EFFECTS` 항목에 `motion` — `float`·`fall`·`twinkle`·`bob`·`orbit`·`worn`(불꽃·오라·반짝 전구: 몸에 붙는 것, 지금처럼 두 프레임만). `a`·`b` 두 자리 목록 대신 입자 자리 목록 `at: [[x, y], ...]`(캐릭터 칸, 몸 밖은 음수·16 이상). 입자 자리는 몸 칸(가로 1~14, 세로 0~21)에서 **2칸 이상** 떨어진 곳에 둔다(`worn` 제외).
     - `character.js` `effectParts`: 입자마다 바깥 `<g transform="translate(x y)">` 안에 움직이는 `<g class="fx-particle fx-<motion> fx-delay-<n>">`(n = 입자 순번 0~3)를 둔다 — 바깥 g 가 자리, 안쪽 g 가 CSS `transform` 애니메이션이라 서로 덮지 않는다. `spriteB` 가 있으면 안쪽에 두 프레임 그룹(지금 `fx-frame-a`·`b` 깜박임 규칙 그대로). `worn` 은 지금처럼 프레임 a·b 그룹.
@@ -732,6 +748,15 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | F75 매점 자국 미리보기도 빨리 | B10 |
 | F76 잔상을 제 색으로 | B10 |
 | F77 걸음 자국 간격 고르게 | B10 |
+| F78 옷 다시 그리기 + 다리까지 | B10 |
+| F79 옷 색 명암·색 고르기 | B10 |
+| F80 모자 다시 그리기 | B10 |
+| F81 이펙트 다시 그리기 | B10 |
+| F82 자국 다시 그리기 | B10 |
+| F83 책상 물건 다시 그리기 | B10 |
+| F84 모니터 위 장식 자리 | B10 |
+| F85 책상 옆 가구 | B8·B20·B10 |
+| F86 크리스마스 상품 더 | B20·B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -811,14 +836,21 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | Block | B10 frontend (7차 추가) | `tests/block/test_b10_round7.py`·`test_b10_round5_trails.py` | (바꿈) 잔상: `fill` 덮어쓰기 없음·`ghost-fade` 투명도 0.55·`var(--ghost-x)`·`var(--ghost-y)` 로 밀려남, walk.js 가 `--ghost-x`·`--ghost-y` 를 CSSOM 으로 넣고 `GHOST_SLIDE = 0.45`·왼쪽이면 가로 부호 뒤집기, GHOST 간격·수명·최대 0.11·0.44·4, 복사본 선택자가 `.shelf-art svg.char` 보다 강함. 미리보기: shop-art.js `walkAcross` 에 `lifeMs`·`max` 없음(F64 시험의 미리보기 수명 단언을 바꿈) |
 | Block | B10 frontend (7차 추가 2) | `tests/block/test_b10_round7.py` | (바꿈·더함) walk.js 상수 `TRAIL_GAP_REM = 0.8`·`TRAIL_MIN_MS = 150`·`TRAIL_MAX_MS = 400`, `TRAIL_EVERY_MS` 없음, 자국 간격 계산이 상·하한으로 묶임, 잔상은 `GHOST.everyMs` (재승인: `TRAIL_TICK_MS = 50`, `trailWalked` WeakMap, 찍는 조건 = MIN 이상 && (거리 ≥ GAP || MAX 이상), `trailEveryMs` 없음) |
 | Block | B20 shop (7차) | `tests/block/test_b20_shop.py` | (더함) 데이터 파일의 `footprints`·`snow_steps`·`puddles` 이름이 `흙먼지`·`눈가루`·`물방울` |
+| Block | B10 frontend (8차 1단계) | `tests/block/test_b10_round8.py` (새) | 옷 21종 모두 다리 규칙(P 칸에 글자를 돌려줌) 또는 `legs: "keep"`, 짚은 17종에 `over`(또는 `overHead`), 덧그림 줄 너비 16; palette 명암 두 단계·단색 옷 규칙이 고정색 글자 없음; me 견본 12개(aria-label); 모자 10종 front·side·back; 불꽃 `worn` 아님·입자 2칸 규칙, 7종 이펙트 프레임 둘; 자국 3종·책상 물건 3종 그림이 예전과 다름(줄 수·색 수); `TOPPER_PLACES` 에 모든 장식 id, `corner` 없음, CSS `.topper-sit`·`.topper-cap`; 책상 옆 가구 `.desk-side`·그림 4종·높이 표; 크리스마스 12개 그림 |
+| Block | B10 frontend (8차 1단계, 바꿈) | `test_b10_round6.py`·`test_b10_round7.py`·`test_b10_frontend.py` | (바꿈) 장식 자리 단언(`TOPPER_PLACES` 줄, corner CSS), 불꽃 `worn` 단언, 옷 규칙 단언을 새 모양으로 |
+| Block | B8 characters (8차 1단계) | `tests/block/test_b8_characters.py` | (더함) desk `side` 기본 none·가진 것만·저장값 없을 때 none |
+| Block | B20 shop (8차 1단계) | `tests/block/test_b20_shop.py` | (더함) `side` 칸 상품 4종, 크리스마스 12개 시즌 진열. (바꿈) 입는 칸 21개 정확히 → 21개 이상 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5*.py` | (바꿈) 예전 CSS 도형 자국·이펙트 두 자리(`a`·`b`)·음표 일할 때만을 단언하던 시험은 F72~F74 모양으로 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
+- 8차 1단계 화면 확인(Playwright, PROGRESS.md 에 기록): 옷 21종 × 앞·옆·뒤·걷기·앉기(바꾸기 전·후), 같은 옷 × 색 셋, 모자 21종 × 앞·옆·뒤, 이펙트 21종 × 서 있기·일하기, 걷는 중 자국, 책상 확대(모니터 다섯 × 장식, 책상 옆 가구), 매점 책상·입는 칸·교실 칸 1440·390, 내 캐릭터 색 견본 1440·390.
 - 7차 화면 확인(Playwright, PROGRESS.md 에 기록): 이펙트 21종 × 서 있기·일하기 확대(바꾸기 전·후 나란히), 걷는 중 자국 21종·잔상 확대, 교실·매점 카드·꾸미기 미리보기에서 이펙트가 잘리지 않음, 1440·390.
 - 6차 화면 확인(Playwright, PROGRESS.md 에 기록): 물건을 다 놓은 책상(모니터 1대·2대) 1440·390, 피규어·인형 확대, 사기 창(살 수 있음·모자람), 내 정보 1440·390(보기·한 줄 고치기·틀린 비밀번호 오류).
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **옷마다 몸 전체 그림을 자세별로 따로 그리기** (8차 F78): 자세 17개 × 옷 21벌을 손으로 그려야 해 늘 어긋난다. 칸 규칙(몸·다리 칸 다시 칠하기) + 몸 밖 덧그림이면 자세가 늘어도 옷은 그대로 맞는다.
+- **옷 색을 매점에서 색별 상품(variants)으로** (8차 F79): 옷 색은 이미 자유롭게 고를 수 있어 같은 옷을 색마다 사게 하면 겹친다. 명암을 늘리고 자주 쓰는 색 견본을 두는 쪽을 택했다.
 - **꼬마전구 그림 하나를 모니터 너비로 늘이기(CSS 비율 무시)** (6차 F70): 도트가 가로로 퍼져 뭉개진다. 4칸 무늬를 모니터 칸 수만큼 되풀이해 그리는 쪽을 택했다.
 - **내 교실 물건을 매점 `교실` 칸에 '가짐' 표시로만** (6차 F71): 교실 상품은 교실마다 또 살 수 있어 '가짐' 이 맞지 않고, 놓임/넣어 둠과 넣어 두기를 할 곳이 없다. 내 캐릭터의 탭으로 모았다.
 - **자국·이펙트를 canvas 입자 엔진으로** (7차 F72·F74): 더 부드럽지만 교실·복도·매점의 사람 층(DOM·SVG)과 그리기 방식이 둘로 갈리고, 사람마다 canvas 를 두거나 화면 전체 canvas 와 좌표를 맞춰야 한다. 지금처럼 DOM 요소 + CSS 애니메이션(`steps()`)으로 하고 자리·방향만 JS 가 정한다.
