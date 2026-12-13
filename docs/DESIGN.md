@@ -377,6 +377,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - `my_pets(conn, user_id) -> list[{item_id, variant}]` (산 순서) — `/api/me` 에 싣는다.
   - `shelf` 의 동물 `owned` 는 inventory 로(교실 것처럼 `in_rooms` 로 붙이지 않음).
 - (2026-12-12 5차, F62·F63) `DESK_SLOTS` 에 `topper` 를 더한다(데이터 파일 검사의 칸 목록도 이것을 따른다). 상품 줄 57개(미정 46)를 데이터 파일에 더한다. 사기·할인·시즌 규칙은 그대로.
+- (2026-12-13 7차, F72) 데이터 파일의 자국 이름 셋만 바꾼다: `footprints` → `흙먼지`, `snow_steps` → `눈가루`, `puddles` → `물방울`(미정 53). id·값·시즌·가진 것은 그대로.
 
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
 - 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
@@ -542,6 +543,20 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - (2026-12-13 6차 추가)
   - 모니터 위 장식 자리(F70, `desk-view.js`·`character.js`·`look-art.js`·`office.css`): `desk-view.js` 에 `TOPPER_PLACES = {topper_notes: "side", topper_lights: "span"}`(나머지 `corner`). `monitorSlot` 이 장식에 `topper-<자리>` 클래스를 단다. `side` 는 모니터 위쪽 한 칸 아래에서 오른쪽 테두리에 반쯤 걸치게(`top`·`right` 음수, `bottom` 없음), 2대면 오른쪽 모니터의 오른쪽 끝. `span` 은 `left: 0` 부터 모니터 너비 전체, 맨 윗줄(전선)이 모니터 윗변 테두리와 겹치게. 꼬마전구 그림은 `look-art.js` 의 4칸 무늬 `SPAN_ITEMS.topper_lights`(전선이 전구 사이에서 늘어지는 3줄)와 두 깜박 프레임 무늬를 `drawDeskItem(itemId, { span })` 이 `span` 칸까지 되풀이해 그린다 — `span` 은 `desk-view.js` 가 `MONITORS[종류].rows[0].length` 로 넘기고, 진열대·고르기 칸·사기 창처럼 모니터가 없으면 12칸. 포스트잇은 노랑·분홍 두 장 지도로 다시 그린다. 높이 표(미정 50)의 포스트잇 3·꼬마전구 3(= 줄 수라 모니터와 같은 칸 크기).
   - 내 교실 물건(F71, `me.html`·`me.js`·`room-view.js`·`decor.js`·`office.js`·`shop-room.js`): `me.html` 탭 다섯째 `교실`(`#tab-room`·`#panel-room`), 이 탭에서는 미리보기·저장 단추를 숨긴다(애완동물 탭처럼). `me.js` 는 탭을 처음 열 때 `GET /api/me/room-items` 를 받아 교실마다 `<section>`(교실 이름 + `교실 꾸미기에서 모두 보기` 링크 `/p/<id>?decor=1`)과 물건 줄을 그린다. 물건 한 줄(그림·이름·산 사람·날짜·놓임/넣어 둠·단추)은 `decor.js` 의 줄 그리기와 넣어 두기 요청을 `room-view.js` 의 `decorRow(item, onToggle)`·`toggleRoomItem(projectId, item)` 로 옮겨 둘이 함께 쓴다. `decor.js` 는 주소에 `decor=1` 이 있으면 보드를 받은 뒤 꾸미기 창을 연다. 매점 교실 상품을 산 뒤 보이는 링크(`#buy-visit`)는 지금처럼 그 교실로 간다.
+  - 걸음 자국 흩날리기(F72, `walk.js`·`look-art.js`·`character.js`·`character.css`·`shop-art.js`):
+    - `look-art.js` `TRAILS` 에 21종 모두 `{ motion, a, b? }` — `motion` 은 `puff`·`rise`·`fall`·`streak` 중 하나, 그림은 3~6칸의 2~3색 픽셀 지도(테두리·밝은 점). 예전 CSS 도형 자국 7개(`footprints`·`dust`·`rainbow`·`snow_steps`·`petals`·`shooting_star`, 잔상 제외)도 픽셀 지도로 옮기고 character.css 의 `.trail-<id>` 도형 규칙은 지운다. 필요한 색은 `ART_COLORS` 에 더한다.
+    - `walk.js` `leaveTrail` 이 걷는 방향 단위 벡터(from→to)를 구해 `dropMark` 에 넘긴다. 자국 자리 = 지금 발 자리 − 방향 × `BEHIND`(0.6rem) + 옆으로 흔들림(±0.2rem, 무작위), 위로 0.2rem. 자국마다 CSSOM 으로 `--drift-x`·`--drift-y`(뒤쪽 = −방향 × `DRIFT` 1.2rem, 옆 흔들림 ±0.4rem) 와 `--turn`(−30~30deg)을 넣는다. 클래스는 `trail-mark trail-<id> trail-<motion>`, 둘에 하나는 `trail-small`(0.75배). 상수: 찍는 간격 0.15초·수명 0.7초·최대 10(미정 55).
+    - `character.css`: `.trail-mark` 는 `trail-fly` 애니메이션(`steps(6)`) — 0% 제자리·크기 1·불투명 → 100% `translate(var(--drift-x), var(--drift-y))`·크기 0.3·투명. 움직임별로 덧붙임: `puff` 는 처음에 1.4배로 부풀었다 작아짐, `rise` 는 위로 0.8rem 더, `fall` 은 아래로 0.5rem·`--turn` 만큼 회전, `streak` 는 흩날림을 반으로 줄이고 가로로 1.5배 늘어진 채 옅어짐. 그림 한 칸 = 캐릭터 한 칸(3rem ÷ 16 = 0.1875em, `--trail-cell`). 매점 미리보기(F64)는 지금처럼 `--trail-life`·글자 크기를 따른다. 견본(`trailSample`)은 움직임 없이 크기만 다른 셋.
+    - 데이터 파일(B20): `footprints` 이름 `흙먼지`, `snow_steps` 이름 `눈가루`, `puddles` 이름 `물방울`(미정 53). id·값·시즌 그대로.
+  - 잔상 다시(F73, `walk.js`·`character.css`): 잔상은 0.15초마다가 아니라 0.1초마다·최대 2·수명 0.3초. 자리는 발 자리 − 방향 × 0.5 몸 너비(뒤쪽, 같은 발 높이). `.trail-afterimage svg :is(rect, path)` 의 `fill` 을 CSS 로 `--afterimage`(옅은 보라 `#c7b0f5`) 하나로 덮어 실루엣으로, 투명도 0.4 → 0, 크기 0.9 → 0.7. 견본은 지금처럼 하늘색 사람 그림자를 보라로.
+  - 주변 이펙트 다시(F74, `look-art.js`·`character.js`·`character.css`):
+    - `EFFECTS` 항목에 `motion` — `float`·`fall`·`twinkle`·`bob`·`orbit`·`worn`(불꽃·오라·반짝 전구: 몸에 붙는 것, 지금처럼 두 프레임만). `a`·`b` 두 자리 목록 대신 입자 자리 목록 `at: [[x, y], ...]`(캐릭터 칸, 몸 밖은 음수·16 이상). 입자 자리는 몸 칸(가로 1~14, 세로 0~21)에서 **2칸 이상** 떨어진 곳에 둔다(`worn` 제외).
+    - `character.js` `effectParts`: 입자마다 바깥 `<g transform="translate(x y)">` 안에 움직이는 `<g class="fx-particle fx-<motion> fx-delay-<n>">`(n = 입자 순번 0~3)를 둔다 — 바깥 g 가 자리, 안쪽 g 가 CSS `transform` 애니메이션이라 서로 덮지 않는다. `spriteB` 가 있으면 안쪽에 두 프레임 그룹(지금 `fx-frame-a`·`b` 깜박임 규칙 그대로). `worn` 은 지금처럼 프레임 a·b 그룹.
+    - `character.css`: `fx-float` 2.4초(아래 → 위로 4칸, 끝에서 투명), `fx-fall` 3초(위 → 아래로 5칸, 좌우 1칸 흔들림), `fx-twinkle` 1.2초(크기 0 → 1 → 0, `transform-box: fill-box; transform-origin: center`), `fx-bob` 1.6초(위아래 1칸), `fx-orbit` 4초(몸 둘레 네 자리를 차례로), 모두 `steps()` 로 도트답게. `fx-delay-0..3` 은 주기의 1/4 씩 늦게 시작. 움직임 줄이기면 애니메이션 없이 첫 모습.
+    - 그림: 입자 그림을 2~3색으로 다시(반짝이 4갈래 별 + 흰 가운데, 하트 테두리 + 밝은 점, 눈송이 6갈래, 비눗방울 테두리 + 반사광, 나비 날개 두 색, 낙엽·벚꽃 다섯 잎, 동전 테두리 + 반짝, 먹구름 아래로 떨어지는 빗방울 등).
+    - 반짝 전구: 몸통에 사선으로 두 번 감긴 줄 — 앞모습은 왼쪽 어깨 → 오른쪽 옆구리, 그 아래 한 줄 더(같은 기울기), 줄 칸은 몸 테두리 안에서만 칠한다. 전구는 줄 위 3칸마다, 색 넷(빨강·노랑·하늘·초록)이 두 프레임에 번갈아 켜진다. 뒷모습·옆모습·앉은 자세도 같은 줄(앉으면 보이는 윗부분만).
+    - 음표: `workingOnly` 를 지우고(미정 54), 그림 셋(8분음표·잇단음표·8분음표, 분홍·하늘·민트) — `float` 으로 머리 양옆 바깥(가로 −3·17)에서 시차를 두고 떠오른다.
+    - 이펙트가 몸 밖으로 나가므로 `svg.char` 의 `overflow: visible` 은 그대로, 매점 카드·꾸미기 미리보기 칸이 잘리지 않는지 화면으로 확인하고 잘리면 그 칸의 안쪽 여백을 늘린다.
   - (F66 구현 때 정한 것, 리뷰 권고로 적음) 책상 물건 자리 — 스탠드가 모니터만큼 커져 먹을 것 칸을 왼쪽에서 오른쪽 묶음으로(`DESK_SIDES = {left: [lamp, deco], right: [food, drink, figure]}`). 진열대 카드 `.shelf-art :is(.monitor, .desk-item)` 는 쓰이지 않던 너비 규칙 대신 `max-height: 3.6em`(세로로 긴 그림이 이름을 덮지 않게).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
@@ -708,6 +723,9 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | F69 내 정보 한 장 | B10 |
 | F70 포스트잇·꼬마전구 자리 | B10 |
 | F71 내 교실 물건 보기 | B21, B9, B10 |
+| F72 걸음 자국 흩날리기 | B20(데이터 이름), B10 |
+| F73 잔상 다시 | B10 |
+| F74 주변 이펙트 다시 | B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -783,14 +801,21 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | Block | B21 room (6차 추가) | `tests/block/test_b21_room.py` | (더함) my_room_items: 내가 산 것만(같은 교실의 남이 산 것 X)·넣어 둔 것 포함·교실별 묶음·나간 교실 X·물건 없는 교실 X |
 | Block | B9 web (6차 추가) | `tests/block/test_b9_web.py` | (더함) GET `/api/me/room-items` 로그인 없으면 401·응답 모양 |
 | Block | B10 frontend (6차 추가) | `tests/block/test_b10_round6.py` | (더함) 장식 자리 표(notes side·lights span), `drawDeskItem` span 되풀이, office.css `.topper-side`·`.topper-span`, me.html `#tab-room`·`#panel-room`, me.js `/api/me/room-items`, decor.js `decor=1`, room-view.js `decorRow`·`toggleRoomItem` 을 decor.js·me.js 가 씀 |
+| Block | B10 frontend (7차) | `tests/block/test_b10_round7.py` (새) | `TRAILS` 에 자국 21종(잔상 제외) 모두·`motion` 이 넷 중 하나·줄 길이 고름, character.css 에 예전 도형 규칙(`.trail-footprints` 등 6개) 없음·`trail-fly`·움직임 넷 규칙, walk.js 가 방향으로 `--drift-x`·`--drift-y` 를 넣음·간격·수명·최대 상수, 잔상 `fill` 덮어쓰기·최대 2, `EFFECTS` 모두 `motion`·입자 자리가 몸 칸에서 2칸 이상(`worn` 제외), 반짝 전구 줄이 사선(줄마다 칠한 칸의 가로 자리가 아래로 갈수록 옮겨 감), 음표 `workingOnly` 없음·그림 셋, 새 움직임 CSS 모두 prefers-reduced-motion 안에서 멈춤 |
+| Block | B20 shop (7차) | `tests/block/test_b20_shop.py` | (더함) 데이터 파일의 `footprints`·`snow_steps`·`puddles` 이름이 `흙먼지`·`눈가루`·`물방울` |
+| Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5*.py` | (바꿈) 예전 CSS 도형 자국·이펙트 두 자리(`a`·`b`)·음표 일할 때만을 단언하던 시험은 F72~F74 모양으로 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
+- 7차 화면 확인(Playwright, PROGRESS.md 에 기록): 이펙트 21종 × 서 있기·일하기 확대(바꾸기 전·후 나란히), 걷는 중 자국 21종·잔상 확대, 교실·매점 카드·꾸미기 미리보기에서 이펙트가 잘리지 않음, 1440·390.
 - 6차 화면 확인(Playwright, PROGRESS.md 에 기록): 물건을 다 놓은 책상(모니터 1대·2대) 1440·390, 피규어·인형 확대, 사기 창(살 수 있음·모자람), 내 정보 1440·390(보기·한 줄 고치기·틀린 비밀번호 오류).
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
 - **꼬마전구 그림 하나를 모니터 너비로 늘이기(CSS 비율 무시)** (6차 F70): 도트가 가로로 퍼져 뭉개진다. 4칸 무늬를 모니터 칸 수만큼 되풀이해 그리는 쪽을 택했다.
 - **내 교실 물건을 매점 `교실` 칸에 '가짐' 표시로만** (6차 F71): 교실 상품은 교실마다 또 살 수 있어 '가짐' 이 맞지 않고, 놓임/넣어 둠과 넣어 두기를 할 곳이 없다. 내 캐릭터의 탭으로 모았다.
+- **자국·이펙트를 canvas 입자 엔진으로** (7차 F72·F74): 더 부드럽지만 교실·복도·매점의 사람 층(DOM·SVG)과 그리기 방식이 둘로 갈리고, 사람마다 canvas 를 두거나 화면 전체 canvas 와 좌표를 맞춰야 한다. 지금처럼 DOM 요소 + CSS 애니메이션(`steps()`)으로 하고 자리·방향만 JS 가 정한다.
+- **입자를 JS 로 프레임마다 움직이기** (7차): 사람 20명 × 자국 10개를 매 프레임 옮기면 휴대폰에서 무겁다. 처음 자리와 흩날림 값만 JS 가 넣고 움직임은 CSS 가 한다.
+- **발자국 모양을 남기고 크기만 키우기** (7차 F72): 사용자가 발자국일 필요 없다고 했고, 21종이 모두 발밑 도장이라 비슷해 보이는 게 문제였다.
 - **책상 물건을 다시 일괄 비율로(60% → 80%)** (6차 F66): 컵은 맞아도 스탠드·트리는 여전히 작다. 물건마다 실제 높이가 달라 표로 정하는 쪽을 택했다.
 - **내 정보를 모달 창으로 고치기** (6차 F69): 창을 하나 더 열면 '복잡하다'는 느낌이 남는다. 줄 안에서 바로 고치는 쪽이 짧다.
 - **눈사람을 문보다 앞(z-index 위)에 그리기** (5차 F57): 겹침은 그대로 남고 문 손잡이·창을 가린다. 계단 칸을 넓혀 자리를 주는 쪽을 택했다.
