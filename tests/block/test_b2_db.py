@@ -137,7 +137,7 @@ def test_version_6_desk_layout_column_is_dropped(tmp_path):
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "desk_layout" not in columns
     assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     conn.close()
 
 
@@ -198,7 +198,7 @@ def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
         (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
         (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
     ]
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     conn.execute("PRAGMA user_version = 8")
     init_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
@@ -303,7 +303,7 @@ def test_version_11_gains_shop_and_looks(tmp_path):
     tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"inventory", "idx_coin_ledger_user", "idx_coin_ledger_task_done"} <= tables
     assert "coin_ledger_v11" not in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     conn.close()
 
 
@@ -361,7 +361,7 @@ def test_version_12_gains_room_items(tmp_path):
             "INSERT INTO room_items (project_id, item_id, bought_by, price_paid, bought_at)"
             " VALUES (1, 'sofa', 1, 40, 'now')"
         )
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     conn.close()
 
 
@@ -404,7 +404,7 @@ def test_version_13_moves_room_pets_to_their_buyers(tmp_path):
     assert (hall["place"], hall["browsing"]) == ("hall", 0)
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("UPDATE hall_presence SET place = 'roof'")
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     conn.close()
 
 
@@ -415,6 +415,7 @@ def _v14_with_furniture(path):
     conn.executescript(
         "ALTER TABLE room_items DROP COLUMN pos_x;"
         "ALTER TABLE room_items DROP COLUMN pos_y;"
+        "ALTER TABLE room_items DROP COLUMN facing;"
         "INSERT INTO users (login_id, password_hash, display_name, created_at)"
         " VALUES ('a', 'h', '가', 'now');"
         "INSERT INTO projects (name, room_theme, created_by, created_at)"
@@ -444,5 +445,26 @@ def test_version_14_gives_placed_furniture_lounge_spots(tmp_path):
     for stored in ("bookshelf", "floor_wood"):
         assert (rows[stored]["pos_x"], rows[stored]["pos_y"]) == (None, None)
     assert rows["bookshelf"]["placed"] == 0 and rows["floor_wood"]["placed"] == 1
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    conn.close()
+
+
+def test_version_15_keeps_spots_and_faces_front(tmp_path):
+    # 판 16 (8차 F92): 방향 칸이 생기고 있던 가구는 모두 앞모습, 자리는 그대로
+    conn = connect(tmp_path / "v15.db")
+    init_schema(conn)
+    conn.executescript(
+        "ALTER TABLE room_items DROP COLUMN facing;"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at)"
+        " VALUES ('방1', 'classroom', 1, 'now');"
+        "INSERT INTO room_items (project_id, item_id, variant, bought_by, price_paid, bought_at,"
+        " placed, pos_x, pos_y) VALUES (1, 'sofa', NULL, 1, 40, 'now', 1, 20, 4);"
+        "PRAGMA user_version = 15;"
+    )
+    init_schema(conn)
+    row = conn.execute("SELECT pos_x, pos_y, facing FROM room_items").fetchone()
+    assert tuple(row) == (20, 4, "front")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     conn.close()

@@ -151,6 +151,7 @@ export function nearestFree(blocked, cols, rows, cell, ok = null) {
 export function useSpots(piece, art, ok) {
   const below = piece.y + piece.d;
   const usable = (cell) => (ok.has(cellKey(cell)) ? cell : null);
+  if (art.turned) return sideSpots(piece, art, usable);
   const column = (artX) => piece.x + Math.min(piece.w - 1, Math.floor(artX / ART_PER_CELL));
   const seats = (art.seats || []).map((artX) => ({ artX, ground: usable({ c: column(artX), r: below }) }))
     .filter((seat) => seat.ground);
@@ -162,7 +163,34 @@ export function useSpots(piece, art, ok) {
     perches,
     den: den?.ground ? den : null,
     front: usable({ c: piece.x + Math.floor((piece.w - 1) / 2), r: below }),
+    ...besideSpots(piece, usable),
+  };
+}
+
+// 가구 오른쪽 옆·왼쪽 옆 칸 (아랫줄). 왼쪽은 탁구처럼 양 끝에서 마주 볼 때
+function besideSpots(piece, usable) {
+  return {
     side: usable({ c: piece.x + piece.w, r: piece.y + piece.d - 1 }),
-    leftSide: usable({ c: piece.x - 1, r: piece.y + piece.d - 1 }),  // 탁구처럼 양 끝에서 마주 볼 때
+    leftSide: usable({ c: piece.x - 1, r: piece.y + piece.d - 1 }),
+  };
+}
+
+// 옆으로 돌린 가구(8차 F92): 앉는 자리·올라가는 자리는 그림 위 점 [x, y], 바닥 칸은 가구가 보는 쪽 바로 옆 칸
+// (오른쪽 보기면 오른쪽 옆 줄, 왼쪽 보기면 왼쪽 옆 줄). 그 점이 그림 밑선에서 몇 칸 위인지로 같은 줄을 찾는다
+function sideSpots(piece, art, usable) {
+  const height = art.rows.length;
+  const besideColumn = piece.facing === "left" ? piece.x - 1 : piece.x + piece.w;
+  const row = ([, artY]) => {
+    const fromBottom = (height - artY) / ART_PER_CELL;
+    return Math.min(piece.y + piece.d - 1, Math.max(piece.y, Math.floor(piece.y + piece.d - fromBottom)));
+  };
+  const spot = (at) => ({ at, ground: usable({ c: besideColumn, r: row(at) }) });
+  const middleRow = piece.y + Math.floor(piece.d / 2);
+  return {
+    seats: (art.seats || []).map(spot).filter((seat) => seat.ground),
+    perches: (art.perches || []).map(spot).filter((perch) => perch.ground),
+    den: null,
+    front: usable({ c: besideColumn, r: middleRow }),
+    ...besideSpots(piece, usable),
   };
 }

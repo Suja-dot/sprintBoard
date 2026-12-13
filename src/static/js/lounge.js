@@ -12,7 +12,7 @@ import {
   ART_PER_CELL, blockedCells, cellKey, freeSpot, LOUNGE_COLS, LOUNGE_ROWS, packLayout, reachable, useSpots,
 } from "./lounge-grid.js";
 import { FURNITURE } from "./room-art.js";
-import { decorClass, drawFurniture } from "./room-view.js";
+import { decorClass, drawFurniture, furnitureShape } from "./room-view.js";
 import { remPx } from "./walk.js";
 
 const SURFACE = /^(floor|wall)-/;
@@ -50,7 +50,8 @@ export function createLounge({ room, lounge, onLayout = () => {} }) {
     const shaped = decor.filter((item) => FURNITURE[item.item_id]).map((item) => {
       const art = FURNITURE[item.item_id];
       const w = item.w ?? Math.ceil(art.rows[0].length / ART_PER_CELL);
-      return { id: item.item_id, x: item.x, y: item.y, w, d: item.d ?? 1, movable: item.x !== undefined };
+      return { id: item.item_id, x: item.x, y: item.y, w, d: item.d ?? 1, facing: item.facing || "front",
+        movable: item.x !== undefined };
     });
     const pieces = shaped.filter((item) => item.movable);
     for (const extra of shaped.filter((item) => !item.movable)) {
@@ -69,9 +70,10 @@ export function createLounge({ room, lounge, onLayout = () => {} }) {
   }
 
   function piece(item) {
-    const art = drawFurniture(item.id, { hamster: item.id === "hamster_cage" && hamsterInCage });
+    const art = drawFurniture(item.id, { hamster: item.id === "hamster_cage" && hamsterInCage, facing: item.facing });
     const auto = item.movable ? "" : " lounge-auto";  // 자리 없는 어항: 옮기기 모드에서 숨긴다
-    const node = el("div", { class: `lounge-piece piece-${item.id}${auto}`, dataset: { piece: item.id } }, art);
+    const node = el("div", { class: `lounge-piece piece-${item.id} facing-${item.facing}${auto}`,
+      dataset: { piece: item.id } }, art);
     place(node, item);
     const watched = item.id === "tv" && TV_WITH.some((id) => using.has(id));  // 다시 그려도 소파에 누가 있으면 TV 는 켜진 채
     if (using.has(item.id) || watched) node.classList.add("in-use");
@@ -142,9 +144,9 @@ export function createLounge({ room, lounge, onLayout = () => {} }) {
   };
 }
 
-// 두 배치 사이에 자리가 바뀌었거나 한쪽에만 있는 가구 id
+// 두 배치 사이에 자리·방향이 바뀌었거나 한쪽에만 있는 가구 id
 function changedPieces(before, after) {
-  const spot = (pieces) => new Map(pieces.map((piece) => [piece.id, `${piece.x},${piece.y}`]));
+  const spot = (pieces) => new Map(pieces.map((piece) => [piece.id, `${piece.x},${piece.y},${piece.facing}`]));
   const old = spot(before);
   const now = spot(after);
   const ids = new Set([...old.keys(), ...now.keys()]);
@@ -157,20 +159,23 @@ function boxOf(node, base) {
     bottom: rect.bottom - base.top };
 }
 
-// 가구 하나의 그림 자리와 쓰는 자리(층 좌표 px). 그림 한 픽셀 크기는 그림 너비 ÷ 그림 칸 수
+// 가구 하나의 그림 자리와 쓰는 자리(층 좌표 px). 그림 한 픽셀 크기는 그림 너비 ÷ 그림 칸 수.
+// 옆으로 돌린 가구(F92)는 앉는 자리가 그림 위 점이고 걸어가 닿는 곳은 옆 칸 한가운데
 function spotOf(node, item, grid, base, rem) {
-  const art = FURNITURE[item.id];
+  const art = furnitureShape(item.id, item.facing);
   const box = boxOf(node.querySelector("svg"), base);
   const pixel = (box.right - box.left) / art.rows[0].length;
   const top = box.bottom - art.rows.length * pixel;  // 김처럼 위로 올라가는 줄은 빼고 가구 윗선
   const artPoint = ([x, y]) => ({ x: box.left + (x + 0.5) * pixel, y: top + y * pixel });
   const ground = (cell, x) => ({ x, y: grid.pointOf(cell).y });
   const uses = useSpots(item, art, grid.ok);
-  const perchOf = ({ at, ground: cell }) => ({ ...artPoint(at), ground: ground(cell, artPoint(at).x) });
+  const perchOf = ({ at, ground: cell }) => ({ ...artPoint(at),
+    ground: art.turned ? grid.pointOf(cell) : ground(cell, artPoint(at).x) });
   const pointOrNull = (cell) => cell && grid.pointOf(cell);
   return {
-    id: item.id, ...box, top, cell: pixel, x: (box.left + box.right) / 2,
-    seats: uses.seats.map(({ artX, ground: cell }) => {
+    id: item.id, facing: item.facing, ...box, top, cell: pixel, x: (box.left + box.right) / 2,
+    seats: uses.seats.map(({ artX, at, ground: cell }) => {
+      if (art.turned) return { ...artPoint(at), ground: grid.pointOf(cell) };
       const x = artPoint([artX, 0]).x;
       return { x, y: box.bottom + rem * SEAT_DROP_REM, ground: ground(cell, x) };
     }),

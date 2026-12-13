@@ -1,4 +1,4 @@
-"""B9: 교실 꾸미기 창 API (2026-12-10 3단계, F40)·쉼터 가구 옮기기(8차 F87).
+"""B9: 교실 꾸미기 창 API (2026-12-10 3단계, F40)·쉼터 가구 옮기기·돌리기(8차 F87·F92).
 
 내가 산 교실 물건(6차 F71)도 여기.
 
@@ -31,19 +31,24 @@ def change_room_item(project_id: int, item_id: str):
     return jsonify(room.set_item(conn(), me().id, project_id, item_id, change))
 
 
-def _moves(body: dict) -> list[tuple[str, int, int]]:
+def _move(move: dict) -> room.Move:
+    facing = get_str(move, "facing", required=False)  # 8차 F92: 없으면 지금 방향 그대로
+    return room.Move(get_str(move, "item_id"), get_int(move, "x"), get_int(move, "y"), facing)
+
+
+def _moves(body: dict) -> list[room.Move]:
     raw = body.get("moves")
     if not isinstance(raw, list) or not all(isinstance(move, dict) for move in raw):
-        raise ValidationError("'moves' 는 [{item_id, x, y}] 목록이어야 해요.")
-    return [(get_str(move, "item_id"), get_int(move, "x"), get_int(move, "y")) for move in raw]
+        raise ValidationError("'moves' 는 [{item_id, x, y, facing?}] 목록이어야 해요.")
+    return [_move(move) for move in raw]
 
 
 @bp.put("/api/projects/<int:project_id>/room/layout")
 @login_api
 def move_room_furniture(project_id: int):
-    """{"moves": [{item_id, x, y}]} → {decor}. 교실 참여자 누구나.
+    """{"moves": [{item_id, x, y, facing?}]} → {decor}. 교실 참여자 누구나.
 
-    겹치거나 바닥 밖이면 400, 그사이 다른 사람이 옮겨 겹치면 409.
+    겹치거나 바닥 밖·돌릴 수 없는 가구·이상한 방향이면 400, 그사이 다른 사람이 옮겨 겹치면 409.
     """
     decor = room.move_furniture(conn(), me().id, project_id, _moves(json_body()))
     return jsonify({"decor": decor})

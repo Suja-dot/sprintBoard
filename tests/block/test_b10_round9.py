@@ -100,7 +100,7 @@ def test_move_mode_uses_pointer_keyboard_and_saves_layout():
         "CONFLICT = 409",
     ):
         assert needle in edit, needle
-    assert "옮기기, 가로 ${piece.x} 세로 ${piece.y}" in edit
+    assert "옮기기${facing}, 가로 ${piece.x} 세로 ${piece.y}" in edit  # 8차 F92: 방향이 끼어든다
     assert "pause(on)" in edit and "lounge.setEditing(true)" in edit
 
 

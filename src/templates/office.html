@@ -93,9 +93,10 @@
       <div class="floor" id="floor" aria-label="교실 바닥: 컴퓨터 책상"></div>
       {# 쉼터 가구 옮기기 띠 (8차 F87): 교실 꾸미기 창의 '가구 옮기기' 로 열린다 (lounge-edit.js) #}
       <div class="lounge-edit-bar" id="lounge-edit-bar" role="group" aria-label="쉼터 가구 옮기기" hidden>
-        <p class="lounge-edit-hint">가구를 끌거나, 고른 뒤 화살표로 한 칸씩 옮겨요. 빨간 테두리면 놓을 수 없어요.</p>
+        <p class="lounge-edit-hint">가구를 끌거나, 고른 뒤 화살표로 한 칸씩 옮겨요. 소파·안락의자·TV·피아노는 '돌리기'(R 키)로 옆을 보게 할 수 있어요. 빨간 테두리면 놓을 수 없어요.</p>
         <p class="error-text" id="lounge-edit-error" role="alert"></p>
         <div class="lounge-edit-actions">
+          <button class="btn" id="lounge-edit-turn" type="button" disabled>돌리기</button>
           <button class="btn" id="lounge-edit-cancel" type="button">취소</button>
           <button class="btn btn-mint" id="lounge-edit-save" type="button">저장</button>
         </div>

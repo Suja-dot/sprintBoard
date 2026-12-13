@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 15  # 판 15 (8차 2단계): 쉼터 가구 자리
+SCHEMA_VERSION = 16  # 판 16 (8차 3단계): 쉼터 가구 방향
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
@@ -39,6 +39,7 @@ ADDED_COLUMNS = (
     ("hall_presence", "browsing", "INTEGER NOT NULL DEFAULT 0 CHECK (browsing IN (0, 1))"),
     ("room_items", "pos_x", "INTEGER"),  # 판 15: 쉼터 바닥 칸 자리 (F87)
     ("room_items", "pos_y", "INTEGER"),  # 판 15
+    ("room_items", "facing", "TEXT NOT NULL DEFAULT 'front'"),  # 판 16: 가구 방향 (F92)
 )
 
 

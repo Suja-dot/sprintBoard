@@ -32,8 +32,10 @@ const POSE_AT = { think: "standing", look: "standing", roam: "front", chat: "sta
 // 얼마나, 다 쓰면 이어서 할 자세(then: 탕비실·자판기 → 컵 들고 마시기, 책장 → 책 읽기, 냉장고 → 먹기).
 // together: 한가한 사람 둘이 함께(게임기·둥근 테이블·탁구). inward: 의자 둘이 가운데를 보고 앉는다(왼쪽 의자는 오른쪽을).
 // chat: 둘이 앉으면 이야기(말풍선). onto: 앞 칸에서 가구 위로 한 걸음 올라선다(러닝머신)
+// sideways(8차 F92): 옆으로 돌려 놓았을 때 바꿔 쓰는 것. 옆 칸에서 옆으로 앉고, 가구가 보는 쪽을 본다
+// (lookAt: 피아노처럼 가구 쪽을 본다)
 const USES = {
-  sofa: { seats: 2, at: "seat", pose: "lounging", stay: [12000, 22000] },
+  sofa: { seats: 2, at: "seat", pose: "lounging", stay: [12000, 22000], sideways: { pose: "sitting-side" } },
   beanbag: { seats: 1, at: "seat", pose: "lounging", stay: [10000, 18000] },
   pantry: { seats: 1, at: "front", pose: "standing", stay: [3500, 5000], then: { pose: "sipping", stay: [6000, 9000] } },
   water_cooler: { seats: 1, at: "side", pose: "standing-side", mood: "drink", left: true, stay: [4000, 6000] },
@@ -41,10 +43,11 @@ const USES = {
   big_plant: { seats: 1, at: "side", pose: "standing-side", mood: "water", left: true, stay: [5000, 8000] },
   fireplace: { seats: 1, at: "front", pose: "warming", stay: [8000, 14000] },
   game_console: { seats: 2, at: "seat", pose: "lounging", together: true, stay: [12000, 20000] },
-  armchair: { seats: 1, at: "seat", pose: "lounging", stay: [10000, 18000] },
+  armchair: { seats: 1, at: "seat", pose: "lounging", stay: [10000, 18000], sideways: { pose: "sitting-side" } },
   round_table: { seats: 2, at: "seat", pose: "sitting-side", together: true, inward: true, chat: true,
     stay: [12000, 20000] },
-  piano: { seats: 1, at: "seat", pose: "sitting-side", left: true, stay: [10000, 16000] },
+  piano: { seats: 1, at: "seat", pose: "sitting-side", left: true, stay: [10000, 16000],
+    sideways: { pose: "sitting-side", lookAt: true } },
   vending_machine: { seats: 1, at: "front", pose: "standing", stay: [2500, 4000],
     then: { pose: "sipping", stay: [6000, 9000] } },
   ping_pong: { seats: 2, at: "ends", pose: "standing-side", together: true, stay: [10000, 16000] },
@@ -285,7 +288,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     const used = walker.use;
     if (!used) return;
     walker.use = null;
-    walker.seatX = null;
+    walker.seatAt = null;
     if (![...people.values()].some((other) => other.use === used)) onUse(used, false);
   }
 
@@ -358,13 +361,22 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
       && (use.together ? usersOf(id) === 0 && idlePartner(walker) : usersOf(id) < use.seats));
   }
 
-  // 앉은 사람은 지금 자리, 걸어가는 중인 사람은 고른 자리(seatX)를 뺀 자리 중 첫째. 자리 순번도 함께
+  // 앉은 사람은 지금 자리, 걸어가는 중인 사람은 고른 자리(seatAt)를 뺀 자리 중 첫째. 자리 순번도 함께.
+  // 옆으로 돌린 소파는 두 자리의 x 가 같으므로 x·y 둘 다 본다 (F92)
   function freeSeat(walker, id, seats) {
     const taken = [...people.values()].filter((other) => other !== walker)
-      .map((other) => (other.use === id ? other.seatX ?? other.x : other.heading === id ? other.seatX : null))
-      .filter((x) => x !== null && x !== undefined);
-    const index = Math.max(0, seats.findIndex((spot) => !taken.some((x) => Math.abs(x - spot.x) < 1)));
+      .map((other) => (other.use === id ? other.seatAt ?? other : other.heading === id ? other.seatAt : null))
+      .filter(Boolean);
+    const same = (spot, other) => Math.hypot(other.x - spot.x, other.y - spot.y) < 1;
+    const index = Math.max(0, seats.findIndex((spot) => !taken.some((other) => same(spot, other))));
     return { seat: seats[index], index };
+  }
+
+  // 옆으로 돌려 놓은 가구면 sideways 로 바꿔 쓴다: 오른쪽 보기면 오른쪽을, lookAt 이면 가구 쪽을 본다
+  function howToUse(use, piece) {
+    if (!use.sideways || !piece.facing || piece.facing === "front") return use;
+    const left = (piece.facing === "left") !== Boolean(use.sideways.lookAt);
+    return { ...use, ...use.sideways, left };
   }
 
   // 쓰는 자리: target 은 걸어가 닿는 바닥 칸, seat 는 거기서 한 걸음 더(앉거나 올라서는 곳), left 는 보는 쪽
@@ -382,11 +394,13 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     return { target: seat.ground, seat, left: use.inward ? index > 0 : use.left, slot: index };
   }
 
-  function goUse(walker, id, use, geo) {
-    release(walker);  // go() 첫 줄의 release 가 아래에서 고른 자리(seatX)를 지우지 않게 먼저 놓는다
-    const { target, seat, left, slot } = useSpot(walker, id, use, geo.lounge.pieces.get(id), geo);
+  function goUse(walker, id, chosen, geo) {
+    release(walker);  // go() 첫 줄의 release 가 아래에서 고른 자리(seatAt)를 지우지 않게 먼저 놓는다
+    const piece = geo.lounge.pieces.get(id);
+    const use = howToUse(chosen, piece);
+    const { target, seat, left, slot } = useSpot(walker, id, use, piece, geo);
     walker.heading = id;
-    walker.seatX = seat?.x ?? (slot !== undefined ? target.x : null);
+    walker.seatAt = seat ? { x: seat.x, y: seat.y } : slot !== undefined ? { x: target.x, y: target.y } : null;
     // 둥근 테이블: 둘이 마주 앉아 이야기 (둘째 의자 사람의 말풍선이 엇갈려 나온다)
     go(walker, "use", target, geo, { pose: use.pose, mood: use.chat ? "chat" : use.mood || "", left, stay: use.stay,
       seat, use: id, then: use.then, chatSecond: Boolean(use.chat && slot > 0) }).finally(() => {
@@ -400,7 +414,7 @@ export function createWander({ layer, places, makePerson, poseLabel, reduced, on
     const [id, use] = pick(choices);
     const partner = use.together ? idlePartner(walker) : null;
     goUse(walker, id, use, geo);
-    if (partner) goUse(partner, id, use, geo);  // 옆 방석은 앞사람이 고른 자리(seatX)를 빼고 고른다
+    if (partner) goUse(partner, id, use, geo);  // 옆 방석은 앞사람이 고른 자리(seatAt)를 빼고 고른다
     return true;
   }
 

@@ -278,3 +278,12 @@ def test_every_furniture_has_a_size_that_matches_its_art():
         assert 1 <= depth <= MAX_DEPTH, entry.id
         assert width == -(-_art_width(art, entry.id) // ART_PIXELS_PER_CELL), entry.id
     assert all(entry.size is None for entry in shop.catalog() if entry.slot != "furniture")
+
+
+SIDE_FURNITURE = {"sofa", "armchair", "tv", "piano"}
+
+
+def test_only_four_furniture_have_sides():
+    # 8차 3단계(F92, 미정 62): sides 는 4종 가구에만 (옆모습 그림 크기는 test_b10_round10)
+    sides = {entry.id for entry in shop.catalog() if entry.sides}
+    assert sides == SIDE_FURNITURE

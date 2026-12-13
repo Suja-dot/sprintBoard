@@ -35,10 +35,22 @@ function cageHamster(cage) {
   return [...run, ...still];
 }
 
-// 가구·어항 한 점. hamster: 햄스터가 놓였으면 케이지 안에 그린다
-export function drawFurniture(id, { hamster = false } = {}) {
+// 방향에 따른 가구 모양 (8차 F92): 앞이면 그 그림, 옆이면 side 그림. 왼쪽 보기는 같은 그림을 CSS 로 뒤집으므로
+// 앉는 자리·올라가는 자리 점의 x 만 거울로 바꿔 둔다(그림 너비 − 1 − x). turned: true 면 점이 [x, y]
+// (앞모습 그림도 옆모습을 side 로 품고 있으므로 돌린 모양인지는 turned 로 가린다)
+export function furnitureShape(id, facing = "front") {
   const art = FURNITURE[id];
-  if (!art) return null;
+  if (!art?.side || facing === "front") return art;
+  const width = art.side.rows[0].length;
+  const flip = ([x, y]) => (facing === "left" ? [width - 1 - x, y] : [x, y]);
+  return { ...art.side, turned: true, seats: (art.side.seats || []).map(flip),
+    perches: (art.side.perches || []).map(flip) };
+}
+
+// 가구·어항 한 점. hamster: 햄스터가 놓였으면 케이지 안에 그린다. facing: 옆모습이면 side 그림(움직임 없음)
+export function drawFurniture(id, { hamster = false, facing = "front" } = {}) {
+  if (!FURNITURE[id]) return null;
+  const art = furnitureShape(id, facing);
   const useOnly = art.anim?.use ? " room-use" : "";  // 누가 쓸 때만 움직이는 가구 (room.css)
   const svg = pixelSvg(art.rows, `room-art room-${id}${useOnly}`, art.anim?.top || 0);
   svg.append(...mapRects(art.rows, ROOM_COLORS));

@@ -46,6 +46,7 @@ class Item:
     season: str | None
     variants: tuple[tuple[str, str], ...] = ()  # (id, 이름) — 고양이·강아지 털색
     size: tuple[int, int] | None = None  # 8차 F87: 가구가 쉼터 바닥에서 차지하는 칸 (너비, 깊이)
+    sides: bool = False  # 8차 F92: 옆모습 그림이 있어 돌릴 수 있는 가구
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,16 @@ def _parse_size(entry: dict, where: str) -> tuple[int, int] | None:
     return raw[0], raw[1]
 
 
+def _parse_sides(entry: dict, where: str) -> bool:
+    """sides: true 는 옆모습 그림이 있는 가구에만 둔다."""
+    sides = entry.get("sides", False)
+    if not isinstance(sides, bool):
+        raise SystemExit(f"{where}: sides 는 true·false 여야 해요.")
+    if sides and entry.get("slot") != FURNITURE_SLOT:
+        raise SystemExit(f"{where}: sides 는 가구에만 둬요.")
+    return sides
+
+
 def _parse_item(entry: object, where: str, season_ids: set[str]) -> Item:
     if not isinstance(entry, dict) or not entry.get("id") or not entry.get("label"):
         raise SystemExit(f"{where}: id·label 이 필요해요.")
@@ -139,7 +150,10 @@ def _parse_item(entry: object, where: str, season_ids: set[str]) -> Item:
         raise SystemExit(f"{where}: seasons.json 에 없는 시즌이에요 ({season!r}).")
     variants = _parse_variants(entry, where)
     size = _parse_size(entry, where)
-    return Item(str(entry["id"]), entry["slot"], str(entry["label"]), price, season, variants, size)
+    sides = _parse_sides(entry, where)
+    return Item(
+        str(entry["id"]), entry["slot"], str(entry["label"]), price, season, variants, size, sides
+    )
 
 
 def _parse_items(raw: object, seasons: tuple[Season, ...]) -> tuple[Item, ...]:

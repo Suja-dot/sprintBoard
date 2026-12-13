@@ -19,7 +19,20 @@ from src.projects import (
     require_member,
     require_participant,
 )
-from src.room_layout import Box, check_layout, free_spot, overlaps
+from src.room_spots import (  # noqa: F401 — decor_of·fill_positions·move_furniture·Move 를 다시 내보낸다
+    NOT_IN_ROOM_MSG,
+    ORDER,
+    Move,
+    decor_of,
+    fill_positions,
+    move_furniture,
+    place_spot,
+    row_of,
+    rows_of,
+    set_placed,
+    set_spot,
+    spot_for,
+)
 from src.shop import Item
 
 ONLY_ONE = ("floor", "wall", "rug")  # 교실마다 하나만 놓인다
@@ -28,11 +41,6 @@ MAX_ROOM_PETS = 8  # 한 화면에 그리는 동물 수 (교실·복도·매점 
 FULL_MSG = "하나를 넣어 두고 놓아 주세요."
 NOT_ROOM_ITEM_MSG = "교실 상품이 아니에요."
 CANNOT_CHANGE_MSG = "산 사람이나 담당자만 바꿀 수 있어요."
-NOT_IN_ROOM_MSG = "이 교실에 없는 물건이에요."
-NO_SPOT_MSG = "쉼터에 빈자리가 없어요. 다른 가구를 옮기거나 넣어 두세요."
-MOVED_MEANWHILE_MSG = "그사이 다른 사람이 가구를 옮겼어요. 다시 불러올게요."
-NOT_PLACED_FURNITURE_MSG = "놓여 있는 가구만 옮길 수 있어요."
-_ORDER = {entry.id: index for index, entry in enumerate(shop.catalog())}  # 데이터 파일 순서
 
 
 @dataclass(frozen=True)
@@ -66,86 +74,10 @@ def _room_entry(item_id: str) -> Item:
     return entry
 
 
-_ALL_ROWS_SQL = "SELECT * FROM room_items WHERE project_id = ?"
-_PLACED_ROWS_SQL = "SELECT * FROM room_items WHERE project_id = ? AND placed = 1"
-
-
-def _rows(conn: sqlite3.Connection, project_id: int, *, placed_only: bool) -> list[sqlite3.Row]:
-    """그 교실 물건 줄, 데이터 파일 순서. 데이터 파일에서 빠진 상품은 화면에 그릴 수 없어 뺀다."""
-    sql = _PLACED_ROWS_SQL if placed_only else _ALL_ROWS_SQL
-    rows = [row for row in conn.execute(sql, (project_id,)) if row["item_id"] in _ORDER]
-    return sorted(rows, key=lambda row: _ORDER[row["item_id"]])
-
-
-def _row(conn: sqlite3.Connection, project_id: int, item_id: str) -> sqlite3.Row | None:
-    return conn.execute(
-        "SELECT * FROM room_items WHERE project_id = ? AND item_id = ?", (project_id, item_id)
-    ).fetchone()
-
-
-def _set_placed(
-    conn: sqlite3.Connection, project_id: int, item_ids: list[str], placed: bool
-) -> None:
-    conn.executemany(
-        "UPDATE room_items SET placed = ? WHERE project_id = ? AND item_id = ?",
-        [(int(placed), project_id, item_id) for item_id in item_ids],
-    )
-
-
 def _make_room_for(conn: sqlite3.Connection, project_id: int, entry: Item) -> None:
     """entry 를 놓을 자리를 만든다: 같은 바닥재·벽지·러그 칸은 넣어 두고, 수가 넘으면 400."""
-    placed = [shop.item(row["item_id"]) for row in _rows(conn, project_id, placed_only=True)]
-    _set_placed(conn, project_id, to_put_away(placed, entry), placed=False)
-
-
-def _box(row: sqlite3.Row) -> Box:
-    width, depth = shop.item(row["item_id"]).size
-    return Box(row["pos_x"], row["pos_y"], width, depth)
-
-
-def _furniture_boxes(conn: sqlite3.Connection, project_id: int) -> dict[str, Box]:
-    """놓인 가구 중 자리가 있는 것: 상품 id → 칸 묶음."""
-    return {
-        row["item_id"]: _box(row)
-        for row in _rows(conn, project_id, placed_only=True)
-        if row["pos_x"] is not None and shop.item(row["item_id"]).size
-    }
-
-
-def _spot_for(conn: sqlite3.Connection, project_id: int, entry: Item) -> tuple[int, int] | None:
-    """가구를 놓을 빈자리 (8차 F87). 가구가 아니면 None."""
-    if entry.size is None:
-        return None
-    boxes = _furniture_boxes(conn, project_id)
-    taken = [box for item_id, box in boxes.items() if item_id != entry.id]
-    return free_spot(taken, entry.size)
-
-
-def _set_spot(
-    conn: sqlite3.Connection, project_id: int, item_id: str, spot: tuple[int, int] | None
-) -> None:
-    conn.execute(
-        "UPDATE room_items SET pos_x = ?, pos_y = ? WHERE project_id = ? AND item_id = ?",
-        (*(spot or (None, None)), project_id, item_id),
-    )
-
-
-def fill_positions(conn: sqlite3.Connection) -> None:
-    """판 15(8차 F87): 자리 없이 놓인 가구에 데이터 파일 순서로 빈자리를 준다.
-
-    자리가 없으면 넣어 둔다.
-    """
-    projects = conn.execute("SELECT DISTINCT project_id FROM room_items").fetchall()
-    for project in projects:
-        project_id = project["project_id"]
-        for row in _rows(conn, project_id, placed_only=True):
-            entry = shop.item(row["item_id"])
-            if entry.size is None or row["pos_x"] is not None:
-                continue
-            spot = _spot_for(conn, project_id, entry)
-            _set_spot(conn, project_id, entry.id, spot)
-            if spot is None:
-                _set_placed(conn, project_id, [entry.id], placed=False)
+    placed = [shop.item(row["item_id"]) for row in rows_of(conn, project_id, placed_only=True)]
+    set_placed(conn, project_id, to_put_away(placed, entry), placed=False)
 
 
 def buy_for_room(
@@ -156,12 +88,12 @@ def buy_for_room(
         require_participant(conn, user_id, order.project_id)
         entry = _room_entry(order.item_id)
         variant = shop.check_variant(entry, order.variant)
-        if _row(conn, order.project_id, entry.id):
+        if row_of(conn, order.project_id, entry.id):
             raise Conflict("이 교실에 이미 있어요.")
         paid = shop.charge(conn, user_id, entry, day, now)
         try:
             _make_room_for(conn, order.project_id, entry)
-            spot = _spot_for(conn, order.project_id, entry)
+            spot = spot_for(conn, order.project_id, entry)
             placed = entry.size is None or spot is not None  # 가구는 빈자리가 있어야 놓인다
         except ValidationError:
             spot, placed = None, False
@@ -213,7 +145,7 @@ def room_items(conn: sqlite3.Connection, viewer_id: int, project_id: int) -> dic
     """교실 꾸미기 창: 그 교실 물건 모두(넣어 둔 것 포함)와 내가 바꿀 수 있는지."""
     require_member(conn, viewer_id, project_id)
     manager = can_manage(conn, viewer_id, project_id)
-    rows = _rows(conn, project_id, placed_only=False)
+    rows = rows_of(conn, project_id, placed_only=False)
     return {
         "can_buy": is_participant(conn, viewer_id, project_id),
         "items": [_item_json(conn, row, viewer_id, manager) for row in rows],
@@ -228,8 +160,8 @@ def set_item(
         raise ValidationError("바꿀 것이 없어요.")
     with transaction(conn):
         require_member(conn, actor_id, project_id)
-        row = _row(conn, project_id, item_id)
-        if row is None or item_id not in _ORDER:
+        row = row_of(conn, project_id, item_id)
+        if row is None or item_id not in ORDER:
             raise NotFound(NOT_IN_ROOM_MSG)
         manager = can_manage(conn, actor_id, project_id)
         if not manager and row["bought_by"] != actor_id:
@@ -241,70 +173,14 @@ def set_item(
                 (shop.check_variant(entry, change.variant), project_id, item_id),
             )
         if change.placed and not row["placed"]:
-            _place(conn, project_id, entry)
+            _make_room_for(conn, project_id, entry)
+            place_spot(conn, project_id, entry)
         if change.placed is False:
-            _set_spot(conn, project_id, item_id, None)
+            set_spot(conn, project_id, item_id, None)
         if change.placed is not None:
-            _set_placed(conn, project_id, [item_id], placed=change.placed)
+            set_placed(conn, project_id, [item_id], placed=change.placed)
         bump_version(conn, project_id)
-        return _item_json(conn, _row(conn, project_id, item_id), actor_id, manager)
-
-
-def _place(conn: sqlite3.Connection, project_id: int, entry: Item) -> None:
-    """꺼내 놓기: 같은 칸 바닥재 등은 넣어 두고, 가구면 빈자리를 정한다(없으면 400)."""
-    _make_room_for(conn, project_id, entry)
-    if entry.size is None:
-        return
-    spot = _spot_for(conn, project_id, entry)
-    if spot is None:
-        raise ValidationError(NO_SPOT_MSG)
-    _set_spot(conn, project_id, entry.id, spot)
-
-
-def _decor_json(row: sqlite3.Row) -> dict:
-    entry = shop.item(row["item_id"])
-    piece = {"item_id": entry.id, "slot": entry.slot, "variant": row["variant"]}
-    if entry.size and row["pos_x"] is not None:
-        box = _box(row)
-        piece.update(x=box.x, y=box.y, w=box.w, d=box.d)
-    return piece
-
-
-def decor_of(conn: sqlite3.Connection, project_id: int) -> list[dict]:
-    """보드 응답의 놓인 것: [{item_id, slot, variant, (가구면) x, y, w, d}], 데이터 파일 순서."""
-    return [_decor_json(row) for row in _rows(conn, project_id, placed_only=True)]
-
-
-def _check_moves(moves: list[tuple[str, int, int]]) -> None:
-    if not moves:
-        raise ValidationError("옮긴 가구가 없어요.")
-    if len({item_id for item_id, _, _ in moves}) != len(moves):
-        raise ValidationError("같은 가구를 두 번 옮겼어요.")
-
-
-def move_furniture(
-    conn: sqlite3.Connection, actor_id: int, project_id: int, moves: list[tuple[str, int, int]]
-) -> list[dict]:
-    """쉼터 가구 옮기기(8차 F87): 교실 참여자 누구나, 옮긴 것을 한 번에. 바뀐 decor 를 돌려준다."""
-    _check_moves(moves)
-    with transaction(conn):
-        require_participant(conn, actor_id, project_id)
-        boxes = _furniture_boxes(conn, project_id)
-        moved: dict[str, Box] = {}
-        for item_id, x, y in moves:
-            if _row(conn, project_id, item_id) is None or item_id not in _ORDER:
-                raise NotFound(NOT_IN_ROOM_MSG)
-            if item_id not in boxes:
-                raise ValidationError(NOT_PLACED_FURNITURE_MSG)
-            moved[item_id] = Box(x, y, boxes[item_id].w, boxes[item_id].d)
-        check_layout({shop.item(item_id).label: box for item_id, box in moved.items()})
-        staying = [box for item_id, box in boxes.items() if item_id not in moved]
-        if any(overlaps(box, other) for box in moved.values() for other in staying):
-            raise Conflict(MOVED_MEANWHILE_MSG)
-        for item_id, box in moved.items():
-            _set_spot(conn, project_id, item_id, (box.x, box.y))
-        bump_version(conn, project_id)
-        return decor_of(conn, project_id)
+        return _item_json(conn, row_of(conn, project_id, item_id), actor_id, manager)
 
 
 def _my_rooms(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
@@ -345,7 +221,7 @@ def my_room_items(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     for project in rooms:
         mine = [
             row
-            for row in _rows(conn, project["id"], placed_only=False)
+            for row in rows_of(conn, project["id"], placed_only=False)
             if row["bought_by"] == user_id
         ]
         if mine:

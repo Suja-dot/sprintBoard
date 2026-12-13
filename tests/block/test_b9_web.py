@@ -1059,6 +1059,7 @@ def test_buy_room_item_for_a_classroom(app):
     board = member.get(f"/api/projects/{project_id}/board").get_json()
     assert board["decor"] == [
         {"item_id": "sofa", "slot": "furniture", "variant": None, "x": 0, "y": 0, "w": 7, "d": 3}
+        | {"facing": "front"}
     ]
     outsider = login(app.test_client(), "outsider")
     assert _room_buy(outsider, project_id).status_code == 403  # 코인보다 참여 여부가 먼저
@@ -1139,7 +1140,27 @@ def test_move_room_furniture_api(app):
     moved = member.put(url, headers=HEADERS, json=body)
     assert moved.status_code == 200
     sofa = {"item_id": "sofa", "slot": "furniture", "variant": None}
-    sofa.update(x=20, y=4, w=7, d=3)
+    sofa.update(x=20, y=4, w=7, d=3, facing="front")
     assert moved.get_json() == {"decor": [sofa]}
     board = member.get(f"/api/projects/{project_id}/board").get_json()
     assert board["decor"] == [sofa]
+
+
+def test_turn_room_furniture_api(app):
+    # 8차 3단계(F92): moves 줄의 facing — 글자가 아니면 400, 돌린 decor 가 보드에도
+    project_id = ids(app)["project"]
+    url = f"/api/projects/{project_id}/room/layout"
+    member = login(app.test_client(), "member")
+    _give_coins(app, ids(app)["member"], 500)
+    assert _room_buy(member, project_id).status_code == 200
+    bad = {"moves": [{"item_id": "sofa", "x": 20, "y": 2, "facing": 1}]}
+    assert member.put(url, headers=HEADERS, json=bad).status_code == 400
+    odd = {"moves": [{"item_id": "sofa", "x": 20, "y": 2, "facing": "back"}]}
+    assert member.put(url, headers=HEADERS, json=odd).status_code == 400
+    body = {"moves": [{"item_id": "sofa", "x": 20, "y": 2, "facing": "right"}]}
+    turned = member.put(url, headers=HEADERS, json=body)
+    assert turned.status_code == 200
+    sofa = {"item_id": "sofa", "slot": "furniture", "variant": None}
+    sofa.update(x=20, y=2, w=3, d=7, facing="right")
+    assert turned.get_json() == {"decor": [sofa]}
+    assert member.get(f"/api/projects/{project_id}/board").get_json()["decor"] == [sofa]

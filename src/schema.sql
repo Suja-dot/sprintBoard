@@ -254,5 +254,6 @@ CREATE TABLE IF NOT EXISTS room_items (
     placed     INTEGER NOT NULL DEFAULT 1 CHECK (placed IN (0, 1)),
     pos_x      INTEGER,  -- 판 15 (8차 F87): 쉼터 바닥 칸 자리, 놓인 가구만 (나머지 NULL)
     pos_y      INTEGER,
+    facing     TEXT NOT NULL DEFAULT 'front',  -- 8차 F92: front·right·left
     PRIMARY KEY (project_id, item_id)
 );

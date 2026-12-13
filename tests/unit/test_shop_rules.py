@@ -96,6 +96,8 @@ def test_catalog_file_is_valid():
         [{"id": "a", "slot": "cape", "label": "가", "price": 1}],
         [{"id": "a", "slot": "hat", "label": "가", "price": -1}],
         [{"id": "a", "slot": "hat", "label": "가", "price": 1, "season": "summer"}],
+        [{"id": "a", "slot": "hat", "label": "가", "price": 1, "sides": True}],
+        [{"id": "a", "slot": "furniture", "label": "가", "price": 1, "size": [2, 1], "sides": 1}],
         {"id": "a"},
     ],
 )

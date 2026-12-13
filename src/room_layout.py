@@ -11,6 +11,8 @@ from src.errors import ValidationError
 LOUNGE_COLS = 64
 LOUNGE_ROWS = 12
 AUTO_GAP = 1  # 빈자리를 저절로 고를 때 다른 가구와 띄우는 칸 (사이로 사람이 지나가게)
+FRONT = "front"
+FACINGS = (FRONT, "right", "left")  # 8차 F92: 앞모습, 옆모습(오른쪽 보기), 옆모습 거울(왼쪽 보기)
 OUTSIDE_MSG = "{name}이(가) 쉼터 바닥 밖으로 나가요."
 OVERLAP_MSG = "{first}와(과) {second}이(가) 겹쳐요."
 
@@ -36,6 +38,12 @@ def overlaps(first: Box, second: Box, gap: int = 0) -> bool:
         and first.y < second.y + second.d + gap
         and second.y < first.y + first.d + gap
     )
+
+
+def turned(size: tuple[int, int], facing: str) -> tuple[int, int]:
+    """방향에 따른 (너비, 깊이). 옆으로 돌리면 가로·세로가 바뀐다 (소파 7×3 → 3×7)."""
+    width, depth = size
+    return size if facing == FRONT else (depth, width)
 
 
 def inside(box: Box) -> bool:

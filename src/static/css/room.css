@@ -150,8 +150,11 @@
   display: none;
 }
 
+/* isolation: 가구 겹침 순서(--y + --d)는 가구끼리만 겨룬다. 없으면 아랫줄 가구가 사람 층(.wander, z 3)·동물 층보다
+   위로 올라와 앞에 선 사람이나 옆으로 돌린 소파에 앉은 사람을 덮는다 (8차 F92 화면 확인에서 찾음) */
 .lounge-floor {
   position: relative;
+  isolation: isolate;
   width: calc(var(--cols, 64) * 1rem);
   height: calc(var(--rows, 12) * 1rem);
   margin-inline: auto;
@@ -164,6 +167,11 @@
   z-index: calc(var(--y) + var(--d));
   line-height: 0;
   transform: translateY(-100%);
+}
+
+/* 옆으로 돌린 가구 (8차 F92): 그림은 오른쪽 보기 하나, 왼쪽 보기는 거울로 뒤집는다 */
+.lounge-piece.facing-left .room-art {
+  transform: scaleX(-1);
 }
 
 /* 옮기기 모드 (F87, lounge-edit.js): 칸 선, 고른 가구 점선, 놓을 수 없으면 빨간 픽셀 테두리 */
