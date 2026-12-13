@@ -12,6 +12,9 @@ const SPEED_REM_PER_S = 3.2;
 const TRAIL_GAP_REM = 0.8;
 const TRAIL_MIN_MS = 150;
 const TRAIL_MAX_MS = 400;
+// 재승인: 구간(stepTo)마다 타이머를 새로 켜면 짧은 구간엔 자국이 없고 꺾이는 곳 사이가 벌어져, 이만큼마다 발 자리를 보고
+// 사람마다 지난 자국 뒤 걸은 거리·시각(trailWalked)을 구간 너머로 이어 센다
+const TRAIL_TICK_MS = 50;
 const TRAIL_LIFE_MS = 700;
 const TRAIL_MAX = 10;
 // 흩날림 (rem): 발밑에서 걷는 반대쪽으로 BEHIND 뒤·LIFT 위에서 생겨, 뒤쪽으로 DRIFT 만큼 날린다. 옆으로는 조금씩 흔들린다
@@ -24,6 +27,7 @@ const TURN_DEG = 30;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const trailMarks = new WeakMap();  // 걷는 노드 → 지금 남아 있는 자국들
 const trailCounts = new WeakMap();  // 걷는 노드 → 지금까지 날린 자국 수 (둘에 하나 작게)
+const trailWalked = new WeakMap();  // 걷는 노드 → { walked: 지난 자국 뒤 걸은 px, lastAt: 지난 자국 시각 }
 
 // 걷는 방향에 맞는 모습: 옆으로 더 많이 가면 옆모습(왼쪽으로 가면 .face-left 로 뒤집는다),
 // 위로 가면 뒷모습, 아래로 가면 앞모습. 게걸음처럼 앞모습으로 옆으로 가지 않는다
@@ -130,10 +134,45 @@ function dropMark(node, kind, at, trail) {
   }, lifeMs);
 }
 
-// 걸은 거리 TRAIL_GAP_REM 마다 하나가 되는 간격(ms). speed 는 px/ms
-function trailEveryMs(speed) {
-  const everyMs = (TRAIL_GAP_REM * remPx()) / speed;
-  return Math.min(TRAIL_MAX_MS, Math.max(TRAIL_MIN_MS, everyMs));
+// 자국을 찍을 때: 지난 자국 뒤 MIN 이상 지났고, 걸은 거리가 GAP 이상이거나 MAX 이상 지났을 때
+function trailDue(state, now, gapPx) {
+  const since = now - state.lastAt;
+  if (since < TRAIL_MIN_MS) return false;
+  return state.walked >= gapPx || since >= TRAIL_MAX_MS;
+}
+
+// 잔상: 자국과 달리 정해진 간격(GHOST.everyMs)마다 베낀다
+function leaveGhosts(node, pointAt, dir) {
+  const options = { lifeMs: GHOST.lifeMs, max: GHOST.max };
+  const timer = setInterval(() => {
+    dropMark(node, GHOST_TRAIL, { point: pointAt(performance.now()), dir }, options);
+  }, GHOST.everyMs);
+  return () => clearInterval(timer);
+}
+
+// 흩날리는 자국: 틱마다 걸은 거리를 사람의 trailWalked 에 더해 가며 trailDue 일 때 찍는다
+function leaveDust(node, kind, pointAt, dir, from) {
+  const state = trailWalked.get(node) || { walked: 0, lastAt: performance.now() };
+  trailWalked.set(node, state);
+  const gapPx = TRAIL_GAP_REM * remPx();  // 틱마다 getComputedStyle 을 부르지 않게 구간 시작에 한 번
+  let last = from;
+  const walkTo = (point) => {
+    state.walked += Math.hypot(point.x - last.x, point.y - last.y);
+    last = point;
+  };
+  const timer = setInterval(() => {
+    const now = performance.now();
+    const point = pointAt(now);
+    walkTo(point);
+    if (!trailDue(state, now, gapPx)) return;
+    dropMark(node, kind, { point, dir }, {});
+    state.walked = 0;
+    state.lastAt = now;
+  }, TRAIL_TICK_MS);
+  return () => {
+    clearInterval(timer);
+    walkTo(pointAt(performance.now()));  // 마지막 틱 뒤에 걸은 몫도 다음 구간으로 넘긴다
+  };
 }
 
 // 입은 걸음 자국(캐릭터 SVG 의 data-trail)이 있으면 걷는 동안 지나간 자리에 찍는다. 멈추는 함수를 돌려준다
@@ -143,15 +182,13 @@ function leaveTrail(node, path, duration) {
   const { from, to } = path;
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
-  const ghost = kind === GHOST_TRAIL;
-  const options = ghost ? { lifeMs: GHOST.lifeMs, max: GHOST.max } : {};
   const started = performance.now();
-  const timer = setInterval(() => {
-    const progress = Math.min(1, (performance.now() - started) / duration);
-    const point = { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress };
-    dropMark(node, kind, { point, dir }, options);
-  }, ghost ? GHOST.everyMs : trailEveryMs(length / duration));
-  return () => clearInterval(timer);
+  const pointAt = (now) => {
+    const progress = Math.min(1, (now - started) / duration);
+    return { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress };
+  };
+  if (kind === GHOST_TRAIL) return leaveGhosts(node, pointAt, dir);
+  return leaveDust(node, kind, pointAt, dir, from);
 }
 
 // from → to 로 걷는다. 끝나면 true, 중간에 취소되면 false. 자국은 어디서나(매점 미리보기도, 7차 추가 F75) 같은 값

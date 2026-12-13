@@ -79,14 +79,23 @@ def test_walk_flings_marks_behind_the_walker():
 
 
 def test_trail_spacing_follows_distance_walked():
-    """7차 추가 2 F77: 고정 시간 대신 걸은 거리마다, 0.15~0.4초로 묶는다. 잔상은 제 간격 그대로."""
+    """7차 추가 2 F77: 걸은 거리마다(0.15~0.4초), 짧은 구간을 넘어 사람마다 이어 센다."""
     walk = read(JS_DIR / "walk.js")
-    assert "TRAIL_EVERY_MS" not in walk
-    every = walk[walk.index("function trailEveryMs(speed) {") :]
-    every = every[: every.index("\n}\n")]
-    assert "(TRAIL_GAP_REM * remPx()) / speed" in every
-    assert "Math.min(TRAIL_MAX_MS, Math.max(TRAIL_MIN_MS, everyMs))" in every
-    assert "ghost ? GHOST.everyMs : trailEveryMs(length / duration)" in walk
+    assert "TRAIL_EVERY_MS" not in walk and "trailEveryMs" not in walk
+    assert "const TRAIL_TICK_MS = 50;" in walk
+    assert "const trailWalked = new WeakMap();" in walk
+    due = walk[walk.index("function trailDue(state, now, gapPx) {") :]
+    due = due[: due.index("\n}\n")]
+    assert "if (since < TRAIL_MIN_MS) return false;" in due
+    assert "state.walked >= gapPx || since >= TRAIL_MAX_MS" in due
+    dust = walk[walk.index("function leaveDust(") :]
+    dust = dust[: dust.index("\n}\n")]
+    assert "trailWalked.get(node)" in dust and "}, TRAIL_TICK_MS);" in dust
+    assert "const gapPx = TRAIL_GAP_REM * remPx();" in dust
+    assert "state.walked = 0;" in dust
+    assert "walkTo(pointAt(performance.now()));" in dust  # 멈출 때 남은 몫도 넘긴다
+    assert "}, GHOST.everyMs);" in walk  # 잔상은 제 간격 그대로
+
 
 def test_afterimage_is_an_own_color_copy_sliding_back():
     """7차 추가 F76: 제 색 그대로 지나간 자리에, 넷까지 0.44초, 뒤로 밀리며 옅어진다."""
