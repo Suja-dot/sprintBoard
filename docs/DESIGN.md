@@ -404,6 +404,8 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - `pets_in_room(conn, project_id) -> list[{owner_id, item_id, variant}]` — 승인된 참여자들의 `inventory` 동물을 사람(참여 순)마다 산 순서로 줄 세운 뒤 **돌아가며 하나씩** 골라 `MAX_ROOM_PETS = 8` 마리까지. 순수 부분 `round_robin(groups, limit)` 은 따로 시험한다.
   - 보드 응답(B6 `board_view`)이 `decor` 옆에 `pets` 로 싣는다. 동물을 사거나 털색을 바꾸면 내가 참여한 모든 교실의 `bump_version`(다른 사람 화면에 3초 안에).
 
+- (2026-12-13 6차 추가, F71) `my_room_items(conn, user_id) -> list[dict]` — 내가 승인된 참여자인 교실마다 **내가 산** `room_items` 줄(넣어 둔 것 포함)을 `[{project_id, project_name, items: [room_items 의 한 줄 모양(_item_json)]}]` 로, 교실 id 순·물건은 데이터 파일 순. 물건이 없는 교실은 뺀다. `can_manage` 는 그 교실 권한대로(산 사람이라 늘 참).
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
@@ -436,6 +438,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | PUT `/api/me/character {look}` (바뀜: 예전 `{preset_key, colors, accessory}` 대신) · PUT `/api/me/desk {desk}` · GET `/api/me` 에 `owned`·`look_catalog` | 바탕·옷장·책상 (F34·F37·F38) |
   | (2026-12-10 3단계) POST `/api/shop/buy {item_id, project_id?, variant?}` — 교실 칸 상품이면 `project_id` 필수(B21), 아니면 지금처럼(B20). GET `/api/shop` 에 `rooms`·`in_rooms`(B21 `shelf_rooms`) | 교실 상품 사기 (F40) |
   | GET `/api/projects/<id>/room` → `room_items` · PATCH `/api/projects/<id>/room/<item_id> {placed?, variant?}` | 교실 꾸미기 창 (F40) |
+  | GET `/api/me/room-items` → `{rooms: my_room_items}` (로그인 필요, 2026-12-13 F71) | 내 교실 물건 |
   | 보드 응답에 `decor: [{item_id, slot, variant}]` | 교실에 놓인 것 (F41~F44) |
   | (2026-12-11 4차) POST `/api/shop/buy {item_id, variant?}` — 동물은 `variant` 필수, `project_id` 는 교실 칸(가구·바닥·벽·러그)만 · PATCH `/api/me/pets/<item_id> {variant}` · GET `/api/me` 에 `pets` | 애완동물 사기·털색 (F54) |
   | 보드 응답에 `pets: [{owner_id, item_id, variant}]`·`trash_emptied_at` | 따라온 동물·청소부 (F54·F47) |
@@ -536,6 +539,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 피규어·인형(F67, `look-art.js`): `DESK_ITEMS` 의 `figure_cat`·`figure_duck`·`topper_cat` 지도를 다시 그린다(가로 8~10칸). 피규어 둘은 맨 아래 두 줄이 받침대(`K` 밝은 회색 윗면 + `D` 어두운 옆면), 몸에 밝은 면 한 줄. 새 색이 필요하면 `ART_COLORS` 에 글자를 더한다(지금 글자와 겹치지 않게).
   - 사기 창(F68, `shop.js`): `fillBuy` 의 `#buy-left` 를 막힘 안내가 없으면 `내 코인 ${coins}` 로, 모자라면 `#buy-ok` 의 글을 `코인이 모자라요`(아니면 `사기`)로 바꾸고 disabled. 산 뒤(`buy()`)의 '○코인에 샀어요!' 는 그대로.
   - 내 정보 한 장(F69, `account.html`·`account.js`·`base.css`·`office.html`): 카드 하나에 `<dl class="account-rows">` — 줄마다 `dt`(이름표)·`dd`(값)·연필 단추(`button.edit-pencil`, 안에 8×8 도트 연필 `<svg>`, `aria-label="이름 고치기"` 등, `aria-expanded`). 연필을 누르면 그 줄 아래 숨겨 둔 `<form>`(지금 쓰는 name·password·email 폼과 입력 id 그대로)이 열리고 값 줄은 숨는다. 다른 줄을 열면 열린 줄은 닫히고 입력은 비운다. `취소`·Esc 로 닫는다. 저장하면 지금 API(`PUT /api/me/name`·`/password`·`/email`) 그대로 부르고, 값 줄을 새 값으로 바꾼 뒤 닫는다. 오류는 그 폼 안 `.error-text`. AI 키 카드(`#ai-key`)와 `account.js` 의 키 함수들을 지운다(서버 API 는 남김, 미정 51). `office.html` 의 `#organize-key-hint`·`#minutes-key-hint` 는 링크 없이 'AI 정리를 쓸 수 없어 한 줄을 할 일 하나로 나눠요' 같은 글로.
+- (2026-12-13 6차 추가)
+  - 모니터 위 장식 자리(F70, `desk-view.js`·`character.js`·`look-art.js`·`office.css`): `desk-view.js` 에 `TOPPER_PLACES = {topper_notes: "side", topper_lights: "span"}`(나머지 `corner`). `monitorSlot` 이 장식에 `topper-<자리>` 클래스를 단다. `side` 는 모니터 위쪽 한 칸 아래에서 오른쪽 테두리에 반쯤 걸치게(`top`·`right` 음수, `bottom` 없음), 2대면 오른쪽 모니터의 오른쪽 끝. `span` 은 `left: 0` 부터 모니터 너비 전체, 맨 윗줄(전선)이 모니터 윗변 테두리와 겹치게. 꼬마전구 그림은 `look-art.js` 의 4칸 무늬 `SPAN_ITEMS.topper_lights`(전선이 전구 사이에서 늘어지는 3줄)와 두 깜박 프레임 무늬를 `drawDeskItem(itemId, { span })` 이 `span` 칸까지 되풀이해 그린다 — `span` 은 `desk-view.js` 가 `MONITORS[종류].rows[0].length` 로 넘기고, 진열대·고르기 칸·사기 창처럼 모니터가 없으면 12칸. 포스트잇은 노랑·분홍 두 장 지도로 다시 그린다. 높이 표(미정 50)의 포스트잇 3·꼬마전구 3(= 줄 수라 모니터와 같은 칸 크기).
+  - 내 교실 물건(F71, `me.html`·`me.js`·`room-view.js`·`decor.js`·`office.js`·`shop-room.js`): `me.html` 탭 다섯째 `교실`(`#tab-room`·`#panel-room`), 이 탭에서는 미리보기·저장 단추를 숨긴다(애완동물 탭처럼). `me.js` 는 탭을 처음 열 때 `GET /api/me/room-items` 를 받아 교실마다 `<section>`(교실 이름 + `교실 꾸미기에서 모두 보기` 링크 `/p/<id>?decor=1`)과 물건 줄을 그린다. 물건 한 줄(그림·이름·산 사람·날짜·놓임/넣어 둠·단추)은 `decor.js` 의 줄 그리기와 넣어 두기 요청을 `room-view.js` 의 `decorRow(item, onToggle)`·`toggleRoomItem(projectId, item)` 로 옮겨 둘이 함께 쓴다. `decor.js` 는 주소에 `decor=1` 이 있으면 보드를 받은 뒤 꾸미기 창을 연다. 매점 교실 상품을 산 뒤 보이는 링크(`#buy-visit`)는 지금처럼 그 교실로 간다.
+  - (F66 구현 때 정한 것, 리뷰 권고로 적음) 책상 물건 자리 — 스탠드가 모니터만큼 커져 먹을 것 칸을 왼쪽에서 오른쪽 묶음으로(`DESK_SIDES = {left: [lamp, deco], right: [food, drink, figure]}`). 진열대 카드 `.shelf-art :is(.monitor, .desk-item)` 는 쓰이지 않던 너비 규칙 대신 `max-height: 3.6em`(세로로 긴 그림이 이름을 덮지 않게).
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -699,6 +706,8 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | F67 피규어·인형 다시 그리기 | B10 |
 | F68 사기 창 코인 | B10 |
 | F69 내 정보 한 장 | B10 |
+| F70 포스트잇·꼬마전구 자리 | B10 |
+| F71 내 교실 물건 보기 | B21, B9, B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -771,12 +780,17 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 | Block | B10 frontend | `tests/block/test_b10_frontend.py` | (더함) shop.html 에 `#sale-note`·`#shop-stand` 없음·아주머니와 매대가 `.shop-window` 안·설비 셋, shop.js 에 할인 개수 글 없음·`shelfOrder`, 진열대 고른 탭에 옆줄 그림자 없음, `.desk-item` 이 `--item-cell`, 새 상품·topper id 가 그림 표에, `NO_DESK` 의 topper, `stepTo` 의 trail 선택값·`.trail-stage .trail-mark`, `head-tilt` 에 `var(--px)` 없음, 눈사람이 계단 칸 밖으로 걸치는 규칙 없음, 새 움직임의 reduced-motion |
 | Block | B10 frontend (6차) | `tests/block/test_b10_round6.py` (새) | 높이 표에 `DESK_ITEMS` 의 모든 id·스탠드 ≥ 11·`drawDeskItem` 이 `--item-scale` 을 닮·office.css 에 `--item-cell`·`--topper-cell` 없음, 피규어 둘의 받침대 줄·세 그림 줄 길이 고름, shop.js 에 `남아요` 없고 `내 코인`·`코인이 모자라요`, account.html 카드 하나·`#ai-key` 없음·연필 단추 셋(aria-label)·account.js 에 `/api/me/ai-key` 없음, office.html 에 `#ai-key` 링크 없음 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5_desk.py` | (바꿈) AI 키 화면 시험(account 에 `#ai-key` 있음)은 F69 로 '없음'으로, F61 의 `--item-cell` 시험은 F66 의 높이 표 시험으로 |
+| Block | B21 room (6차 추가) | `tests/block/test_b21_room.py` | (더함) my_room_items: 내가 산 것만(같은 교실의 남이 산 것 X)·넣어 둔 것 포함·교실별 묶음·나간 교실 X·물건 없는 교실 X |
+| Block | B9 web (6차 추가) | `tests/block/test_b9_web.py` | (더함) GET `/api/me/room-items` 로그인 없으면 401·응답 모양 |
+| Block | B10 frontend (6차 추가) | `tests/block/test_b10_round6.py` | (더함) 장식 자리 표(notes side·lights span), `drawDeskItem` span 되풀이, office.css `.topper-side`·`.topper-span`, me.html `#tab-room`·`#panel-room`, me.js `/api/me/room-items`, decor.js `decor=1`, room-view.js `decorRow`·`toggleRoomItem` 을 decor.js·me.js 가 씀 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
 - 6차 화면 확인(Playwright, PROGRESS.md 에 기록): 물건을 다 놓은 책상(모니터 1대·2대) 1440·390, 피규어·인형 확대, 사기 창(살 수 있음·모자람), 내 정보 1440·390(보기·한 줄 고치기·틀린 비밀번호 오류).
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **꼬마전구 그림 하나를 모니터 너비로 늘이기(CSS 비율 무시)** (6차 F70): 도트가 가로로 퍼져 뭉개진다. 4칸 무늬를 모니터 칸 수만큼 되풀이해 그리는 쪽을 택했다.
+- **내 교실 물건을 매점 `교실` 칸에 '가짐' 표시로만** (6차 F71): 교실 상품은 교실마다 또 살 수 있어 '가짐' 이 맞지 않고, 놓임/넣어 둠과 넣어 두기를 할 곳이 없다. 내 캐릭터의 탭으로 모았다.
 - **책상 물건을 다시 일괄 비율로(60% → 80%)** (6차 F66): 컵은 맞아도 스탠드·트리는 여전히 작다. 물건마다 실제 높이가 달라 표로 정하는 쪽을 택했다.
 - **내 정보를 모달 창으로 고치기** (6차 F69): 창을 하나 더 열면 '복잡하다'는 느낌이 남는다. 줄 안에서 바로 고치는 쪽이 짧다.
 - **눈사람을 문보다 앞(z-index 위)에 그리기** (5차 F57): 겹침은 그대로 남고 문 손잡이·창을 가린다. 계단 칸을 넓혀 자리를 주는 쪽을 택했다.
