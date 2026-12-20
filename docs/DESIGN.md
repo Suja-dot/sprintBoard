@@ -82,6 +82,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 의존: 없음
 - (2026-12-11 4차) `SCHEMA_VERSION = 14`: `inventory.variant TEXT`, `hall_presence.place`·`browsing` 칸을 더하고(`ALTER TABLE`), `room_items` 의 동물 줄을 `INSERT OR IGNORE INTO inventory(user_id=bought_by, item_id, variant, price_paid, bought_at)` 로 옮긴 뒤 지운다(같은 사람·같은 동물이 둘이면 먼저 산 것). 한 트랜잭션.
 - (2026-12-13 8차 2단계, F87) `SCHEMA_VERSION = 15`: `room_items.pos_x INTEGER`·`pos_y INTEGER`(NULL = 자리 없음)를 더하고(`ALTER TABLE`), 교실마다 놓인 가구 줄을 데이터 파일 순서로 B21 `free_spot` 에 넣어 자리를 채운다(자리가 없으면 넣어 둔 것으로 — 8개 상한이라 64×12 바닥에서는 생기지 않지만 규칙으로 둔다). 바닥재·벽지·러그·넣어 둔 가구는 NULL. 한 트랜잭션.
+- (2026-12-21 9차, F93·F94·F97·F99) `SCHEMA_VERSION = 17`, 한 트랜잭션:
+  - `coin_ledger.reason` 에 `'attendance'`·`'sprint_grade'` 를 더하고 칸 `ref TEXT`(출석은 날짜 `YYYY-MM-DD`, 성적은 `sprint:<id>`)를 더한다. CHECK 를 바꾸므로 판 12 처럼 `_set_aside_ledger`/`_restore_ledger` 로 표를 새로 만들어 옮긴다(있던 줄 그대로). 부분 UNIQUE `idx_coin_ledger_ref ON coin_ledger(user_id, reason, ref) WHERE ref IS NOT NULL`.
+  - 새 표 `sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INT, total INT, settled_at)` — 굳힌 성적(F93).
+  - `memos.stack INTEGER NOT NULL DEFAULT 0`(판 올릴 때 `stack = id` 로 채워 예전 순서 그대로, F97).
+  - 새 표 `idea_items`(F99, 4. 데이터 참고).
 - (2026-12-13 8차 3단계, F92) `SCHEMA_VERSION = 16`: `room_items.facing TEXT NOT NULL DEFAULT 'front'`(`front`·`right`·`left`)를 더한다(`ALTER TABLE`, 있던 줄은 모두 앞모습). 한 트랜잭션.
 
 ### B3. accounts
@@ -159,6 +164,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   dday_label(end_date, today) -> str                               # "D-8" | "D-DAY" | "D+2"
   ```
 - 의존: B2, B4(require_owner), B6(carry_over)
+- (2026-12-21 9차, F98) `sprint_json` 에 `end_editable: bool`(= `is_last`, `update_end_date` 가 받아 주는 스프린트와 같은 규칙)을 더한다. `editable`(보드를 바꿀 수 있나)은 그대로 — 둘은 다른 뜻이라 섞지 않는다. 관리 화면은 `end_editable` 로만 종료일 칸을 그린다(B10).
 
 ### B6. board
 - 책임: 포스트잇 등록·수정·이동(상태·우선순위·담당자·완료 결과)·버리기·되살리기·이월, 이력 기록, 보드 묶음·진행률·참여자 working 상태, 보드 버전
@@ -252,6 +258,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 변경마다 같은 트랜잭션에서 `projects.board_version+1` (폴링으로 다른 사람 화면에 반영)
 - 뗀 메모는 지우지 않고 `removed_at`·`removed_by` 를 채워 목록에서 뺀다(누가 뗐는지 추적, 화면에는 안 보임)
 - 의존: B2, B4(require_member·require_owner)
+- (2026-12-21 9차, F97) 쌓는 순서: `memos.stack`. `post_memo` 와 `move_memo` 가 같은 트랜잭션에서 `stack = (그 교실 살아 있는 메모의 최대 stack) + 1` 로 둔다. `list_memos` 는 `stack, id` 오름차순(뒤에 오는 것이 위) — 응답 모양은 그대로, 순서만. 화면은 받은 순서대로 그린다(B10 `placeMemos` 의 번호순 정렬을 뺀다).
 
 ### B12. report
 - 책임: 스프린트 정리 보고서 데이터 만들기(이전 스프린트 비교·분류·미완료·참여자별), 선택적으로 LLM 총평
@@ -384,6 +391,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - (2026-12-13 7차, F72) 데이터 파일의 자국 이름 셋만 바꾼다: `footprints` → `흙먼지`, `snow_steps` → `눈가루`, `puddles` → `물방울`(미정 53). id·값·시즌·가진 것은 그대로.
 - (2026-12-13 8차 3단계, F92) 데이터 파일 가구 줄에 `sides: true`(옆모습 그림이 있어 돌릴 수 있음, 미정 62 의 4종) — `Item.sides: bool`(기본 false). 가구가 아닌 줄에 있으면 시작할 때 SystemExit(지금 `size` 검사처럼).
 
+- (2026-12-21 9차, F95) 할인을 진열대 칸마다:
+  - `SALE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...]` — 진열대 칸 7개와 거기 드는 slot: `outfit`·`hat`·`effect`·`trail` 은 각자, `desk` = `DESK_SLOTS`, `pet` = `PET_SLOTS`, `room` = `ROOM_SLOTS`. 화면의 칸(`shop.js` `SHELF_TABS`)과 같은 묶음이며, 모든 slot 이 정확히 한 묶음에 드는지 시작할 때 검사한다(빠지면 SystemExit, 지금 데이터 검사처럼).
+  - `daily_sales(day, items)` 는 묶음마다 지금과 같은 방식(진열 중·가격 > 0 인 그 묶음 상품을 `sha256(day|group|id)` 로 줄 세워 앞에서 `2 + sha256(day|group)[0] % 2` 개, 상품이 그보다 적으면 있는 만큼)으로 골라 합친다. 할인율 고르기·`sale_price`·`charge` 는 그대로. 공개 인터페이스(이름·돌려주는 모양 `{item_id: percent}`)는 그대로.
+- (2026-12-21 9차, F96) API 는 그대로(`owned` 가 이미 있음). 화면만 바뀐다(B10).
+
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
 - 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
 - 위치: `src/room.py`
@@ -433,6 +445,54 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - `decor_of` 의 가구 줄에 `facing` 을 더하고 `w`·`d` 는 돌린 크기로 싣는다. 판 15 → 16 이주의 `fill_positions` 는 바뀌지 않는다(모두 앞).
   - 모듈 나누기: 8차 2단계에서 room.py 가 387줄로 '300줄을 넘지 않게'를 넘었으므로, 자리·방향을 다루는 DB 함수(`_box`·`_furniture_boxes`·`_spot_for`·`_set_spot`·`fill_positions`·`_place` 의 자리 부분·`move_furniture`)를 **`src/room_spots.py`**(B21 안, 새 파일)로 옮긴다. 공개 이름은 `room.move_furniture`·`room.fill_positions` 로 그대로 다시 내보내 B2·B9·시험의 import 를 바꾸지 않는다.
 
+### B22. ideas (2026-12-21 9차, F99)
+- 책임: 교실마다 하나인 아이디어판의 선·글 상자 쓰기·옮기기·고치기·지우기·모두 지우기, 입력 검사
+- 위치: `src/ideas.py`(규칙·DB), `src/routes/ideas_api.py`(API)
+- 공개 인터페이스:
+  ```
+  BOARD_W, BOARD_H = 1600, 900            # 판 좌표 (16:9), 화면은 너비에 맞춰 줄인다
+  PEN_COLORS = ("ink", "red", "blue", "green", "orange", "purple")   # 화면 팔레트 토큰 이름
+  PEN_SIZES = (4, 10)                     # 가늘게·굵게 (판 좌표)
+  MAX_POINTS = 500                        # 선 하나의 점 수 (화면이 넘으면 나눠 보낸다)
+  MAX_TEXT_LEN = 100
+  MAX_ITEMS = 2000                        # 교실마다 살아 있는 것
+  check_stroke(points, color, size) -> list[list[int]]   # 점 2~MAX_POINTS 개, 정수 좌표 0~BOARD_W × 0~BOARD_H, 색·굵기 목록 안. 아니면 ValidationError
+  check_text(text) -> str                                 # 앞뒤 공백 뺀 1~100자
+  list_items(conn, actor_id, project_id) -> list[IdeaView]          # 살아 있는 것, id 오름차순(뒤가 위). require_member(관리자는 보기)
+  add_stroke(conn, actor_id, project_id, stroke: StrokeDraft) -> IdeaView
+  add_text(conn, actor_id, project_id, note: TextDraft) -> IdeaView   # TextDraft(text, x, y, color)
+  edit_text(conn, actor_id, item_id, text=None, x=None, y=None) -> IdeaView   # 글 상자만, 선이면 ValidationError
+  erase(conn, actor_id, item_ids: list[int]) -> int      # 지운 수. 누구 것이든(참여자), 이미 지운 것은 건너뜀, 한 번에 200개까지
+  clear_board(conn, actor_id, project_id) -> int          # 담당자·관리자만(require_owner), 아니면 PermissionDenied
+  IdeaView = {id, kind: "stroke"|"text", color, size?, points?, text?, x?, y?, mine: bool}
+  ```
+- 쓰기는 승인된 참여자만(`require_member` + 관리자는 참여하지 않은 교실이면 PermissionDenied '보기만 할 수 있어요'), 지운 것은 `removed_at`·`removed_by` 만 채우고 남긴다(메모·쓰레기통처럼), 살아 있는 것이 `MAX_ITEMS` 면 ValidationError '아이디어판이 꽉 찼어요. 조금 지운 뒤 써 주세요.'
+- 바꿀 때마다 같은 트랜잭션에서 `projects.board_version + 1`(폴링이 그대로 알아챈다). 작성자 이름은 응답에 넣지 않는다(`mine` 만) — 판은 함께 쓰는 낙서장이라.
+- 의존: B2, B4(require_member·require_owner·bump_version)
+
+### B23. rewards (2026-12-21 9차, F93·F94)
+- 책임: 화면을 열 때 한 번 부르는 '들어왔어요'(check-in) — 출석 코인, 끝난 스프린트 성적 굳히기와 보상
+- 위치: `src/rewards.py`. 장부 쓰기는 B15 `coins` 에 함수를 더한다.
+- 공개 인터페이스:
+  ```
+  GRADE_COINS = {"A+": 10, "A": 8, "B+": 7, "B": 6, "C+": 5, "C": 4, "D": 2, "F": 0}   # 미정 64
+  ATTENDANCE_COINS = 1
+  REWARD_FROM = date(2026, 12, 21)        # 이 날 이전에 끝난 스프린트는 주지 않음 (미정 66)
+  check_in(conn, user_id, today, now) -> list[Gain]
+      # 1) 출석: coins.award_once(user, 'attendance', ref=today, 1) — 하루 한 번
+      # 2) 성적: 내가 완료자(completed_by)인 셈에 드는 일이 있는 스프린트 중 end_date < today 이고
+      #    end_date >= REWARD_FROM 인 것마다 settle(sprint) 로 성적을 굳히고, GRADE_COINS[grade] > 0 이면
+      #    coins.award_once(user, 'sprint_grade', ref=f"sprint:{id}", amount)
+      # Gain = {kind: "attendance"} | {kind: "sprint_grade", room, sprint_number, grade}, 모두 amount 포함
+      # 새로 들어간 장부 줄만 돌려준다 (이미 받았으면 빈 목록)
+  settle(conn, sprint_id, now) -> SprintResult   # sprint_results 에 없으면 지금 진행률(board_rules.progress)과
+      # report.grade_of 로 만들어 넣고(INSERT OR IGNORE — 동시에 둘이 열어도 하나), 있으면 그대로 돌려준다
+  ```
+- B15 `coins` 에 더함: `award_once(conn, user_id, reason, ref, amount, at) -> bool` — `INSERT OR IGNORE`(부분 UNIQUE `user_id, reason, ref`), 들어갔으면 True.
+- 비활성 계정은 로그인이 안 되므로 따로 막지 않는다. 내보내진 사람도 완료한 스프린트가 있으면 받는다(교실이 아니라 완료한 일 기준).
+- 성적을 굳힌 뒤 종료일을 늦춰도 결과·코인은 그대로(굳힌 줄을 지우지 않는다). 교실을 없애면 sprint_results 는 CASCADE 로 지워지고 장부 줄은 남는다(코인처럼).
+- 의존: B2, B5(스프린트 조회), B6(`board.sprint_tasks`, `board_rules.is_counted`·`progress`), B12(`report.grade_of`), B15
+
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
@@ -468,6 +528,9 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   | GET `/api/me/room-items` → `{rooms: my_room_items}` (로그인 필요, 2026-12-13 F71) | 내 교실 물건 |
   | (2026-12-13 8차 2단계) PUT `/api/projects/<id>/room/layout {moves: [{item_id, x, y}]}` → `{decor}` (B21 `move_furniture`, 로그인·CSRF, x·y 는 정수만) · 보드 응답 `decor` 의 가구에 `x, y, w, d` | 쉼터 가구 옮기기 (F87) |
   | (2026-12-13 8차 3단계) 같은 PUT 의 moves 줄에 `facing?`(`front`·`right`·`left`, 글자가 아니면 400) · 보드 응답 decor 가구에 `facing` | 가구 돌리기 (F92) |
+  | (2026-12-21 9차) POST `/api/me/check-in {}` → `{coins, gains: [Gain]}` (B23, 로그인·CSRF). 모든 화면의 `initTopbar` 가 한 번 부른다 | 출석·성적 보상 (F93·F94) |
+  | (2026-12-21 9차) 스프린트 응답(`board.sprints[]`·PATCH 응답)에 `end_editable` | 종료일 칸 (F98) |
+  | (2026-12-21 9차) GET `/api/projects/<id>/ideas` → `{items, can_write, can_clear}` · POST `/api/projects/<id>/ideas {kind: "stroke", points, color, size}` 또는 `{kind: "text", text, x, y, color}` → `{item}` (201) · PATCH `/api/ideas/<id> {text?, x?, y?}` → `{item}` · POST `/api/projects/<id>/ideas/erase {ids: [..]}` → `{erased}` · POST `/api/projects/<id>/ideas/clear {}` → `{erased}` (모두 로그인·CSRF, 400·403·404 는 지금 오류 모양) | 아이디어판 (F99) |
   | 보드 응답에 `decor: [{item_id, slot, variant}]` | 교실에 놓인 것 (F41~F44) |
   | (2026-12-11 4차) POST `/api/shop/buy {item_id, variant?}` — 동물은 `variant` 필수, `project_id` 는 교실 칸(가구·바닥·벽·러그)만 · PATCH `/api/me/pets/<item_id> {variant}` · GET `/api/me` 에 `pets` | 애완동물 사기·털색 (F54) |
   | 보드 응답에 `pets: [{owner_id, item_id, variant}]`·`trash_emptied_at` | 따라온 동물·청소부 (F54·F47) |
@@ -477,6 +540,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 실행: `run.py` 가 waitress 로 `0.0.0.0` 이 아닌 `127.0.0.1:5006` 에 띄운다(외부는 터널로만).
 - 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19, B20, B21
 - 위치 더함: `src/routes/room_api.py`(교실 꾸미기 창 API)
+- (2026-12-21 9차) 위치 더함: `src/routes/ideas_api.py`(B22). check-in 은 `account_api.py` 에. 의존에 B22·B23 을 더한다.
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -616,6 +680,14 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 쉼터(`lounge.js`): 보드 decor 의 `facing`·돌린 `w`·`d` 로 놓는다(그 밖은 그대로). 자리를 재는 `useSpots(piece, art, ok)` 가 옆모습이면 `side` 의 점을 쓰고, 왼쪽 보기는 x 를 거울로(그림 너비 − 1 − x). 앉는 사람이 내려서는 칸은 보는 쪽 옆 칸(같은 줄), 막혔으면 그 자리는 뺀다.
   - 쓰기(`wander.js`): `USES` 의 소파·안락의자·피아노에 옆모습일 때의 값 `sideways: { pose: "sitting-side", seats? }` — 보는 방향(`facing`)으로 `left` 를 정한다(소파·안락의자는 보는 쪽, 피아노는 건반 쪽을 봄). TV 는 그대로(쓰는 사람 없음, 소파·안락의자에 앉으면 켜짐). 고양이(`pets.js`)는 옆모습 `perches` 로 올라간다.
   - 옮기기 모드(`lounge-edit.js`·`office.html`): 띠에 `돌리기` 단추(`#lounge-edit-turn`, 44px, 고른 가구가 돌릴 수 있을 때만 켜짐, `aria-label="<이름> 돌리기"`)와 `R` 키. 앞 → 오른쪽 → 왼쪽 → 앞. 그 자리(왼쪽 위 칸 그대로)에서 돌린 크기가 `fits` 하지 않으면 돌리지 않고 띠 오류 칸에 '여기서는 돌릴 수 없어요. 빈 곳으로 옮긴 뒤 돌려 주세요.'. 돌릴 때는 그 노드의 그림만 바꿔 그린다(`drawFurniture` 다시). 저장은 자리나 방향이 바뀐 것만 `{item_id, x, y, facing}`. 가구 `aria-label` 에 방향을 더한다('소파 옮기기, 오른쪽 보기, 가로 3 세로 2').
+- (2026-12-21 9차) F93~F99.
+  - 출석·성적 알림(F93·F94, `api.js`): `initTopbar` 가 `/api/me` 와 함께 `POST /api/me/check-in` 을 한 번 부르고, 받은 `gains` 마다 알림 — '출석 +1', '스프린트 2 성적 A · 코인 +8'(교실 이름이 다르면 앞에 교실 이름). 위 막대 코인은 응답의 `coins` 로(`setTopbarCoins(coins, false)` 다음 알림은 gains 로만, 같은 알림을 두 번 내지 않게). 실패해도 화면은 그대로 쓴다(알림 없이 오류만 콘솔).
+  - 산 물건(F96, `shop.js`·`office.css`): `cardClass` 에 `owned` 를 더하고 `.shelf-card.owned` 는 그림·이름에 `filter: grayscale(1)` 과 흐림(opacity 0.55), 가격 자리 `owned-tag` 는 체크 아이콘(도트 SVG, 1em) + `가짐`. 할인·시즌 테두리보다 회색이 앞선다(가진 것은 할인 테두리를 그리지 않음). 눌러서 여는 사기 창은 그대로(`이미 가지고 있어요`·입어 보기).
+  - 메모(F97, `memo-board.js`·`board.css`): `placeMemos` 의 번호순 정렬을 빼고 서버 순서(stack)대로 그린다. 놓을 수 있는 칸: `.memo-list` 에 블라인드 줄이 덮는 오른쪽 폭만큼 `margin-right`, `메모 쓰기` 단추가 덮는 아래 폭만큼 `margin-bottom` 을 준다(메모 자리는 0~1 비율이라 있던 메모는 줄어든 칸 안으로 그대로 옮겨짐). 옮기는 중 메모는 지금처럼 맨 위(`.moving`), 놓으면 서버가 맨 위로.
+  - 종료일(F98, `manage.js`): `sprintItem` 은 `sprint.end_editable` 일 때만 날짜 칸·`종료일 저장`, 아니면 그 줄에 '다음 스프린트가 있어 날짜를 바꿀 수 없어요' 힌트. 저장 실패 글은 그 줄 아래 `role="alert"` 칸에.
+  - 뒤집기(F99, `board-flip.js` 새로): `#whiteboard` 를 `.wb-card`(앞면 = 지금 보드, 뒷면 = `#idea-board`) 로 감싸 CSS 3D(`perspective`, `transform-style: preserve-3d`, `backface-visibility: hidden`). 오른쪽 끝 넘김 손잡이 `button#wb-flip`(앞·뒤 공통 하나, `aria-pressed`, `aria-label="화이트보드 뒤집기"`, 44px 이상, 접힌 종이 모서리 도트 그림). pointerdown → 끄는 동안 `--flip-deg` = clamp(끈 거리 ÷ 보드 너비 × 180, 0, 180)(뒷면에서는 180 에서 빼며 반대로), 놓을 때 90 넘으면 끝까지(0.3초 steps 4), 아니면 제자리. 6px 안 움직이고 놓으면 눌림으로 보고 뒤집는다. 키보드는 버튼 기본(Enter·Space). `prefers-reduced-motion` 이면 바로 바뀜. 뒤집힌 동안 앞면 끌기·포스트잇 단추는 `inert`.
+  - 아이디어판(F99, `idea-board.js` 새로): 뒷면에 도구 띠(펜·지우개·글·색 6·굵기 2·되돌리기·모두 지우기 — 모두 아이콘 단추 44px, `aria-pressed`/`aria-label`)와 판 `div.idea-surface`(16:9, `aspect-ratio`) 안의 `canvas`(선) + 글 상자 층(DOM `div.idea-text`, 도트 글꼴, 판 좌표 → `left/top` 비율 CSS 변수). 선 그리기: pointer 를 판 좌표로 바꿔 4 판 좌표 이상 움직일 때만 점을 더하고, 그리는 동안은 내 화면에 바로 그리고 놓으면 POST(500점 넘으면 나눠 보냄). 캔버스는 `imageSmoothingEnabled = false`, `lineCap = "square"`, 기기 픽셀 비율 반영. 지우개: 지나가는 자리에서 (굵기/2 + 지우개 반지름) 안의 선 점·글 상자를 찾아 모아 `erase` 한 번(놓을 때). 글: 판을 누르면 그 자리에 입력 칸(`textarea`, 100자, Enter 로 저장·Esc 취소), 글 상자는 글 도구에서 끌어 옮기기(놓을 때 PATCH), 두 번 눌러 고치기. 되돌리기: 이 화면에서 내가 쓴 것 id 를 쌓아 두고 마지막 것을 `erase`. 함께 보기: 뒷면이 보이는 동안 보드 폴링이 버전 바뀜을 알리면 `GET /ideas` 로 다시 그림(그리는 중이면 놓은 뒤에). 쓸 수 없으면(관리자 보기만) 도구 띠를 숨기고 '보기만 할 수 있어요'.
+  - CSP: 인라인 스타일 없이 CSSOM(`style.setProperty`)만, 캔버스는 스크립트로 그린다.
 - 도트 화면(F21): 둥근 모서리 없음, 테두리는 `box-shadow` 계단식 픽셀 테두리 토큰(`--px`, `--pixel-border`), 그림자도 픽셀 단위로 어긋나게, 그라데이션 대신 체크무늬·디더 패턴(바닥·코르크판). 팔레트는 16색 안팎의 따뜻한 파스텔 도트 팔레트(토큰으로만). 화이트보드·포스트잇(핀 포함)·쓰레기통·프린터기·책상·방 소품·로고는 픽셀 SVG(`static/img/`)로 다시 그린다. 단추는 누르면 1픽셀 내려가는 게임 단추. 보고서(F20)도 같은 도트풍이되 인쇄용으로 배경색을 빼고 선만 남긴다.
 - 디자인 토큰: CLAUDE.md "UI 비율과 타이포그래피"(`--font-base:16px`, 1.25배 스케일, `--space-1..6`, 아이콘·버튼 em). 좁은 화면(≤ 768px)은 `--font-base` 를 줄이고 보드 칸을 가로 스크롤.
 - 의존: B9 API
@@ -676,6 +748,16 @@ hall_presence.place TEXT 'hall'|'shop', hall_presence.browsing 0|1   -- F56 매�
 room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리(칸, 64×12). 놓인 가구만, 나머지는 NULL
 -- 판 16 (2026-12-13, 8차 3단계)
 room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'. 넣어 두면 front
+-- 판 17 (2026-12-21, 9차)
+coin_ledger.reason 'task_done'|'purchase'|'attendance'|'sprint_grade', coin_ledger.ref TEXT
+      -- 출석 'YYYY-MM-DD', 성적 'sprint:<id>'. 부분 UNIQUE(user_id, reason, ref) WHERE ref IS NOT NULL (F93·F94)
+sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INTEGER, total INTEGER, settled_at)
+      -- 종료일이 지난 뒤 처음 정한 성적 (일이 0개면 grade NULL, F93)
+memos.stack INTEGER NOT NULL DEFAULT 0   -- 쌓는 순서(큰 것이 위). 판 올릴 때 id 로 채움 (F97)
+idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text', author_id→users, color TEXT,
+           size INTEGER NULL, points TEXT NULL (JSON [[x,y],..], 판 좌표 정수), text TEXT NULL,
+           pos_x INTEGER NULL, pos_y INTEGER NULL, created_at, updated_at, removed_by→users NULL, removed_at NULL)
+      -- 교실마다 하나인 아이디어판 (F99). 인덱스 (project_id, removed_at)
 ```
 - 담당자(owner)는 `memberships.role='owner'` 이며 status 는 approved.
 - 이월: 원래 일은 그대로 두고 `carried_to_id` 를 채운다(지난 보드에 흐리게 "→ 다음 스프린트"). 새 일은 같은 상태·우선순위·담당자·요청자로 만들고 `carried_from_id` 로 잇고 이력 `carry` 한 줄.
@@ -807,6 +889,13 @@ room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'.
 | F90 가구 종류 더 | B20·B10 |
 | F91 바닥과 벽 칸 나누기 | B10 |
 | F92 가구 옆모습으로 돌리기 | B2·B20(sides)·B21·B9·B10 |
+| F93 스프린트 성적 보상 | B2·B12(grade_of)·B15·B23·B9·B10 |
+| F94 출석 코인 | B2·B15·B23·B9·B10 |
+| F95 할인을 칸마다 | B20 |
+| F96 산 물건은 회색으로 | B10 |
+| F97 메모 옮기기 고침 | B2·B11·B10 |
+| F98 스프린트 종료일 고침 | B5·B10 |
+| F99 화이트보드 뒤집기와 아이디어판 | B2·B22·B9·B10 |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -902,12 +991,22 @@ room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'.
 | Block | B9 web (8차 3단계) | `tests/block/test_b9_web.py` | (더함) PUT `/room/layout` 의 facing 이 글자가 아니면 400, 돌린 응답 decor, 보드 응답 decor 의 facing |
 | Block | B20 shop (8차 3단계) | `tests/block/test_b20_shop.py` | (더함) `sides` 는 가구에만, 미정 62 의 4종, 옆모습 그림이 있고 그 너비 = 깊이 × 4(room-art.js 에서 읽어 비교), 가구 아닌 줄의 `sides` 는 데이터 오류 |
 | Block | B10 frontend (8차 3단계) | `tests/block/test_b10_round10.py` (새) | 4종 `side` 그림(줄 너비 같음), `drawFurniture` 의 facing, `.facing-left` 의 `scaleX(-1)`, 옮기기 띠 `#lounge-edit-turn`·`R` 키·'여기서는 돌릴 수 없어요', 저장 본문에 facing, `USES` 의 `sideways` 자세가 그릴 수 있는 것 |
+| Unit | B23 rewards (9차) | `tests/unit/test_rewards_rules.py` (새) | `GRADE_COINS` 가 `report.GRADE_STEPS` 의 모든 성적과 F 를 덮음, 성적이 높을수록 코인이 같거나 많음 |
+| Unit | B22 ideas (9차) | `tests/unit/test_ideas_rules.py` (새) | `check_stroke`: 점 1개·501개·판 밖·소수·이상한 색·굵기 거부, 경계(0·1600·900) 받음 / `check_text`: 빈칸·공백만·101자 거부, 앞뒤 공백 제거 |
+| Unit | B20 shop (9차) | `tests/unit/test_shop_rules.py` (더함) | `daily_sales`: 칸 7개마다 2~3개, 같은 날 같은 결과, 날이 바뀌면 다른 결과가 있음, 상품이 1개뿐인 칸은 1개, 진열 안 된 시즌·가격 0 은 안 고름, 모든 slot 이 한 묶음에 듦 |
+| Block | B23 rewards (9차) | `tests/block/test_b23_rewards.py` (새) | 출석: 같은 날 두 번 1개·다음 날 또 1개·설정 시간대 날짜 / 성적: 종료일 다음 날 완료한 사람만 성적 코인·두 번 불러도 한 번·나중에 완료를 더해도 굳은 성적 그대로·F 는 장부 줄 없음·일 0개 스프린트는 없음·REWARD_FROM 이전 종료는 없음·내보내진 완료자도 받음·두 사람이 열어도 sprint_results 한 줄 / `/api/me/check-in` 응답 gains·coins, 로그인 안 하면 401, CSRF 헤더 없으면 403 |
+| Block | B22 ideas (9차) | `tests/block/test_b22_ideas.py` (새) | 참여자 선·글 쓰기·목록(mine)·옮기기·고치기(선 고치기 400)·지우기(남의 것도, 지운 사람·시각 남음)·모두 지우기(담당자·관리자만, 참여자 403)·다른 교실·안 참여 403·관리자 비참여 교실은 보기만(쓰기 403)·2000개 넘으면 400·바꿀 때마다 board_version 오름·API 의 400(이상한 kind·점)·404 |
+| Block | B11 memos (9차) | `tests/block/test_b11_memos.py` (더함) | 옮긴 메모·새 메모가 목록 끝(맨 위), 예전 순서는 그대로 |
+| Block | B5 sprints (9차) | `tests/block/test_b5_sprints.py` (더함) | 다음 스프린트를 미리 만들면 앞 것 `end_editable` false·`editable` true, 마지막 것 true, PATCH 응답에도 |
+| Block | B2 db (9차) | `tests/block/test_b2_db.py` (더함) | 판 16 → 17: 장부 줄 그대로(reason·amount·task_id·item_id), 새 reason 들어감, 같은 ref 두 번은 UNIQUE, memos.stack = id, sprint_results·idea_items 표 있음 |
+| Block | B10 frontend (9차) | `tests/block/test_b10_round11.py` (새) | `initTopbar` 가 check-in 을 부르고 gains 알림, `.shelf-card.owned` 흑백·체크 아이콘, `placeMemos` 번호순 정렬 없음·`.memo-list` 여백, `manage.js` 가 `end_editable` 로 칸을 그림, `#wb-flip` 버튼(aria-pressed·aria-label)·`board-flip.js` 의 reduced-motion·inert, 아이디어판 도구 단추 aria·`imageSmoothingEnabled = false`·인라인 스타일 없음 |
 | Block | B10 frontend | `tests/block/test_b10_frontend.py`·`test_b10_round5*.py` | (바꿈) 예전 CSS 도형 자국·이펙트 두 자리(`a`·`b`)·음표 일할 때만을 단언하던 시험은 F72~F74 모양으로 |
 - 수동 확인(PROGRESS.md 에 결과 기록): 1440px·390px 화면, 마우스·터치 드래그, 완료 결과 창·취소, 쓰레기통 드래그, 두 브라우저 동시 반영, 캐릭터 두 자세, 터널 주소로 LTE 접속.
 - 5차 화면 확인(Playwright, PROGRESS.md 에 기록): 눈사람과 문 상자가 1920·1440·1280·1024·768·390 에서 겹치지 않음, 매점 창구·설비 1440·390, 진열대 순서·탭, 책상 물건 크기, 모니터 다섯 종류 위 topper, 자국 21종 미리보기, 갸웃 확대 캡처.
 - 8차 1단계 화면 확인(Playwright, PROGRESS.md 에 기록): 옷 21종 × 앞·옆·뒤·걷기·앉기(바꾸기 전·후), 같은 옷 × 색 셋, 모자 21종 × 앞·옆·뒤, 이펙트 21종 × 서 있기·일하기, 걷는 중 자국, 책상 확대(모니터 다섯 × 장식, 책상 옆 가구), 매점 책상·입는 칸·교실 칸 1440·390, 내 캐릭터 색 견본 1440·390.
 - 8차 2단계 화면 확인(Playwright, PROGRESS.md 에 기록): 1440 에서 옮기기 모드(끌기·화살표·겹침 빨간 테두리·저장·취소), 두 브라우저에서 저장 뒤 같은 자리, 사람·동물 30초 걷기 동안 발 자리가 가구 칸 안에 들어가지 않음(스크립트로 재어 0 건), 가구마다 쓰는 모습, 새 가구 10종, 꾸미기 창·매점 바닥·벽 묶음 1440·390, 390 접은 쉼터와 막힌 단추. JS 길 찾기는 자동 시험 대신 화면 스크립트에서 `findPath` 를 불러 막힌 칸을 지나지 않는지 몇 가지 바닥으로 확인한다(위 'JS 자동 시험' 결정 그대로).
 - 8차 3단계 화면 확인(Playwright, PROGRESS.md 에 기록): 1440 옮기기 모드에서 4종 × 앞·오른쪽·왼쪽(단추·R 키), 막힌 자리에서 돌리기 안내, 저장 뒤 다른 사람 화면에 같은 방향, 소파를 TV 쪽으로 돌려 사람이 옆으로 앉는 모습·고양이, 돌린 가구 칸을 30초 걷기 동안 지나지 않음, 390 접은 쉼터에 돌린 가구.
+- 9차 화면 확인(Playwright, PROGRESS.md 에 기록): 1440·390 에서 — 메모 네 모서리·가운데에 놓고 9점 누르기(그 메모가 잡힘)·겹친 메모 옮기면 위로, 관리 화면 두 스프린트(앞 줄에 칸 없음)·마지막 종료일 저장 후 교실 D-day, 매점 칸마다 할인 테두리·가진 카드 회색, 화면을 열 때 출석 알림·성적 알림(종료일을 어제로 둔 임시 DB), 화이트보드 끌어 뒤집기(반 넘게·반 안 되게)·손잡이 누르기·되돌아오기·움직임 줄이기, 펜·지우개·글·되돌리기·모두 지우기, 두 브라우저에서 3초 안에 보임. 실제 DB 복사본으로 메모 덮임 다시 재기(0 건).
 - 7차 화면 확인(Playwright, PROGRESS.md 에 기록): 이펙트 21종 × 서 있기·일하기 확대(바꾸기 전·후 나란히), 걷는 중 자국 21종·잔상 확대, 교실·매점 카드·꾸미기 미리보기에서 이펙트가 잘리지 않음, 1440·390.
 - 6차 화면 확인(Playwright, PROGRESS.md 에 기록): 물건을 다 놓은 책상(모니터 1대·2대) 1440·390, 피규어·인형 확대, 사기 창(살 수 있음·모자람), 내 정보 1440·390(보기·한 줄 고치기·틀린 비밀번호 오류).
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
@@ -965,6 +1064,15 @@ room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'.
 - **왼쪽 보기 그림을 따로 그리기** (F92): 손으로 그리면 빛 방향 등을 맞출 수 있지만 그림이 두 배다. 픽셀 그림이라 거울 뒤집기로 충분하다 (미정 63).
 - **네 방향(뒷모습 포함)** (F92): 뒷모습 그림과 등 돌린 채 쓰는 모습이 더 필요하다. 이번에는 앞·옆 셋만.
 - **CSS 로 그림 돌리기(rotate)** (F92): 정면 그림을 90도 돌리면 옆모습이 아니라 누운 그림이 된다.
+
+- **성적 보상을 새 스프린트 만들 때 주기** (F93): 담당자가 새 스프린트를 안 만들면 영영 안 준다. 사용자 결정(2026-12-21)으로 종료일이 지나면 자동.
+- **성적 보상을 서버 예약 작업(자정)으로 주기** (F93·F94): 서버 하나·스케줄러 없는 구조에 예약 작업과 실패 다시 하기가 더 든다. 화면을 열 때(check-in) 굳히면 같은 결과에 사람마다 알림도 자연히 붙는다.
+- **출석을 로그인할 때만** (F94): 세션이 오래 살아 있어 로그인을 매일 하지 않는다. 화면을 열 때로.
+- **메모를 모서리 끝까지 못 가게 자리 계산에서 막기** (F97): 줄·단추 위치가 화면 너비마다 달라 계산이 얽힌다. 놓을 칸 자체를 CSS 여백으로 비키는 편이 단순하다.
+- **메모 쌓는 순서를 화면마다 따로(누른 것만 위로)** (F97): 다른 사람 화면에서는 여전히 아래에 깔려 같은 문제가 남는다. 서버 `stack` 으로 모두 같은 순서.
+- **아이디어판을 그림 파일(PNG) 하나로 저장** (F99): 두 사람이 동시에 그리면 나중에 올린 그림이 앞 그림을 덮는다. 선·글을 하나씩 따로 저장하면 더해지기만 해서 겹쳐 써도 잃지 않는다.
+- **아이디어판을 스프린트마다** (F99): 사용자 결정(2026-12-21)으로 교실마다 하나.
+- **아이디어판 실시간(WebSocket)** (F99): 추가 서버·연결 관리가 든다. 지금 보드처럼 3초 폴링.
 
 ## 9. ⚠️ 추가 서버 (3000번대)
 - `cloudflared` 는 밖으로 나가는 연결만 하는 클라이언트라 포트를 열지 않는다.
