@@ -95,12 +95,37 @@ export function initTopbar() {
     await api("/api/logout", { method: "POST" });
     window.location.href = "/login";
   });
-  api("/api/me").then(({ character, coins }) => {
-    setTopbarFace(character);
-    setTopbarCoins(coins, false);
-  }).catch(() => {});
+  api("/api/me").then(({ character }) => setTopbarFace(character)).catch(() => {});
+  checkIn();
   // 쪽지·공지 단추 (F27·F31): 위 막대가 있는 모든 화면에서
   if (document.getElementById("notes-btn")) import("./notes.js").then(({ initNotes }) => initNotes());
+}
+
+// 화면을 열 때 한 번 (9차 F93·F94): 출석 코인과 끝난 스프린트 성적 코인을 받고 받은 것마다 알린다.
+// 실패해도 화면은 그대로 쓴다
+async function checkIn() {
+  try {
+    const { coins, gains } = await api("/api/me/check-in", { method: "POST", body: {} });
+    setTopbarCoins(coins, false);
+    if (!gains.length) return;
+    spinCoin();
+    toast(gains.map(gainMessage).join(" / "));  // 알림 칸은 하나라 한 줄로 모은다
+  } catch (error) {
+    console.error("check-in", error);
+  }
+}
+
+function gainMessage(gain) {
+  if (gain.kind === "attendance") return `출석 코인 +${gain.amount}`;
+  return `${gain.room} 스프린트 ${gain.sprint_number} 성적 ${gain.grade} · 코인 +${gain.amount}`;
+}
+
+function spinCoin() {
+  const chip = document.getElementById("coin-chip");
+  if (!chip) return;
+  chip.classList.remove("coin-gain");
+  void chip.offsetWidth;  // 이어서 또 받아도 처음부터 다시 돌게
+  chip.classList.add("coin-gain");
 }
 
 // 위 막대의 코인 칸을 고친다. 늘었으면(announce) 동전이 한 바퀴 돌고 '코인 +n' 알림
@@ -110,10 +135,7 @@ export function setTopbarCoins(total, announce = true) {
   const before = Number(count.textContent);
   count.textContent = String(total);
   if (!announce || !Number.isInteger(before) || total <= before) return;
-  const chip = document.getElementById("coin-chip");
-  chip.classList.remove("coin-gain");
-  void chip.offsetWidth;  // 이어서 또 받아도 처음부터 다시 돌게
-  chip.classList.add("coin-gain");
+  spinCoin();
   toast(`코인 +${total - before}`);
 }
 

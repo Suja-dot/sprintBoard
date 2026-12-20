@@ -144,3 +144,22 @@ def test_past_sprint_is_read_only(conn, people, room, sprint, monkeypatch):
         )
     with pytest.raises(PermissionDenied):
         _task(conn, people, sprint, "새 일")
+
+
+def test_only_the_last_sprint_shows_end_date_field(conn, people, room, sprint, monkeypatch):
+    """9차 F98: 다음 스프린트를 미리 만들면 앞 스프린트는 보드는 쓰지만 종료일은 못 바꾼다."""
+    monkeypatch.setattr(sprints, "_clock", lambda: TODAY)
+    second = sprints.create_sprint(
+        conn,
+        people["owner"].id,
+        room["id"],
+        SprintPlan(end_date=date(2026, 12, 26), carry_over=False),
+        TODAY,
+    )
+    listed = board.get_board(conn, people["owner"].id, sprint["id"], TODAY)["sprints"]
+    by_id = {item["id"]: item for item in listed}
+    assert by_id[sprint["id"]]["editable"] is True
+    assert by_id[sprint["id"]]["end_editable"] is False
+    assert by_id[second["id"]]["end_editable"] is True
+    with pytest.raises(PermissionDenied):
+        sprints.update_end_date(conn, people["owner"].id, sprint["id"], date(2026, 12, 11))

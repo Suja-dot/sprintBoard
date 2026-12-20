@@ -16,6 +16,7 @@ from src.errors import DomainError
 from src.routes.account_api import bp as account_api
 from src.routes.admin_api import bp as admin_api
 from src.routes.api import bp as board_api
+from src.routes.ideas_api import bp as ideas_api
 from src.routes.notes_api import bp as notes_api
 from src.routes.pages import bp as pages
 from src.routes.room_api import bp as room_api
@@ -127,6 +128,15 @@ def create_app(
     app.after_request(_add_security_headers)
     app.teardown_appcontext(_close_conn)
     _register_errors(app)
-    for blueprint in (pages, account_api, board_api, admin_api, notes_api, shop_api, room_api):
+    for blueprint in (
+        pages,
+        account_api,
+        board_api,
+        admin_api,
+        notes_api,
+        shop_api,
+        room_api,
+        ideas_api,
+    ):
         app.register_blueprint(blueprint)
     return app

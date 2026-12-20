@@ -19,6 +19,9 @@
   <section class="room theme-classroom" id="room">
     <div class="wall">
       <div class="board-stand">
+        {# 9차 F99: 화이트보드를 뒤집으면 뒷면이 아이디어판. 앞면(#whiteboard)은 그대로 두고 틀로 감싼다 #}
+        <div class="wb-card" id="wb-card">
+        <div class="wb-flipper" id="wb-flipper">
         <div class="whiteboard" id="whiteboard" data-eraser="{{ url_for('static', filename='img/eraser.svg') }}"
              data-marker="{{ url_for('static', filename='img/marker-write.svg') }}">
           <div class="wb-head">
@@ -33,6 +36,38 @@
             <div class="wb-columns" id="columns"></div>
             <div class="wb-empty" id="wb-empty" hidden></div>
           </div>
+        </div>
+        <section class="whiteboard idea-board" id="idea-board" aria-labelledby="idea-title" inert>
+          <div class="wb-head idea-head">
+            <h2 class="wb-title" id="idea-title">아이디어판</h2>
+            <div class="idea-tools" id="idea-tools" role="toolbar" aria-label="아이디어판 도구">
+              <button class="idea-tool" type="button" data-tool="pen" aria-pressed="true" aria-label="펜" title="펜">
+                <img src="{{ url_for('static', filename='img/idea-pen.svg') }}" alt="" width="8" height="8"></button>
+              <button class="idea-tool" type="button" data-tool="eraser" aria-pressed="false" aria-label="지우개" title="지우개">
+                <img src="{{ url_for('static', filename='img/eraser.svg') }}" alt="" width="8" height="8"></button>
+              <button class="idea-tool" type="button" data-tool="text" aria-pressed="false" aria-label="글 쓰기" title="글 쓰기">
+                <img src="{{ url_for('static', filename='img/idea-text.svg') }}" alt="" width="8" height="8"></button>
+              <span class="idea-colors" id="idea-colors" role="group" aria-label="펜 색"></span>
+              <span class="idea-sizes" id="idea-sizes" role="group" aria-label="펜 굵기"></span>
+              <button class="idea-tool" id="idea-undo" type="button" aria-label="되돌리기" title="되돌리기">
+                <img src="{{ url_for('static', filename='img/idea-undo.svg') }}" alt="" width="8" height="8"></button>
+              <button class="idea-tool idea-clear" id="idea-clear" type="button" aria-label="모두 지우기" title="모두 지우기" hidden>
+                <img src="{{ url_for('static', filename='img/trash.svg') }}" alt="" width="8" height="8"></button>
+            </div>
+            <p class="hint idea-readonly" id="idea-readonly" hidden>보기만 할 수 있어요.</p>
+          </div>
+          <div class="idea-stage" id="idea-stage">
+            <div class="idea-paper tool-pen" id="idea-paper">
+              <canvas class="idea-canvas" id="idea-canvas" aria-label="아이디어판 그림" role="img"></canvas>
+              <div class="idea-texts" id="idea-texts"></div>
+            </div>
+          </div>
+        </section>
+        </div>
+        <button class="wb-flip" id="wb-flip" type="button" aria-pressed="false" aria-label="화이트보드 뒤집기"
+                aria-controls="idea-board" title="끌거나 눌러서 뒤집기">
+          <img src="{{ url_for('static', filename='img/flip-corner.svg') }}" alt="" width="8" height="8">
+        </button>
         </div>
         <div class="wb-tray">
           <button class="marker tool" id="new-task" type="button" aria-label="해야할일에 할 일 쓰기" title="할 일 쓰기">

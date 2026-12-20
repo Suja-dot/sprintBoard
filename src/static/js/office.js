@@ -6,6 +6,7 @@
 import { api, ApiError, askConfirm, byId, el, formatTime, initTopbar, setTopbarCoins, showError, toast,
   wireDialogCloses } from "./api.js";
 import { findTask, renderColumns } from "./board.js";
+import { initBoardFlip } from "./board-flip.js";
 import { eraseBoard, writeBoard } from "./board-wipe.js";
 import { drawCharacter, drawEmptySeat, drawProgressFace, nameBubble } from "./character.js";
 import { initCopierMenu } from "./copier-menu.js";
@@ -14,6 +15,7 @@ import { deskTopNode, NO_DESK } from "./desk-view.js";
 import { enableDrag } from "./drag.js";
 import { createLounge } from "./lounge.js";
 import { createLoungeEdit } from "./lounge-edit.js";
+import { initIdeaBoard } from "./idea-board.js";
 import { createJanitor, janitorDue } from "./janitor.js";
 import { initMemoBoard } from "./memo-board.js";
 import { initMinutes } from "./minutes.js";
@@ -79,7 +81,9 @@ async function poll() {
   if (document.hidden || drag.isDragging() || state.switching) return;
   try {
     const { version } = await api(`/api/projects/${projectId}/board/version`);
-    if (version !== state.version) await loadBoard();
+    if (version === state.version) return;
+    await loadBoard();
+    ideaBoard.changed();  // 아이디어판도 같은 버전으로 바뀜을 안다 (9차 F99, 보이는 동안만 다시 받음)
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) window.location.href = "/";
   }
@@ -1051,6 +1055,8 @@ $("columns").addEventListener("scroll", (event) => {
 window.addEventListener("resize", () => markHiddenNotes());
 
 const memoBoard = initMemoBoard({ projectId, getData: () => state.data, reload: loadBoard });
+const ideaBoard = initIdeaBoard({ projectId });
+initBoardFlip({ onShow: ideaBoard.show, onHide: ideaBoard.hide, reducedMotion });
 const loungeEdit = createLoungeEdit({ room: $("room"), lounge, projectId, pausers: [wander, pets], reload: loadBoard });
 const decor = initDecor({ projectId, onChanged: loadBoard,
   mover: { packed: () => lounge.layout().packed, start: loungeEdit.start } });

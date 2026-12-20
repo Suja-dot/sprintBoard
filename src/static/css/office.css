@@ -2466,8 +2466,29 @@ a.classroom-door:focus-visible .door-slide {
 }
 
 .owned-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
   padding: 0 0.4em;
   background: var(--mint);
+}
+
+.owned-tag img {
+  width: 1em;
+  height: 1em;
+  image-rendering: pixelated;
+}
+
+/* 이미 가진 상품 (9차 F96): 그림·이름을 흑백으로 흐리게, 테두리도 회색. 눌러서 입어 보기는 그대로 */
+.shelf-card.owned {
+  --edge: var(--ink-soft);
+  --edge-out: var(--ink-soft);
+}
+
+.shelf-card.owned .shelf-art,
+.shelf-card.owned .shelf-name {
+  filter: grayscale(1);
+  opacity: 0.55;
 }
 
 .sale-tag {

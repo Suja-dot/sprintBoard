@@ -72,6 +72,13 @@
   --board-ink: #3c5a80;
   --board-ink-soft: #5a6f86;
   --pin-blue: #4f8fd6;
+  /* 아이디어판 펜 6색 (9차 F99, ideas.PEN_COLORS 와 같은 이름) */
+  --idea-ink: #3b2f3a;
+  --idea-red: #e2483d;
+  --idea-blue: #3c6fd1;
+  --idea-green: #2f8f57;
+  --idea-orange: #f08a24;
+  --idea-purple: #8a55c9;
   --cork: #d9a86c;
 
   /* 완료도 HP 막대: 빈 칸, 완료(초록) · 진행중(노랑) · 아직 시작 안 한 해야할일(까망) */

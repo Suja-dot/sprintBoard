@@ -119,8 +119,18 @@ def post_memo(conn: sqlite3.Connection, actor_id: int, project_id: int, draft: M
         # author_id 는 예전 표 모양(NOT NULL) 때문에 남지만 어디에도 읽지 않는다
         cursor = conn.execute(
             "INSERT INTO memos (project_id, author_id, anonymous, text, color, created_at,"
-            " pos_x, pos_y, pin_hash) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)",
-            (project_id, actor_id, text, color, utc_now_iso(), pos_x, pos_y, pin_hash),
+            " pos_x, pos_y, pin_hash, stack) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                project_id,
+                actor_id,
+                text,
+                color,
+                utc_now_iso(),
+                pos_x,
+                pos_y,
+                pin_hash,
+                _top_stack(conn, project_id),
+            ),
         )
         # 다 붙였으니 쓰는 모습도 거둔다
         presence.stop_writing(conn, actor_id, project_id, presence.SPOT_MEMO)
@@ -180,9 +190,10 @@ def move_memo(
     if x is None or y is None:
         raise ValidationError("메모를 옮길 자리(x·y)를 알려 주세요.")
     with transaction(conn):
+        # 옮긴 메모는 맨 위로: 겹쳐 놓아도 방금 옮긴 것을 다시 잡을 수 있다 (9차 F97)
         moved = conn.execute(
-            "UPDATE memos SET pos_x = ?, pos_y = ? WHERE id = ? AND removed_at IS NULL",
-            (x, y, memo_id),
+            "UPDATE memos SET pos_x = ?, pos_y = ?, stack = ? WHERE id = ? AND removed_at IS NULL",
+            (x, y, _top_stack(conn, memo["project_id"]), memo_id),
         ).rowcount
         if not moved:
             raise NotFound("이미 뗀 메모예요.")
@@ -190,11 +201,22 @@ def move_memo(
     return memo_view(_load(conn, memo_id), _is_manager(role))
 
 
+def _top_stack(conn: sqlite3.Connection, project_id: int) -> int:
+    """지금 붙은 메모보다 위에 오는 쌓는 순서."""
+    row = conn.execute(
+        "SELECT COALESCE(MAX(stack), 0) + 1 AS top FROM memos"
+        " WHERE project_id = ? AND removed_at IS NULL",
+        (project_id,),
+    ).fetchone()
+    return int(row["top"])
+
+
 def list_memos(conn: sqlite3.Connection, actor_id: int, project_id: int) -> list[dict]:
+    """쌓인 순서대로(아래 → 위). 화면은 받은 순서대로 그려 뒤에 오는 것이 위에 보인다 (9차 F97)."""
     role = require_member(conn, actor_id, project_id)
     rows = conn.execute(
         f"{MEMO_SELECT} WHERE m.project_id = ? AND m.removed_at IS NULL"  # noqa: S608
-        " ORDER BY m.id DESC",
+        " ORDER BY m.stack, m.id",
         (project_id,),
     ).fetchall()
     return [memo_view(dict(row), _is_manager(role)) for row in rows]

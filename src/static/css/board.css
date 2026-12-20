@@ -1024,14 +1024,19 @@
    메모 자리(--x·--y: 0~1)는 작은 포스트잇이 판 안에 다 들어오는 범위로 바꿔 놓는다 */
 :root {
   --memo-size: 4.75rem;
+  --memo-clear-right: 1.75rem;
+  --memo-clear-bottom: 1.75rem;
 }
 
+/* 메모가 놓이는 칸은 블라인드 줄(오른쪽, 44px 중 판 안쪽으로 들어온 폭)과 아래 `메모 쓰기` 단추(판 아래로
+   걸친 높이)를 비켜 둔다 — 겹치면 모서리 메모를 눌렀을 때 줄·단추가 눌려 메모가 안 옮겨진다 (9차 F97).
+   자리는 0~1 비율이라 있던 메모는 줄어든 칸 안으로 그대로 옮겨진다 */
 .memo-list {
   position: relative;
   flex: 1 1 0;
   height: 0;
   min-height: 0;
-  margin: 0;
+  margin: 0 var(--memo-clear-right) var(--memo-clear-bottom) 0;
   padding: 0;
   list-style: none;
 }
@@ -1725,4 +1730,267 @@ textarea.inline-input {
 
 #trash-actions .hint {
   margin: 0 auto 0 0;
+}
+
+/* --- 화이트보드 뒤집기와 아이디어판 (9차 F99) ---------------------------------------------------
+   앞면은 지금 화이트보드 그대로, 뒷면은 같은 크기의 아이디어판. 쉴 때(앞면)는 변형을 두지 않아 앞면 안의
+   끌기·대화상자 위치 계산이 예전과 같다. 끄는 동안·뒤집힌 동안만 3D 로 돌린다 */
+.wb-card {
+  position: relative;
+  perspective: 120rem;
+}
+
+.wb-flipper {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.wb-card.turning .wb-flipper,
+.wb-card.show-back .wb-flipper {
+  transform: rotateY(calc(var(--flip-deg, 0) * -1deg));
+}
+
+.wb-card.animating .wb-flipper {
+  transition: transform 0.3s steps(4, end);
+}
+
+.wb-card.turning .whiteboard,
+.wb-card.show-back .whiteboard {
+  backface-visibility: hidden;
+}
+
+/* 뒷면은 앞면과 같은 자리·크기(앞면의 margin 안쪽)에 등을 맞대고 붙는다 */
+.idea-board {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  visibility: hidden;
+  transform: rotateY(180deg);
+}
+
+.wb-card.turning .idea-board,
+.wb-card.show-back .idea-board {
+  visibility: visible;
+}
+
+.wb-card.show-back:not(.turning) #whiteboard {
+  visibility: hidden;
+}
+
+/* 넘김 손잡이: 보드 오른쪽 틀 위, 높이의 가운데 1/3. 보이는 띠는 좁고 누르는 곳은 44px */
+.wb-flip {
+  position: absolute;
+  z-index: 3;
+  top: 33%;
+  right: calc(var(--tap) / -2 + var(--px) * 4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: 34%;
+  min-height: var(--tap);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.wb-flip::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc((var(--tap) - 1.5rem) / 2);
+  background: var(--lemon);
+  box-shadow: var(--pixel-outline);
+}
+
+.wb-flip img {
+  position: relative;
+  pointer-events: none;  /* 그림을 잡으면 브라우저 기본 그림 끌기가 시작돼 포인터 끌기가 취소된다 */
+  width: 1.25rem;
+  height: 1.25rem;
+  image-rendering: pixelated;
+}
+
+.wb-flip:focus-visible {
+  outline: calc(var(--px) * 2) solid var(--accent-deep);
+  outline-offset: var(--px);
+}
+
+.wb-card.turning .wb-flip {
+  cursor: grabbing;
+}
+
+/* 아이디어판 도구 띠 */
+.idea-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.idea-tool,
+.idea-swatch,
+.idea-size {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: none;
+  background: var(--paper);
+  box-shadow: var(--pixel-outline);
+  cursor: pointer;
+}
+
+.idea-tool img {
+  width: 1.25em;
+  height: 1.25em;
+  image-rendering: pixelated;
+}
+
+.idea-tool[aria-pressed="true"],
+.idea-swatch[aria-pressed="true"],
+.idea-size[aria-pressed="true"] {
+  background: var(--lemon);
+  box-shadow: var(--pixel-outline), inset 0 0 0 var(--px) var(--ink);
+}
+
+.idea-colors,
+.idea-sizes {
+  display: inline-flex;
+  gap: var(--px);
+}
+
+.idea-swatch span {
+  width: 1.25em;
+  height: 1.25em;
+  background: var(--swatch);
+  box-shadow: var(--pixel-outline);
+}
+
+.idea-size span {
+  width: var(--dot);
+  height: var(--dot);
+  background: var(--ink);
+}
+
+.idea-size.size-4 {
+  --dot: 0.375em;
+}
+
+.idea-size.size-10 {
+  --dot: 0.875em;
+}
+
+.idea-readonly {
+  margin-left: auto;
+}
+
+/* 판: 16:9 를 남은 자리에 맞춰 가장 크게 (컨테이너 크기 단위) */
+.idea-stage {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding-top: var(--space-2);
+  container-type: size;
+}
+
+.idea-paper {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  background: var(--white);
+  box-shadow: inset 0 0 0 var(--px) var(--line);
+  container-type: inline-size;
+  touch-action: none;
+  overflow: hidden;
+}
+
+.idea-paper.tool-pen {
+  cursor: crosshair;
+}
+
+.idea-paper.tool-eraser {
+  cursor: cell;
+}
+
+.idea-paper.tool-text {
+  cursor: text;
+}
+
+.idea-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.idea-texts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 글 상자: 자리는 판 좌표 비율(--x·--y), 글자는 판 너비를 따라가되 14px 밑으로는 줄이지 않는다 */
+.idea-text {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  max-width: 40%;
+  padding: 0 0.2em;
+  font-size: max(0.875rem, 1.75cqw);
+  line-height: 1.3;
+  color: var(--pen);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.idea-paper.tool-text .idea-text {
+  cursor: move;
+  box-shadow: inset 0 0 0 var(--px) var(--line);
+}
+
+.idea-text.erasing {
+  opacity: 0.3;
+}
+
+.idea-input {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  width: 40%;
+  min-height: 2.5em;
+  font: inherit;
+  font-size: max(0.875rem, 1.75cqw);
+  color: var(--pen);
+  background: var(--paper);
+  border: none;
+  box-shadow: var(--pixel-outline);
+  resize: none;
+}
+
+.pen-ink { --pen: var(--idea-ink); }
+.pen-red { --pen: var(--idea-red); }
+.pen-blue { --pen: var(--idea-blue); }
+.pen-green { --pen: var(--idea-green); }
+.pen-orange { --pen: var(--idea-orange); }
+.pen-purple { --pen: var(--idea-purple); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-card.animating .wb-flipper {
+    transition: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .wb-flip {
+    right: 0;
+  }
 }

@@ -31,8 +31,20 @@ SLOTS = WEAR_SLOTS + DESK_SLOTS + PET_SLOTS + ROOM_SLOTS
 ROOM_ONLY_MSG = "교실 상품은 교실을 골라 사요."
 NOT_OWNED_MSG = "아직 가지고 있지 않아요."
 SALE_PERCENTS = (20, 30, 40)
-MIN_SALES = 2  # 하루 할인 상품 수는 MIN_SALES~MAX_SALES
+MIN_SALES = 2  # 하루 할인 상품 수는 진열대 칸마다 MIN_SALES~MAX_SALES (9차 F95)
 MAX_SALES = 3
+# 할인을 고르는 묶음 = 매점 진열대 칸 (shop.js SHELF_TABS 와 같은 묶음, 9차 F95)
+SALE_GROUPS = (
+    ("outfit", ("outfit",)),
+    ("hat", ("hat",)),
+    ("effect", ("effect",)),
+    ("trail", ("trail",)),
+    ("desk", DESK_SLOTS),
+    ("pet", PET_SLOTS),
+    ("room", ROOM_SLOTS),
+)
+if sorted(slot for _, slots in SALE_GROUPS for slot in slots) != sorted(SLOTS):
+    raise SystemExit("SALE_GROUPS 가 모든 상품 칸을 한 번씩 덮지 않아요.")
 PERCENT_WHOLE = 100
 LEAP_YEAR = 2000  # 월일만 검사할 때 2월 29일도 받으려고 윤년으로
 
@@ -216,15 +228,19 @@ def _digest(*parts: str) -> bytes:
 
 
 def daily_sales(day: date, items: tuple[Item, ...] = ITEMS) -> dict[str, int]:
-    """그날 할인: {상품 id: %}. 유료 진열 상품 중 2~3개, 날짜를 씨앗으로 해 모두에게 같다."""
+    """그날 할인: {상품 id: %}. 진열대 칸마다 유료 진열 상품 중 2~3개(그보다 적으면 있는 만큼),
+    날짜를 씨앗으로 해 모두에게 같다."""
     seed = day.isoformat()
     paid = [entry for entry in on_shelf(day, items) if entry.price > 0]
-    ranked = sorted(paid, key=lambda entry: _digest(seed, entry.id))
-    count = MIN_SALES + _digest(seed)[0] % (MAX_SALES - MIN_SALES + 1)
-    return {
-        entry.id: SALE_PERCENTS[_digest(seed, entry.id, "percent")[0] % len(SALE_PERCENTS)]
-        for entry in ranked[:count]
-    }
+    sales = {}
+    for group, slots in SALE_GROUPS:
+        members = [entry for entry in paid if entry.slot in slots]
+        ranked = sorted(members, key=lambda entry: _digest(seed, group, entry.id))
+        count = MIN_SALES + _digest(seed, group)[0] % (MAX_SALES - MIN_SALES + 1)
+        for entry in ranked[:count]:
+            percent_byte = _digest(seed, entry.id, "percent")[0]
+            sales[entry.id] = SALE_PERCENTS[percent_byte % len(SALE_PERCENTS)]
+    return sales
 
 
 def sale_price(price: int, percent: int) -> int:

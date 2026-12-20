@@ -137,7 +137,7 @@ def test_version_6_desk_layout_column_is_dropped(tmp_path):
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     assert "desk_layout" not in columns
     assert conn.execute("SELECT name FROM projects").fetchone()[0] == "방"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.close()
 
 
@@ -198,7 +198,7 @@ def test_version_8_gives_coins_for_already_done_tasks(tmp_path):
         (1, 1, "task_done", 2, "2026-12-03T01:00:00+00:00"),
         (2, 1, "task_done", 3, "2026-12-03T02:00:00+00:00"),
     ]
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.execute("PRAGMA user_version = 8")
     init_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM coin_ledger").fetchone()[0] == 3
@@ -303,7 +303,7 @@ def test_version_11_gains_shop_and_looks(tmp_path):
     tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"inventory", "idx_coin_ledger_user", "idx_coin_ledger_task_done"} <= tables
     assert "coin_ledger_v11" not in tables
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.close()
 
 
@@ -361,7 +361,7 @@ def test_version_12_gains_room_items(tmp_path):
             "INSERT INTO room_items (project_id, item_id, bought_by, price_paid, bought_at)"
             " VALUES (1, 'sofa', 1, 40, 'now')"
         )
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.close()
 
 
@@ -404,7 +404,7 @@ def test_version_13_moves_room_pets_to_their_buyers(tmp_path):
     assert (hall["place"], hall["browsing"]) == ("hall", 0)
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("UPDATE hall_presence SET place = 'roof'")
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.close()
 
 
@@ -445,7 +445,7 @@ def test_version_14_gives_placed_furniture_lounge_spots(tmp_path):
     for stored in ("bookshelf", "floor_wood"):
         assert (rows[stored]["pos_x"], rows[stored]["pos_y"]) == (None, None)
     assert rows["bookshelf"]["placed"] == 0 and rows["floor_wood"]["placed"] == 1
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.close()
 
 
@@ -466,5 +466,65 @@ def test_version_15_keeps_spots_and_faces_front(tmp_path):
     init_schema(conn)
     row = conn.execute("SELECT pos_x, pos_y, facing FROM room_items").fetchone()
     assert tuple(row) == (20, 4, "front")
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
+    conn.close()
+
+
+def _v16_with_ledger_and_memos(path):
+    """판 16 모양: 장부 CHECK 에 출석·성적이 없고 ref 칸이 없으며, 메모에 stack 이 없다."""
+    conn = connect(path)
+    init_schema(conn)
+    conn.executescript(
+        "DROP INDEX idx_coin_ledger_ref;"
+        "DROP TABLE coin_ledger;"
+        "CREATE TABLE coin_ledger (id INTEGER PRIMARY KEY,"
+        " user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL,"
+        " reason TEXT NOT NULL CHECK (reason IN ('task_done', 'purchase')),"
+        " task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL, item_id TEXT,"
+        " created_at TEXT NOT NULL);"
+        "CREATE UNIQUE INDEX idx_coin_ledger_task_done ON coin_ledger (task_id)"
+        " WHERE reason = 'task_done';"
+        "DROP TABLE sprint_results;"
+        "DROP TABLE idea_items;"
+        "ALTER TABLE memos DROP COLUMN stack;"
+        "INSERT INTO users (login_id, password_hash, display_name, created_at)"
+        " VALUES ('a', 'h', '가', 'now');"
+        "INSERT INTO projects (name, room_theme, created_by, created_at)"
+        " VALUES ('방1', 'classroom', 1, 'now');"
+        "INSERT INTO coin_ledger (user_id, amount, reason, item_id, created_at)"
+        " VALUES (1, 5, 'task_done', NULL, 't1'), (1, -3, 'purchase', 'beanie', 't2');"
+        "INSERT INTO memos (project_id, author_id, anonymous, text, color, created_at)"
+        " VALUES (1, 1, 1, '먼저', 'pink', 'now'), (1, 1, 1, '나중', 'mint', 'now');"
+        "PRAGMA user_version = 16;"
+    )
+    return conn
+
+
+def test_version_16_rebuilds_ledger_and_orders_memos(tmp_path):
+    # 판 17 (9차 F93·F94·F97·F99): 장부 줄 그대로 + 출석·성적 reason·ref, 메모 순서 = 번호순
+    conn = _v16_with_ledger_and_memos(tmp_path / "v16.db")
+    init_schema(conn)
+    rows = conn.execute(
+        "SELECT user_id, amount, reason, item_id, created_at FROM coin_ledger ORDER BY id"
+    ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        (1, 5, "task_done", None, "t1"),
+        (1, -3, "purchase", "beanie", "t2"),
+    ]
+    add = (
+        "INSERT INTO coin_ledger (user_id, amount, reason, ref, created_at)"
+        " VALUES (1, 1, ?, ?, 'x')"
+    )
+    conn.execute(add, ("attendance", "2027-01-01"))
+    conn.execute(add, ("sprint_grade", "sprint:1"))
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(add, ("attendance", "2027-01-01"))
+    stacks = conn.execute("SELECT id, stack FROM memos ORDER BY id").fetchall()
+    assert all(row["stack"] == row["id"] for row in stacks)
+    tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master")}
+    assert {"sprint_results", "idea_items", "coin_ledger_v11"} & tables == {
+        "sprint_results",
+        "idea_items",
+    }
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 17
     conn.close()

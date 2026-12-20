@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from flask import Blueprint, Response, jsonify, request, session
 
-from src import accounts, ai_keys, characters, coins, mailer, shop
+from src import accounts, ai_keys, characters, coins, mailer, rewards, shop
 from src.db import utc_now
 from src.errors import PermissionDenied, ValidationError
 from src.projects import bump_rooms_of, can_see_photo
@@ -82,6 +82,15 @@ def get_me():
 def get_coins():
     """위 막대의 코인 칸. 할 일을 완료하면 1개씩 는다."""
     return jsonify({"coins": coins.coins_of(conn(), me().id)})
+
+
+@bp.post("/api/me/check-in")
+@login_api
+def check_in():
+    """화면을 열 때 한 번 (F93·F94): 출석·끝난 스프린트 성적 코인. 새로 받은 것만 gains 에."""
+    user_id = me().id
+    gains = rewards.check_in(conn(), user_id, settings().today(), utc_now())
+    return jsonify({"coins": coins.coins_of(conn(), user_id), "gains": gains})
 
 
 @bp.put("/api/me/character")

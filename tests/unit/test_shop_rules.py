@@ -13,12 +13,49 @@ MIN_DIFFERENT_DAYS = 25
 SEASONS = shop._parse_seasons([{"id": "winter", "label": "겨울", "start": "12-20", "end": "01-05"}])
 
 
-def test_same_day_same_sales_and_two_or_three_items():
+def _group_of(item_id: str) -> str:
+    slot = shop.item(item_id).slot
+    return next(group for group, slots in shop.SALE_GROUPS if slot in slots)
+
+
+def test_same_day_same_sales_and_two_or_three_per_shelf_tab():
+    """9차 F95: 할인은 진열대 칸(종목)마다 2~3개."""
     assert shop.daily_sales(SUMMER_DAY) == shop.daily_sales(SUMMER_DAY)
+    groups = [group for group, _ in shop.SALE_GROUPS]
     for offset in range(MONTH):
         sales = shop.daily_sales(SUMMER_DAY + timedelta(days=offset))
-        assert 2 <= len(sales) <= 3
+        per_group = {group: 0 for group in groups}
+        for item_id in sales:
+            per_group[_group_of(item_id)] += 1
+        assert all(2 <= count <= 3 for count in per_group.values()), per_group
         assert set(sales.values()) <= set(shop.SALE_PERCENTS)
+
+
+def test_every_slot_is_in_exactly_one_sale_group():
+    slots = [slot for _, group_slots in shop.SALE_GROUPS for slot in group_slots]
+    assert sorted(slots) == sorted(shop.SLOTS)
+    assert [group for group, _ in shop.SALE_GROUPS] == [
+        "outfit",
+        "hat",
+        "effect",
+        "trail",
+        "desk",
+        "pet",
+        "room",
+    ]
+
+
+def test_small_tab_gets_only_what_it_has():
+    items = (
+        shop.Item("only_pet", "pet", "하나뿐", 30, None),
+        shop.Item("a", "hat", "가", 10, None),
+        shop.Item("b", "hat", "나", 10, None),
+        shop.Item("c", "hat", "다", 10, None),
+    )
+    for offset in range(MONTH):
+        sales = shop.daily_sales(SUMMER_DAY + timedelta(days=offset), items)
+        assert "only_pet" in sales
+        assert 2 <= len(set(sales) & {"a", "b", "c"}) <= 3
 
 
 def test_sales_change_with_the_day():

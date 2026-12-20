@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 16  # 판 16 (8차 3단계): 쉼터 가구 방향
+SCHEMA_VERSION = 17  # 판 17 (9차): 출석·성적 코인, 메모 쌓는 순서, 아이디어판
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
@@ -15,6 +15,8 @@ SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 �
 SHOP_VERSION = 12
 PETS_VERSION = 14  # 애완동물이 사람 것이 된 판: 예전 교실 동물을 산 사람의 가진 것으로 옮긴다
 LAYOUT_VERSION = 15  # 쉼터 가구 자리가 생긴 판: 이미 놓인 가구에 빈자리를 준다
+# 장부에 출석·성적 코인(ref 칸)이 생긴 판: 장부 CHECK 를 바꾸려 표를 다시 만들고 메모 순서를 채운다
+LEDGER_REF_VERSION = 17
 LEDGER_BACKUP = "coin_ledger_v11"  # 판 12 로 올리는 동안 예전 장부를 잠깐 두는 이름
 BUSY_TIMEOUT_MS = 5000
 # 예전 판에서 이미 있는 표에 더한 칸 (새 표는 schema.sql 의 IF NOT EXISTS 가 만든다)
@@ -40,6 +42,7 @@ ADDED_COLUMNS = (
     ("room_items", "pos_x", "INTEGER"),  # 판 15: 쉼터 바닥 칸 자리 (F87)
     ("room_items", "pos_y", "INTEGER"),  # 판 15
     ("room_items", "facing", "TEXT NOT NULL DEFAULT 'front'"),  # 판 16: 가구 방향 (F92)
+    ("memos", "stack", "INTEGER NOT NULL DEFAULT 0"),  # 판 17: 쌓는 순서, 큰 것이 위 (F97)
 )
 
 
@@ -90,13 +93,13 @@ def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
 
 
 def _set_aside_ledger(conn: sqlite3.Connection, current: int) -> None:
-    """판 12: SQLite 는 CHECK 를 고칠 수 없어 예전 장부를 다른 이름으로 비켜 두고 색인을 지운다.
+    """판 12·17: SQLite 는 CHECK 를 고칠 수 없어 예전 장부를 다른 이름으로 비켜 두고 색인을 지운다.
 
     그러면 schema.sql 이 새 장부와 색인을 만들고, _upgrade_rows 가 줄을 옮긴 뒤 예전 표를 지운다.
     지난번 올리기가 중간에 끊겨 비켜 둔 표가 남아 있으면 그것이 원본이므로, 반쯤 채운 새 장부를
     지우고 이어서 한다.
     """
-    if current >= SHOP_VERSION:
+    if current >= LEDGER_REF_VERSION:
         return
     if _table_exists(conn, LEDGER_BACKUP):
         conn.execute("DROP TABLE IF EXISTS coin_ledger")
@@ -106,15 +109,19 @@ def _set_aside_ledger(conn: sqlite3.Connection, current: int) -> None:
         return
     conn.execute("DROP INDEX IF EXISTS idx_coin_ledger_user")
     conn.execute("DROP INDEX IF EXISTS idx_coin_ledger_task_done")
+    conn.execute("DROP INDEX IF EXISTS idx_coin_ledger_ref")
 
 
 def _restore_ledger(conn: sqlite3.Connection) -> None:
     if not _table_exists(conn, LEDGER_BACKUP):
         return
-    # 표 이름은 위 상수뿐이라(사용자 입력 아님) 글자로 붙인다
+    # 예전 판마다 칸이 달라(판 12 에 item_id) 두 표에 다 있는 칸만 옮긴다.
+    # 표·칸 이름은 상수와 PRAGMA 결과뿐이라(사용자 입력 아님) 글자로 붙인다
+    new_columns = {row["name"] for row in conn.execute("PRAGMA table_info(coin_ledger)")}
+    old_columns = [row["name"] for row in conn.execute(f"PRAGMA table_info({LEDGER_BACKUP})")]
+    names = ", ".join(name for name in old_columns if name in new_columns)
     conn.execute(
-        "INSERT INTO coin_ledger (id, user_id, amount, reason, task_id, created_at)"  # noqa: S608
-        f" SELECT id, user_id, amount, reason, task_id, created_at FROM {LEDGER_BACKUP}"
+        f"INSERT INTO coin_ledger ({names}) SELECT {names} FROM {LEDGER_BACKUP}"  # noqa: S608
     )
     conn.execute(f"DROP TABLE {LEDGER_BACKUP}")
 
@@ -156,6 +163,9 @@ def _upgrade_rows(conn: sqlite3.Connection, current: int) -> None:
         from src.room import fill_positions
 
         fill_positions(conn)
+    if current < LEDGER_REF_VERSION:
+        # 판 17: 메모는 예전처럼 먼저 붙인 것이 아래에 깔린 순서로 시작한다
+        conn.execute("UPDATE memos SET stack = id")
 
 
 def _move_room_pets(conn: sqlite3.Connection) -> None:

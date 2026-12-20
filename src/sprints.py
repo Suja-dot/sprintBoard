@@ -154,4 +154,6 @@ def sprint_json(sprint: dict, sprints: list[dict], today: date) -> dict:
         "dday": dday_label(sprint["end_date"], today),
         "past": is_past(sprint, today),
         "editable": is_editable(sprint, sprints, today),
+        # 종료일은 마지막 스프린트만 바꾼다 (update_end_date 와 같은 규칙, 9차 F98)
+        "end_editable": is_last(sprint, sprints),
     }

@@ -138,7 +138,8 @@ CREATE TABLE IF NOT EXISTS memos (
     pos_x      REAL,   -- 메모판 위 자리 0~1 (왼쪽→오른쪽). 비면 화면이 빈자리에 놓는다
     pos_y      REAL,   -- 메모판 위 자리 0~1 (위→아래)
     pin_hash   TEXT,   -- 메모를 뗄 때 쓰는 4자리 비밀번호의 해시. 없으면(예전 메모) 담당자·관리자만 뗀다
-    pin_failures INTEGER NOT NULL DEFAULT 0  -- 비밀번호를 틀린 횟수. 한도를 넘으면 담당자·관리자만 뗀다
+    pin_failures INTEGER NOT NULL DEFAULT 0,  -- 비밀번호를 틀린 횟수. 한도를 넘으면 담당자·관리자만 뗀다
+    stack      INTEGER NOT NULL DEFAULT 0  -- 판 17: 쌓는 순서. 큰 것이 위 (옮기거나 새로 붙이면 맨 위)
 );
 CREATE INDEX IF NOT EXISTS idx_memos_project ON memos (project_id);
 
@@ -164,19 +165,52 @@ CREATE INDEX IF NOT EXISTS idx_task_comments_task ON task_comments (task_id);
 
 -- 판 9: 코인 장부 (src/coins.py). 할 일을 완료하면 늘고(task_done), 매점에서 사면 준다(purchase, 판 12)
 -- task_id 는 이월 사슬의 처음 일. 한 일에 한 번만 주려고 완료 코인은 task_id 가 겹치지 않는다.
+-- 판 17: 출석(attendance, ref = 날짜)·스프린트 성적(sprint_grade, ref = 'sprint:<id>') 은 ref 로 한 번만
 -- 방을 없애 일이 지워져도 받은 코인은 남는다 (task_id 만 비운다)
 CREATE TABLE IF NOT EXISTS coin_ledger (
     id         INTEGER PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id),
     amount     INTEGER NOT NULL,
-    reason     TEXT NOT NULL CHECK (reason IN ('task_done', 'purchase')),
+    reason     TEXT NOT NULL
+               CHECK (reason IN ('task_done', 'purchase', 'attendance', 'sprint_grade')),
     task_id    INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
     item_id    TEXT,  -- 판 12: 매점에서 산 상품 (reason = 'purchase', amount 는 음수)
+    ref        TEXT,  -- 판 17: 출석 날짜 'YYYY-MM-DD' 또는 성적 'sprint:<id>'
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_coin_ledger_user ON coin_ledger (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_ledger_task_done ON coin_ledger (task_id)
     WHERE reason = 'task_done';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_ledger_ref ON coin_ledger (user_id, reason, ref)
+    WHERE ref IS NOT NULL;
+
+-- 판 17: 종료일이 지난 뒤 처음 정해 굳힌 스프린트 성적 (src/rewards.py). 일이 0개면 grade 가 NULL
+CREATE TABLE IF NOT EXISTS sprint_results (
+    sprint_id  INTEGER PRIMARY KEY REFERENCES sprints(id) ON DELETE CASCADE,
+    grade      TEXT,
+    percent    INTEGER NOT NULL,
+    total      INTEGER NOT NULL,
+    settled_at TEXT NOT NULL
+);
+
+-- 판 17: 교실마다 하나인 아이디어판의 선·글 상자 (src/ideas.py). 지운 것은 removed_at 만 채운다
+CREATE TABLE IF NOT EXISTS idea_items (
+    id         INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('stroke', 'text')),
+    author_id  INTEGER NOT NULL REFERENCES users(id),
+    color      TEXT NOT NULL,
+    size       INTEGER,   -- 선 굵기 (판 좌표)
+    points     TEXT,      -- 선: JSON [[x, y], ...] 판 좌표(1600×900) 정수
+    text       TEXT,      -- 글 상자
+    pos_x      INTEGER,   -- 글 상자 왼쪽 위 (판 좌표)
+    pos_y      INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    removed_by INTEGER REFERENCES users(id),
+    removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_idea_items_project ON idea_items (project_id, removed_at);
 
 -- 판 10: 틀린 초대 코드 잠금. 처음 틀린 때(window_start)부터 10분 안에 5번 틀리면 10분 잠근다
 CREATE TABLE IF NOT EXISTS join_failures (

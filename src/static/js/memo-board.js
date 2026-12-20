@@ -33,13 +33,14 @@ function slots() {
   }));
 }
 
-// 오래된 메모부터 놓아 새 메모가 위로 겹친다. 자리를 모르는 메모는 붙은 차례(모든 메모 중 몇째)의 칸에 놓는다.
-// 그래서 그중 하나를 끌어 옮겨도 나머지는 제 칸에 그대로 있다
+// 서버가 준 쌓인 순서(아래 → 위)대로 놓는다: 옮기거나 새로 붙인 메모가 맨 위 (9차 F97, 모두에게 같은 순서).
+// 자리를 모르는 메모는 붙은 차례(모든 메모 중 몇째로 붙었나)의 칸에 놓아, 하나를 옮겨도 나머지는 제 칸에 있다
 function placeMemos(memos) {
   const grid = slots();
-  return memos.slice().sort((a, b) => a.id - b.id).map((memo, index) => {
+  const byAge = memos.map((memo) => memo.id).sort((a, b) => a - b);
+  return memos.map((memo) => {
     if (memo.x !== null && memo.y !== null) return { memo, place: { x: memo.x, y: memo.y } };
-    return { memo, place: grid[index % grid.length] };
+    return { memo, place: grid[byAge.indexOf(memo.id) % grid.length] };
   });
 }
 

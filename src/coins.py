@@ -5,6 +5,7 @@
   (완료 칸 안에서 순서만 바꾸거나, 되돌렸다가 다시 완료해도 더 주지 않는다).
 - 준 코인은 일을 버리거나 되돌려도 다시 걷지 않는다.
 - 쓰는 곳은 매점이다 (2026-12-10 2단계, B20 shop). 사면 장부에 음수 줄('purchase')이 남는다.
+- 출석·스프린트 성적 코인(2026-12-21 9차, B23 rewards)은 `ref` 로 한 번만 준다.
 """
 
 import sqlite3
@@ -14,6 +15,8 @@ from src.models import PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_NORMAL
 
 REASON_TASK_DONE = "task_done"
 REASON_PURCHASE = "purchase"
+REASON_ATTENDANCE = "attendance"
+REASON_SPRINT_GRADE = "sprint_grade"
 COINS_BY_PRIORITY = {PRIORITY_HIGH: 3, PRIORITY_NORMAL: 2, PRIORITY_LOW: 1}
 LEGACY_TASK_DONE_COINS = 1  # 판 9 로 올릴 때 이미 완료한 일에 준 수 (그때 규칙)
 
@@ -63,6 +66,16 @@ def spend_for_item(
         " VALUES (?, ?, ?, ?, ?)",
         (user_id, -price, REASON_PURCHASE, item_id, at),
     )
+
+
+def award_once(conn: sqlite3.Connection, user_id: int, reason: str, ref: str, amount: int) -> bool:
+    """reason·ref 로 한 번만 주는 코인 (출석은 날짜, 성적은 스프린트). 이미 줬으면 False."""
+    cursor = conn.execute(
+        "INSERT OR IGNORE INTO coin_ledger (user_id, amount, reason, ref, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (user_id, amount, reason, ref, utc_now_iso()),
+    )
+    return cursor.rowcount == 1
 
 
 def coins_of(conn: sqlite3.Connection, user_id: int) -> int:

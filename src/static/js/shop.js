@@ -161,19 +161,26 @@ function priceTag(item) {
   return el("span", { class: "shelf-price" }, el("s", { text: String(item.price) }), ` ${item.sale_price}코인`);
 }
 
-// 할인 상품은 빨간 테두리, 시즌 상품은 초록 테두리와 금색 안쪽 선 (둘 다면 빨간 바깥·초록 안쪽)
+// 할인 상품은 빨간 테두리, 시즌 상품은 초록 테두리와 금색 안쪽 선 (둘 다면 빨간 바깥·초록 안쪽).
+// 이미 가진 것은 회색으로 흐리게 하고 할인·시즌 테두리는 그리지 않는다 (9차 F96)
 function cardClass(item) {
+  if (item.owned) return "shelf-card owned";
   return ["shelf-card", item.sale_percent ? "on-sale" : "", item.season ? "seasonal" : ""].filter(Boolean).join(" ");
+}
+
+function ownedTag() {
+  return el("span", { class: "owned-tag" },
+    el("img", { src: "/static/img/check.svg", alt: "", width: "8", height: "8" }), "가짐");
 }
 
 function shelfCard(item) {
   return el("button", { class: cardClass(item), type: "button", dataset: { itemId: item.id },
     onclick: () => openBuy(item) },
-  item.sale_percent ? el("span", { class: "sale-tag", text: `-${item.sale_percent}%` }) : null,
+  item.sale_percent && !item.owned ? el("span", { class: "sale-tag", text: `-${item.sale_percent}%` }) : null,
   el("span", { class: "shelf-art" }, cardArt(item)),
   el("span", { class: "shelf-name" }, item.season ? el("span", { "aria-label": "시즌 상품", text: "🎄 " }) : null,
     item.label),
-  item.owned ? el("span", { class: "owned-tag", text: "가짐" }) : priceTag(item),
+  item.owned ? ownedTag() : priceTag(item),
   isRoomItem(item) ? whereTag(item, shop.data) : null);
 }
 

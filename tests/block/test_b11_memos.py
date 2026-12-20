@@ -161,3 +161,22 @@ def test_memo_move_rules(conn, people, room):
     memos.remove_memo(conn, people["member"].id, memo["id"], PIN)
     with pytest.raises(NotFound):
         memos.move_memo(conn, people["member"].id, memo["id"], 0.5, 0.5)
+
+
+def test_moved_and_new_memos_go_on_top(conn, people, room):
+    """9차 F97: 옮긴 메모·새로 붙인 메모가 목록 끝(맨 위). 겹쳐도 방금 옮긴 것을 다시 잡는다."""
+    member = people["member"]
+
+    def post(text):
+        draft = MemoDraft(text=text, pin=PIN, pos_x=1.0, pos_y=0.0)
+        return memos.post_memo(conn, member.id, room["id"], draft)["id"]
+
+    first, second = post("아래"), post("위")
+    order = [memo["id"] for memo in memos.list_memos(conn, member.id, room["id"])]
+    assert order == [first, second]
+    memos.move_memo(conn, member.id, first, 1.0, 0.0)
+    order = [memo["id"] for memo in memos.list_memos(conn, member.id, room["id"])]
+    assert order == [second, first]
+    third = post("새것")
+    order = [memo["id"] for memo in memos.list_memos(conn, member.id, room["id"])]
+    assert order[-1] == third

@@ -81,17 +81,25 @@ function memberItem(member) {
       } }));
 }
 
+// 종료일은 마지막 스프린트만 바꾼다 (서버와 같은 규칙 end_editable, 9차 F98). 다음 스프린트를 미리 만든
+// 앞 스프린트에는 칸 대신 까닭을 쓰고, 저장 실패 글은 그 줄 바로 아래에 띄운다
+const END_LOCKED_HINT = "다음 스프린트가 있어 날짜를 바꿀 수 없어요.";
+
 function sprintItem(sprint) {
   const item = el("li", {}, el("strong", { text: `스프린트 ${sprint.number}` }),
     el("span", { text: `${sprint.start_date} ~ ${sprint.end_date}` }),
     el("span", { class: "badge", text: sprint.dday }));
-  if (sprint.editable) {
-    const input = el("input", { type: "date", value: sprint.end_date, "aria-label": "종료일 바꾸기",
-      min: sprint.start_date });
-    item.append(input, el("button", { class: "btn btn-small", type: "button", text: "종료일 저장",
-      onclick: () => run(() => api(`/api/sprints/${sprint.id}`, { method: "PATCH",
-        body: { end_date: input.value } }), "종료일을 바꿨어요.") }));
+  if (!sprint.end_editable) {
+    item.append(el("span", { class: "hint", text: END_LOCKED_HINT }));
+    return item;
   }
+  const input = el("input", { type: "date", value: sprint.end_date, "aria-label": "종료일 바꾸기",
+    min: sprint.start_date });
+  const error = el("p", { class: "error-text", role: "alert" });
+  item.append(input, el("button", { class: "btn btn-small", type: "button", text: "종료일 저장",
+    onclick: () => act(() => api(`/api/sprints/${sprint.id}`, { method: "PATCH",
+      body: { end_date: input.value } }), { message: "종료일을 바꿨어요.", errorTarget: error, reload: load }) }),
+  error);
   return item;
 }
 
