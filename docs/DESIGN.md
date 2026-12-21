@@ -83,7 +83,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - (2026-12-11 4차) `SCHEMA_VERSION = 14`: `inventory.variant TEXT`, `hall_presence.place`·`browsing` 칸을 더하고(`ALTER TABLE`), `room_items` 의 동물 줄을 `INSERT OR IGNORE INTO inventory(user_id=bought_by, item_id, variant, price_paid, bought_at)` 로 옮긴 뒤 지운다(같은 사람·같은 동물이 둘이면 먼저 산 것). 한 트랜잭션.
 - (2026-12-13 8차 2단계, F87) `SCHEMA_VERSION = 15`: `room_items.pos_x INTEGER`·`pos_y INTEGER`(NULL = 자리 없음)를 더하고(`ALTER TABLE`), 교실마다 놓인 가구 줄을 데이터 파일 순서로 B21 `free_spot` 에 넣어 자리를 채운다(자리가 없으면 넣어 둔 것으로 — 8개 상한이라 64×12 바닥에서는 생기지 않지만 규칙으로 둔다). 바닥재·벽지·러그·넣어 둔 가구는 NULL. 한 트랜잭션.
 - (2026-12-21 9차, F93·F94·F97·F99) `SCHEMA_VERSION = 17`, 한 트랜잭션:
-  - `coin_ledger.reason` 에 `'attendance'`·`'sprint_grade'` 를 더하고 칸 `ref TEXT`(출석은 날짜 `YYYY-MM-DD`, 성적은 `sprint:<id>`)를 더한다. CHECK 를 바꾸므로 판 12 처럼 `_set_aside_ledger`/`_restore_ledger` 로 표를 새로 만들어 옮긴다(있던 줄 그대로). 부분 UNIQUE `idx_coin_ledger_ref ON coin_ledger(user_id, reason, ref) WHERE ref IS NOT NULL`.
+  - `coin_ledger.reason` 에 `'attendance'`·`'sprint_grade'` 를 더하고 칸 `ref TEXT`(출석은 날짜 `YYYY-MM-DD`, 성적은 `sprint:<id>:<sprints.created_at>` — 9차 리뷰 뒤 고침: `sprints.id` 는 AUTOINCREMENT 가 아니라 가장 최근 스프린트를 가진 교실을 없애면 다음 스프린트가 같은 id 를 받으므로, 만든 시각을 섞어 지운 스프린트의 장부 줄과 부딪치지 않게 한다)를 더한다. CHECK 를 바꾸므로 판 12 처럼 `_set_aside_ledger`/`_restore_ledger` 로 표를 새로 만들어 옮긴다(있던 줄 그대로). 부분 UNIQUE `idx_coin_ledger_ref ON coin_ledger(user_id, reason, ref) WHERE ref IS NOT NULL`.
   - 새 표 `sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INT, total INT, settled_at)` — 굳힌 성적(F93).
   - `memos.stack INTEGER NOT NULL DEFAULT 0`(판 올릴 때 `stack = id` 로 채워 예전 순서 그대로, F97).
   - 새 표 `idea_items`(F99, 4. 데이터 참고).
@@ -482,7 +482,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
       # 1) 출석: coins.award_once(user, 'attendance', ref=today, 1) — 하루 한 번
       # 2) 성적: 내가 완료자(completed_by)인 셈에 드는 일이 있는 스프린트 중 end_date < today 이고
       #    end_date >= REWARD_FROM 인 것마다 settle(sprint) 로 성적을 굳히고, GRADE_COINS[grade] > 0 이면
-      #    coins.award_once(user, 'sprint_grade', ref=f"sprint:{id}", amount)
+      #    coins.award_once(user, 'sprint_grade', ref=f"sprint:{id}:{created_at}", amount)
       # Gain = {kind: "attendance"} | {kind: "sprint_grade", room, sprint_number, grade}, 모두 amount 포함
       # 새로 들어간 장부 줄만 돌려준다 (이미 받았으면 빈 목록)
   settle(conn, sprint_id, now) -> SprintResult   # sprint_results 에 없으면 지금 진행률(board_rules.progress)과
@@ -750,7 +750,7 @@ room_items.pos_x INTEGER, room_items.pos_y INTEGER   -- F87 쉼터 바닥 자리
 room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'. 넣어 두면 front
 -- 판 17 (2026-12-21, 9차)
 coin_ledger.reason 'task_done'|'purchase'|'attendance'|'sprint_grade', coin_ledger.ref TEXT
-      -- 출석 'YYYY-MM-DD', 성적 'sprint:<id>'. 부분 UNIQUE(user_id, reason, ref) WHERE ref IS NOT NULL (F93·F94)
+      -- 출석 'YYYY-MM-DD', 성적 'sprint:<id>:<created_at>'. 부분 UNIQUE(user_id, reason, ref) WHERE ref IS NOT NULL (F93·F94)
 sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INTEGER, total INTEGER, settled_at)
       -- 종료일이 지난 뒤 처음 정한 성적 (일이 0개면 grade NULL, F93)
 memos.stack INTEGER NOT NULL DEFAULT 0   -- 쌓는 순서(큰 것이 위). 판 올릴 때 id 로 채움 (F97)
@@ -994,7 +994,7 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 | Unit | B23 rewards (9차) | `tests/unit/test_rewards_rules.py` (새) | `GRADE_COINS` 가 `report.GRADE_STEPS` 의 모든 성적과 F 를 덮음, 성적이 높을수록 코인이 같거나 많음 |
 | Unit | B22 ideas (9차) | `tests/unit/test_ideas_rules.py` (새) | `check_stroke`: 점 1개·501개·판 밖·소수·이상한 색·굵기 거부, 경계(0·1600·900) 받음 / `check_text`: 빈칸·공백만·101자 거부, 앞뒤 공백 제거 |
 | Unit | B20 shop (9차) | `tests/unit/test_shop_rules.py` (더함) | `daily_sales`: 칸 7개마다 2~3개, 같은 날 같은 결과, 날이 바뀌면 다른 결과가 있음, 상품이 1개뿐인 칸은 1개, 진열 안 된 시즌·가격 0 은 안 고름, 모든 slot 이 한 묶음에 듦 |
-| Block | B23 rewards (9차) | `tests/block/test_b23_rewards.py` (새) | 출석: 같은 날 두 번 1개·다음 날 또 1개·설정 시간대 날짜 / 성적: 종료일 다음 날 완료한 사람만 성적 코인·두 번 불러도 한 번·나중에 완료를 더해도 굳은 성적 그대로·F 는 장부 줄 없음·일 0개 스프린트는 없음·REWARD_FROM 이전 종료는 없음·내보내진 완료자도 받음·두 사람이 열어도 sprint_results 한 줄 / `/api/me/check-in` 응답 gains·coins, 로그인 안 하면 401, CSRF 헤더 없으면 403 |
+| Block | B23 rewards (9차) | `tests/block/test_b23_rewards.py` (새) | 출석: 같은 날 두 번 1개·다음 날 또 1개·설정 시간대 날짜 / 성적: 종료일 다음 날 완료한 사람만 성적 코인·두 번 불러도 한 번·나중에 완료를 더해도 굳은 성적 그대로·F 는 장부 줄 없음·일 0개 스프린트는 없음·REWARD_FROM 이전 종료는 없음·내보내진 완료자도 받음·두 사람이 열어도 sprint_results 한 줄·교실을 없앤 뒤 같은 id 를 다시 받은 스프린트도 성적 코인을 받음 / `/api/me/check-in` 응답 gains·coins, 로그인 안 하면 401, CSRF 헤더 없으면 403 |
 | Block | B22 ideas (9차) | `tests/block/test_b22_ideas.py` (새) | 참여자 선·글 쓰기·목록(mine)·옮기기·고치기(선 고치기 400)·지우기(남의 것도, 지운 사람·시각 남음)·모두 지우기(담당자·관리자만, 참여자 403)·다른 교실·안 참여 403·관리자 비참여 교실은 보기만(쓰기 403)·2000개 넘으면 400·바꿀 때마다 board_version 오름·API 의 400(이상한 kind·점)·404 |
 | Block | B11 memos (9차) | `tests/block/test_b11_memos.py` (더함) | 옮긴 메모·새 메모가 목록 끝(맨 위), 예전 순서는 그대로 |
 | Block | B5 sprints (9차) | `tests/block/test_b5_sprints.py` (더함) | 다음 스프린트를 미리 만들면 앞 것 `end_editable` false·`editable` true, 마지막 것 true, PATCH 응답에도 |

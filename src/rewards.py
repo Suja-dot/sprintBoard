@@ -20,7 +20,10 @@ GRADE_COINS = {"A+": 10, "A": 8, "B+": 7, "B": 6, "C+": 5, "C": 4, "D": 2, "F": 
 ATTENDANCE_COINS = 1
 # 이 기능 전에 끝난 스프린트에는 주지 않는다 (미정 66: 지난 스프린트에 한꺼번에 쏟아지지 않게)
 REWARD_FROM = date(2026, 12, 21)
-SPRINT_REF_PREFIX = "sprint:"  # 성적 코인 장부의 ref = "sprint:<스프린트 id>"
+# 성적 코인 장부의 ref = "sprint:<스프린트 id>:<만든 시각>". sprints.id 는 AUTOINCREMENT 가 아니라
+# 가장 최근 스프린트를 가진 교실을 없애면 같은 id 가 다시 쓰이므로 만든 시각을 섞는다
+SPRINT_REF_PREFIX = "sprint:"
+SPRINT_REF_SEPARATOR = ":"
 
 if set(GRADE_COINS) != {grade for _, grade in GRADE_STEPS} | {GRADE_LOWEST}:
     raise SystemExit("GRADE_COINS 가 성적표(report.GRADE_STEPS)와 맞지 않아요.")
@@ -76,7 +79,7 @@ def _grade_gain(conn: sqlite3.Connection, user_id: int, sprint: dict, now: datet
     amount = GRADE_COINS.get(grade, 0) if grade else 0
     if amount <= 0:
         return None
-    ref = f"{SPRINT_REF_PREFIX}{sprint['id']}"
+    ref = f"{SPRINT_REF_PREFIX}{sprint['id']}{SPRINT_REF_SEPARATOR}{sprint['created_at']}"
     if not coins.award_once(conn, user_id, coins.REASON_SPRINT_GRADE, ref, amount):
         return None
     return {
@@ -92,14 +95,14 @@ def _finished_sprints_of(conn: sqlite3.Connection, user_id: int, today: date) ->
     """아직 성적 코인을 안 받은, 종료일이 지난(REWARD_FROM 이후 종료) 스프린트 중 내가 셈에 드는
     일을 완료한 것. 교실을 떠났어도 완료한 일 기준으로 받는다 (DESIGN B23)."""
     rows = conn.execute(
-        "SELECT DISTINCT s.id, s.number, p.name AS room FROM sprints s"
+        "SELECT DISTINCT s.id, s.number, s.created_at, p.name AS room FROM sprints s"
         " JOIN projects p ON p.id = s.project_id"
         " JOIN tasks t ON t.sprint_id = s.id"
         " WHERE t.completed_by = ? AND t.status = 'done'"
         " AND t.discarded_at IS NULL AND t.carried_to_id IS NULL"
         " AND s.end_date < ? AND s.end_date >= ?"
         " AND NOT EXISTS (SELECT 1 FROM coin_ledger c WHERE c.user_id = ?"
-        " AND c.reason = ? AND c.ref = ? || s.id)"
+        " AND c.reason = ? AND c.ref = ? || s.id || ? || s.created_at)"
         " ORDER BY s.end_date, s.id",
         (
             user_id,
@@ -108,6 +111,7 @@ def _finished_sprints_of(conn: sqlite3.Connection, user_id: int, today: date) ->
             user_id,
             coins.REASON_SPRINT_GRADE,
             SPRINT_REF_PREFIX,
+            SPRINT_REF_SEPARATOR,
         ),
     ).fetchall()
     return [dict(row) for row in rows]

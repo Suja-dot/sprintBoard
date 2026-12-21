@@ -11,6 +11,7 @@ from src import board, coins, projects, rewards, sprints
 from src.config import Settings
 from src.models import MoveRequest, SprintPlan, TaskDraft
 from tests.block.conftest import HEADERS, login
+from tests.conftest import add_member
 
 START = date(2027, 1, 1)
 END = date(2027, 1, 10)
@@ -44,6 +45,43 @@ def grade_rows(conn, user_id):
     ).fetchall()
 
 
+def created_at(conn, sprint) -> str:
+    row = conn.execute("SELECT created_at FROM sprints WHERE id = ?", (sprint["id"],)).fetchone()
+    return row["created_at"]
+
+
+def test_reused_sprint_id_after_room_deleted_still_pays(conn, people, room, season):
+    """가장 최근 스프린트를 가진 교실을 없애면 다음 스프린트가 같은 id 를 받는다 (리뷰 9차)."""
+    admin, owner, member = people["admin"], people["owner"], people["member"]
+    # 시험은 한 초 안에 다시 만들어 시각이 같아지므로 옛 스프린트를 앞서 만든 것으로 둔다
+    conn.execute(
+        "UPDATE sprints SET created_at = ? WHERE id = ?",
+        ("2026-12-31T00:00:00+00:00", season["id"]),
+    )
+    done_task(conn, member, season)
+    assert [gain["kind"] for gain in rewards.check_in(conn, member.id, AFTER, NOW)] == [
+        "attendance",
+        "sprint_grade",
+    ]
+    projects.delete_project(conn, admin.id, room["id"], room["name"])
+    again = projects.create_project(conn, admin.id, "새방", (owner.id,))
+    add_member(conn, owner.id, again["id"], member.id)
+    plan = SprintPlan(end_date=END, start_date=START)
+    reused = sprints.create_sprint(conn, owner.id, again["id"], plan, START)
+    assert reused["id"] == season["id"]
+    done_task(conn, member, reused)
+    todo_task(conn, owner, reused)  # 옛 스프린트(A+)와 성적이 달라야 새로 매긴 것을 가려낸다
+    gains = rewards.check_in(conn, member.id, date(2027, 1, 12), NOW)
+    assert [(gain["kind"], gain.get("room")) for gain in gains] == [
+        ("attendance", None),
+        ("sprint_grade", "새방"),
+    ]
+    grade = gains[1]["grade"]
+    assert grade != "A+"
+    assert gains[1]["amount"] == rewards.GRADE_COINS[grade]
+    assert len(grade_rows(conn, member.id)) == 2
+
+
 def test_attendance_once_a_day(conn, people):
     member = people["member"]
     first = rewards.check_in(conn, member.id, AFTER, NOW)
@@ -70,7 +108,7 @@ def test_grade_coins_only_for_finishers_once(conn, people, room, season):
     } in gains
     assert rewards.check_in(conn, member.id, AFTER, NOW) == []
     assert [tuple(row) for row in grade_rows(conn, member.id)] == [
-        (A_PLUS, f"sprint:{season['id']}")
+        (A_PLUS, f"sprint:{season['id']}:{created_at(conn, season)}")
     ]
     # 담당자는 완료한 일이 없어 성적 코인이 없다
     owner_gains = rewards.check_in(conn, owner.id, AFTER, NOW)
