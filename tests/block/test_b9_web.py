@@ -2,6 +2,7 @@
 
 import io
 import json
+import logging
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -1164,3 +1165,18 @@ def test_turn_room_furniture_api(app):
     sofa.update(x=20, y=2, w=3, d=7, facing="right")
     assert turned.get_json() == {"decor": [sofa]}
     assert member.get(f"/api/projects/{project_id}/board").get_json()["decor"] == [sofa]
+
+
+def test_failed_api_requests_are_logged_without_body(app, caplog):
+    """9차 고침 4: 사용자가 본 오류가 서버까지 왔는지 가리려고 실패한 API 를 한 줄 남긴다."""
+    client = login(app.test_client(), "member")
+    caplog.set_level(logging.WARNING, logger="src.app")
+    body_text = "본문-글자"
+    response = client.patch("/api/sprints/999999", json={"end_date": body_text}, headers=HEADERS)
+    assert response.status_code == 400  # 날짜 형식이 틀림
+    failed = [record.getMessage() for record in caplog.records if "API 실패" in record.getMessage()]
+    assert failed == ["API 실패 PATCH /api/sprints/999999 → 400"]
+    assert body_text not in caplog.text
+    caplog.clear()
+    assert client.get("/api/me").status_code == 200
+    assert "API 실패" not in caplog.text

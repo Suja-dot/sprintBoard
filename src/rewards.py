@@ -15,8 +15,13 @@ from src.board_rules import progress
 from src.db import iso, row_dict, transaction
 from src.report import GRADE_LOWEST, GRADE_STEPS, grade_of
 
-# 성적별 코인 (FEATURES 미정 64). 사용자가 고른 A+·A·B·C·D·F 사이의 B+·C+ 는 가운데 값
+# 1주 스프린트의 성적별 코인 (미정 64). 사용자가 고른 A+·A·B·C·D·F 사이의 B+·C+ 는 가운데 값
 GRADE_COINS = {"A+": 10, "A": 8, "B+": 7, "B": 6, "C+": 5, "C": 4, "D": 2, "F": 0}
+# 기간에 비례하되 4주에서 멈춘다 (미정 71: 아주 긴 스프린트 하나로 코인이 몰리지 않게)
+WEEK_DAYS = 7
+MAX_REWARD_DAYS = 28
+MIN_GRADE_COINS = 1  # 1주보다 짧아도 F 가 아니면 하나는 준다
+ROUND_HALF = 0.5
 ATTENDANCE_COINS = 1
 # 이 기능 전에 끝난 스프린트에는 주지 않는다 (미정 66: 지난 스프린트에 한꺼번에 쏟아지지 않게)
 REWARD_FROM = date(2026, 12, 21)
@@ -29,34 +34,56 @@ if set(GRADE_COINS) != {grade for _, grade in GRADE_STEPS} | {GRADE_LOWEST}:
     raise SystemExit("GRADE_COINS 가 성적표(report.GRADE_STEPS)와 맞지 않아요.")
 
 
+def grade_coins(grade: str | None, days: int) -> int:
+    """성적과 기간(일)으로 줄 코인: 1주 값 × 기간 ÷ 7 반올림(.5 올림), 최소 1, 4주에서 멈춤."""
+    weekly = GRADE_COINS.get(grade, 0) if grade else 0
+    if weekly <= 0:
+        return 0
+    scaled = weekly * min(days, MAX_REWARD_DAYS) / WEEK_DAYS
+    return max(MIN_GRADE_COINS, int(scaled + ROUND_HALF))
+
+
 def settle(conn: sqlite3.Connection, sprint_id: int, now: datetime) -> dict:
-    """스프린트 성적을 처음이면 지금 진행률로 정해 굳히고, 이미 굳었으면 그대로 돌려준다."""
+    """스프린트 성적·기간을 처음이면 지금 것으로 정해 굳히고, 이미 굳었으면 그대로 돌려준다."""
     found = _result(conn, sprint_id)
     if found is not None:
         return found
     counts = progress(sprint_tasks(conn, sprint_id))
     # 두 사람이 동시에 열어도 먼저 넣은 한 줄만 남는다
     conn.execute(
-        "INSERT OR IGNORE INTO sprint_results (sprint_id, grade, percent, total, settled_at)"
-        " VALUES (?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO sprint_results"
+        " (sprint_id, grade, percent, total, settled_at, days) VALUES (?, ?, ?, ?, ?, ?)",
         (
             sprint_id,
             grade_of(counts["percent"], counts["total"]),
             counts["percent"],
             counts["total"],
             iso(now),
+            _sprint_days(conn, sprint_id),
         ),
     )
     return _result(conn, sprint_id)
 
 
+def _sprint_days(conn: sqlite3.Connection, sprint_id: int) -> int:
+    """시작일~종료일 일수 (둘 다 넣어 셈)."""
+    row = conn.execute(
+        "SELECT start_date, end_date FROM sprints WHERE id = ?", (sprint_id,)
+    ).fetchone()
+    start, end = date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
+    return (end - start).days + 1
+
+
 def _result(conn: sqlite3.Connection, sprint_id: int) -> dict | None:
     row = conn.execute(
-        "SELECT sprint_id, grade, percent, total, settled_at FROM sprint_results"
+        "SELECT sprint_id, grade, percent, total, settled_at, days FROM sprint_results"
         " WHERE sprint_id = ?",
         (sprint_id,),
     ).fetchone()
-    return row_dict(row)
+    result = row_dict(row)
+    if result is not None and result["days"] is None:
+        result["days"] = _sprint_days(conn, sprint_id)  # 판 18 전에 굳힌 줄
+    return result
 
 
 def check_in(conn: sqlite3.Connection, user_id: int, today: date, now: datetime) -> list[dict]:
@@ -75,8 +102,9 @@ def check_in(conn: sqlite3.Connection, user_id: int, today: date, now: datetime)
 
 
 def _grade_gain(conn: sqlite3.Connection, user_id: int, sprint: dict, now: datetime) -> dict | None:
-    grade = settle(conn, sprint["id"], now)["grade"]
-    amount = GRADE_COINS.get(grade, 0) if grade else 0
+    result = settle(conn, sprint["id"], now)
+    grade, days = result["grade"], result["days"]
+    amount = grade_coins(grade, days)
     if amount <= 0:
         return None
     ref = f"{SPRINT_REF_PREFIX}{sprint['id']}{SPRINT_REF_SEPARATOR}{sprint['created_at']}"
@@ -88,6 +116,7 @@ def _grade_gain(conn: sqlite3.Connection, user_id: int, sprint: dict, now: datet
         "grade": grade,
         "room": sprint["room"],
         "sprint_number": sprint["number"],
+        "days": days,
     }
 
 

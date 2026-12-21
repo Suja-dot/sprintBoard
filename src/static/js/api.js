@@ -3,6 +3,8 @@
 const CSRF_HEADER = "X-Requested-With";
 const CSRF_VALUE = "sprintboard";
 const TOAST_MS = 3200;
+const OFFLINE_MESSAGE = "인터넷 연결을 확인하고 다시 해 주세요.";
+const unreachableMessage = (status) => `서버에 닿지 못했어요 (HTTP ${status}). 잠시 뒤 다시 해 주세요.`;
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -20,7 +22,12 @@ export async function api(path, { method = "GET", body, form } = {}) {
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  const response = await fetch(path, { method, headers, body: payload, credentials: "same-origin" });
+  let response;
+  try {
+    response = await fetch(path, { method, headers, body: payload, credentials: "same-origin" });
+  } catch {
+    throw new ApiError(OFFLINE_MESSAGE, 0);  // 연결이 끊겨 응답이 아예 없음
+  }
   let data = {};
   try {
     data = await response.json();
@@ -31,7 +38,8 @@ export async function api(path, { method = "GET", body, form } = {}) {
     window.location.href = "/login";
   }
   if (!response.ok) {
-    throw new ApiError(data.error || "문제가 생겼어요. 다시 해 주세요.", response.status);
+    // 우리 서버의 JSON 오류가 아니면(Cloudflare 오류 페이지 등) 코드를 보여 원인을 가린다 (9차 고침 4)
+    throw new ApiError(data.error || unreachableMessage(response.status), response.status);
   }
   return data;
 }

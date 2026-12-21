@@ -17,7 +17,8 @@ START = date(2027, 1, 1)
 END = date(2027, 1, 10)
 AFTER = date(2027, 1, 11)
 NOW = datetime(2027, 1, 11, 1, tzinfo=timezone.utc)
-A_PLUS = rewards.GRADE_COINS["A+"]
+SEASON_DAYS = 10  # 01-01 ~ 01-10
+A_PLUS = 14  # 1주 10 × 10일 ÷ 7 = 14.3 → 14 (9차 고침 4, 기간 비례)
 
 
 @pytest.fixture
@@ -78,7 +79,7 @@ def test_reused_sprint_id_after_room_deleted_still_pays(conn, people, room, seas
     ]
     grade = gains[1]["grade"]
     assert grade != "A+"
-    assert gains[1]["amount"] == rewards.GRADE_COINS[grade]
+    assert gains[1]["amount"] == rewards.grade_coins(grade, SEASON_DAYS)
     assert len(grade_rows(conn, member.id)) == 2
 
 
@@ -105,6 +106,7 @@ def test_grade_coins_only_for_finishers_once(conn, people, room, season):
         "grade": "A+",
         "room": room["name"],
         "sprint_number": season["number"],
+        "days": SEASON_DAYS,
     } in gains
     assert rewards.check_in(conn, member.id, AFTER, NOW) == []
     assert [tuple(row) for row in grade_rows(conn, member.id)] == [
@@ -125,7 +127,8 @@ def test_grade_is_frozen_at_first_settle(conn, people, season):
     board.move_task(conn, owner.id, left["id"], MoveRequest("done", result="늦게"), left["version"])
     gains = rewards.check_in(conn, owner.id, AFTER, NOW)
     grade_gain = next(gain for gain in gains if gain["kind"] == "sprint_grade")
-    assert grade_gain["grade"] == "D" and grade_gain["amount"] == rewards.GRADE_COINS["D"]
+    assert grade_gain["grade"] == "D"
+    assert grade_gain["amount"] == rewards.grade_coins("D", SEASON_DAYS) == 3
     count = conn.execute("SELECT COUNT(*) FROM sprint_results").fetchone()[0]
     assert count == 1
 
@@ -180,3 +183,28 @@ def test_check_in_needs_login_and_csrf_header(app):
     assert client.post("/api/me/check-in", json={}, headers=HEADERS).status_code == 401
     login(client, "member")
     assert client.post("/api/me/check-in", json={}).status_code == 403
+
+
+def test_amount_follows_frozen_sprint_length(conn, people, room, season):
+    """기간은 처음 굳힐 때 정해져, 그 뒤 종료일을 늦춰도 나중에 받는 사람의 코인이 같다."""
+    owner, member = people["owner"], people["member"]
+    done_task(conn, member, season)
+    done_task(conn, owner, season, "담당자 일")
+    gains = rewards.check_in(conn, member.id, AFTER, NOW)
+    grade_gain = next(gain for gain in gains if gain["kind"] == "sprint_grade")
+    assert (grade_gain["amount"], grade_gain["days"]) == (A_PLUS, SEASON_DAYS)
+    sprints.update_end_date(conn, owner.id, season["id"], date(2027, 1, 28))
+    later = rewards.check_in(conn, owner.id, date(2027, 1, 29), NOW)
+    owner_gain = next(gain for gain in later if gain["kind"] == "sprint_grade")
+    assert (owner_gain["amount"], owner_gain["days"]) == (A_PLUS, SEASON_DAYS)
+
+
+def test_two_week_sprint_pays_double(conn, people, room):
+    """F93 완료 조건: 2주(14일) 스프린트 A+ 는 1주 표 값의 두 배인 20."""
+    owner = people["owner"]
+    plan = SprintPlan(end_date=date(2027, 1, 14), start_date=START)
+    two_weeks = sprints.create_sprint(conn, owner.id, room["id"], plan, START)
+    done_task(conn, owner, two_weeks)
+    gains = rewards.check_in(conn, owner.id, date(2027, 1, 15), NOW)
+    grade_gain = next(gain for gain in gains if gain["kind"] == "sprint_grade")
+    assert (grade_gain["amount"], grade_gain["days"]) == (20, 14)

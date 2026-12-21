@@ -190,7 +190,8 @@ CREATE TABLE IF NOT EXISTS sprint_results (
     grade      TEXT,
     percent    INTEGER NOT NULL,
     total      INTEGER NOT NULL,
-    settled_at TEXT NOT NULL
+    settled_at TEXT NOT NULL,
+    days       INTEGER  -- 판 18: 굳힐 때의 기간(시작~종료 일수). NULL = 판 18 전에 굳힌 줄
 );
 
 -- 판 17: 교실마다 하나인 아이디어판의 선·글 상자 (src/ideas.py). 지운 것은 removed_at 만 채운다

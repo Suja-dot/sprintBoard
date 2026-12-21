@@ -42,6 +42,8 @@ SECURITY_HEADERS = {
     ),
 }
 log = logging.getLogger(__name__)
+API_PREFIX = "/api/"
+FAILED_STATUS = 400
 
 
 def _wants_json() -> bool:
@@ -67,6 +69,14 @@ def _check_csrf():
     if request.content_length and body_type not in ALLOWED_BODY_TYPES:
         return jsonify({"error": "JSON 또는 파일 업로드만 받아요."}), 415
     return None
+
+
+def _log_failed_api(response):
+    """실패한 API 요청을 한 줄 남긴다 (9차 고침 4): 사용자가 본 오류가 서버까지 왔는지 가리려고.
+    방법·경로·상태만 — 본문(비밀번호·회의록)이나 사용자는 남기지 않는다."""
+    if request.path.startswith(API_PREFIX) and response.status_code >= FAILED_STATUS:
+        log.warning("API 실패 %s %s → %d", request.method, request.path, response.status_code)
+    return response
 
 
 def _add_security_headers(response):
@@ -127,6 +137,7 @@ def create_app(
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.before_request(_check_csrf)
     app.after_request(_add_security_headers)
+    app.after_request(_log_failed_api)
     register_assets(app)  # 정적 파일 판 주소 (9차 고침)
     app.teardown_appcontext(_close_conn)
     _register_errors(app)

@@ -87,6 +87,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 새 표 `sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INT, total INT, settled_at)` — 굳힌 성적(F93).
   - `memos.stack INTEGER NOT NULL DEFAULT 0`(판 올릴 때 `stack = id` 로 채워 예전 순서 그대로, F97).
   - 새 표 `idea_items`(F99, 4. 데이터 참고).
+- (2026-12-21 9차 고침 4, F93 기간 비례) `SCHEMA_VERSION = 18`: `sprint_results.days INTEGER`(굳힐 때의 스프린트 기간, NULL = 판 18 전에 굳힌 줄)를 더한다(`ALTER TABLE`, `ADDED_COLUMNS`).
 - (2026-12-13 8차 3단계, F92) `SCHEMA_VERSION = 16`: `room_items.facing TEXT NOT NULL DEFAULT 'front'`(`front`·`right`·`left`)를 더한다(`ALTER TABLE`, 있던 줄은 모두 앞모습). 한 트랜잭션.
 
 ### B3. accounts
@@ -475,22 +476,24 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치: `src/rewards.py`. 장부 쓰기는 B15 `coins` 에 함수를 더한다.
 - 공개 인터페이스:
   ```
-  GRADE_COINS = {"A+": 10, "A": 8, "B+": 7, "B": 6, "C+": 5, "C": 4, "D": 2, "F": 0}   # 미정 64
+  GRADE_COINS = {"A+": 10, "A": 8, "B+": 7, "B": 6, "C+": 5, "C": 4, "D": 2, "F": 0}   # 1주 기준, 미정 64
+  WEEK_DAYS = 7; MAX_REWARD_DAYS = 28                                                 # 기간 비례·상한 (미정 71)
+  grade_coins(grade, days) -> int   # 0 이면 0, 아니면 max(1, floor(GRADE_COINS[grade] × min(days, 28) ÷ 7 + 0.5))
   ATTENDANCE_COINS = 1
   REWARD_FROM = date(2026, 12, 21)        # 이 날 이전에 끝난 스프린트는 주지 않음 (미정 66)
   check_in(conn, user_id, today, now) -> list[Gain]
       # 1) 출석: coins.award_once(user, 'attendance', ref=today, 1) — 하루 한 번
       # 2) 성적: 내가 완료자(completed_by)인 셈에 드는 일이 있는 스프린트 중 end_date < today 이고
-      #    end_date >= REWARD_FROM 인 것마다 settle(sprint) 로 성적을 굳히고, GRADE_COINS[grade] > 0 이면
+      #    end_date >= REWARD_FROM 인 것마다 settle(sprint) 로 성적·기간을 굳히고, grade_coins(grade, days) > 0 이면
       #    coins.award_once(user, 'sprint_grade', ref=f"sprint:{id}:{created_at}", amount)
-      # Gain = {kind: "attendance"} | {kind: "sprint_grade", room, sprint_number, grade}, 모두 amount 포함
+      # Gain = {kind: "attendance"} | {kind: "sprint_grade", room, sprint_number, grade, days}, 모두 amount 포함
       # 새로 들어간 장부 줄만 돌려준다 (이미 받았으면 빈 목록)
   settle(conn, sprint_id, now) -> SprintResult   # sprint_results 에 없으면 지금 진행률(board_rules.progress)과
-      # report.grade_of 로 만들어 넣고(INSERT OR IGNORE — 동시에 둘이 열어도 하나), 있으면 그대로 돌려준다
+      # report.grade_of, 지금 기간(종료일 − 시작일 + 1)으로 만들어 넣고(INSERT OR IGNORE — 동시에 둘이 열어도 하나), 있으면 그대로 돌려준다
   ```
 - B15 `coins` 에 더함: `award_once(conn, user_id, reason, ref, amount, at) -> bool` — `INSERT OR IGNORE`(부분 UNIQUE `user_id, reason, ref`), 들어갔으면 True.
 - 비활성 계정은 로그인이 안 되므로 따로 막지 않는다. 내보내진 사람도 완료한 스프린트가 있으면 받는다(교실이 아니라 완료한 일 기준).
-- 성적을 굳힌 뒤 종료일을 늦춰도 결과·코인은 그대로(굳힌 줄을 지우지 않는다). 교실을 없애면 sprint_results 는 CASCADE 로 지워지고 장부 줄은 남는다(코인처럼).
+- 성적을 굳힌 뒤 종료일을 늦춰도 결과·기간·코인은 그대로(굳힌 줄을 지우지 않는다). 기간을 굳혀야 먼저 받은 사람과 나중에 받은 사람의 코인이 같다. 판 18 전에 굳힌 줄(days 없음)은 스프린트 날짜로 센다. 교실을 없애면 sprint_results 는 CASCADE 로 지워지고 장부 줄은 남는다(코인처럼).
 - 의존: B2, B5(스프린트 조회), B6(`board.sprint_tasks`, `board_rules.is_counted`·`progress`), B12(`report.grade_of`), B15
 
 ### B9. web
@@ -546,6 +549,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 의존: B1~B8, B11, B12, (2026-12-10) B17, B18, B19, B20, B21
 - 위치 더함: `src/routes/room_api.py`(교실 꾸미기 창 API)
 - (2026-12-21 9차) 위치 더함: `src/routes/ideas_api.py`(B22). check-in 은 `account_api.py` 에. 의존에 B22·B23 을 더한다.
+- (2026-12-21 9차 고침 4) 실패한 요청 기록: 사용자 보고 '종료일 저장 → 문제가 생겼어요. 다시 해 주세요'(우리 서버의 JSON 오류가 아닌 응답, 서버 기록에는 오류 없음 — 서버 재시작 중 Cloudflare 502 등으로 추정, 재현 안 됨). `app.py` after_request 에서 `/api/` 응답이 400 이상이면 WARNING 한 줄(방법·경로·상태 코드만, 본문·사용자 이름은 남기지 않음)을 남겨 다음에 같은 일이 있으면 서버까지 왔는지 가린다.
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -686,6 +690,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 쓰기(`wander.js`): `USES` 의 소파·안락의자·피아노에 옆모습일 때의 값 `sideways: { pose: "sitting-side", seats? }` — 보는 방향(`facing`)으로 `left` 를 정한다(소파·안락의자는 보는 쪽, 피아노는 건반 쪽을 봄). TV 는 그대로(쓰는 사람 없음, 소파·안락의자에 앉으면 켜짐). 고양이(`pets.js`)는 옆모습 `perches` 로 올라간다.
   - 옮기기 모드(`lounge-edit.js`·`office.html`): 띠에 `돌리기` 단추(`#lounge-edit-turn`, 44px, 고른 가구가 돌릴 수 있을 때만 켜짐, `aria-label="<이름> 돌리기"`)와 `R` 키. 앞 → 오른쪽 → 왼쪽 → 앞. 그 자리(왼쪽 위 칸 그대로)에서 돌린 크기가 `fits` 하지 않으면 돌리지 않고 띠 오류 칸에 '여기서는 돌릴 수 없어요. 빈 곳으로 옮긴 뒤 돌려 주세요.'. 돌릴 때는 그 노드의 그림만 바꿔 그린다(`drawFurniture` 다시). 저장은 자리나 방향이 바뀐 것만 `{item_id, x, y, facing}`. 가구 `aria-label` 에 방향을 더한다('소파 옮기기, 오른쪽 보기, 가로 3 세로 2').
 - (2026-12-21 9차) F93~F99.
+  - 오류 문구 (9차 고침 4, `api.js`): 응답에 우리 JSON `error` 가 없으면(Cloudflare 오류 페이지 등) '서버에 닿지 못했어요 (HTTP <코드>). 잠시 뒤 다시 해 주세요.', `fetch` 자체가 실패하면(연결 끊김) '인터넷 연결을 확인하고 다시 해 주세요.'. 예전 '문제가 생겼어요. 다시 해 주세요.' 는 원인을 가릴 수 없었다.
   - 출석·성적 알림(F93·F94, `api.js`): `initTopbar` 가 `/api/me` 와 함께 `POST /api/me/check-in` 을 한 번 부르고, 받은 `gains` 마다 알림 — '출석 +1', '스프린트 2 성적 A · 코인 +8'(교실 이름이 다르면 앞에 교실 이름). 위 막대 코인은 응답의 `coins` 로(`setTopbarCoins(coins, false)` 다음 알림은 gains 로만, 같은 알림을 두 번 내지 않게). 실패해도 화면은 그대로 쓴다(알림 없이 오류만 콘솔).
   - 산 물건(F96, `shop.js`·`office.css`): `cardClass` 에 `owned` 를 더하고 `.shelf-card.owned` 는 그림·이름에 `filter: grayscale(1)` 과 흐림(opacity 0.55), 가격 자리 `owned-tag` 는 체크 아이콘(도트 SVG, 1em) + `가짐`. 할인·시즌 테두리보다 회색이 앞선다(가진 것은 할인 테두리를 그리지 않음). 눌러서 여는 사기 창은 그대로(`이미 가지고 있어요`·입어 보기).
   - 메모(F97, `memo-board.js`·`board.css`): `placeMemos` 의 번호순 정렬을 빼고 서버 순서(stack)대로 그린다. 놓을 수 있는 칸: `.memo-list` 에 블라인드 줄이 덮는 오른쪽 폭만큼 `margin-right`, `메모 쓰기` 단추가 덮는 아래 폭만큼 `margin-bottom` 을 준다(메모 자리는 0~1 비율이라 있던 메모는 줄어든 칸 안으로 그대로 옮겨짐). 옮기는 중 메모는 지금처럼 맨 위(`.moving`), 놓으면 서버가 맨 위로.
@@ -756,7 +761,7 @@ room_items.facing TEXT NOT NULL DEFAULT 'front'   -- F92 'front'|'right'|'left'.
 -- 판 17 (2026-12-21, 9차)
 coin_ledger.reason 'task_done'|'purchase'|'attendance'|'sprint_grade', coin_ledger.ref TEXT
       -- 출석 'YYYY-MM-DD', 성적 'sprint:<id>:<created_at>'. 부분 UNIQUE(user_id, reason, ref) WHERE ref IS NOT NULL (F93·F94)
-sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INTEGER, total INTEGER, settled_at)
+sprint_results(sprint_id PK→sprints ON DELETE CASCADE, grade TEXT NULL, percent INTEGER, total INTEGER, settled_at, days INTEGER  -- 판 18)
       -- 종료일이 지난 뒤 처음 정한 성적 (일이 0개면 grade NULL, F93)
 memos.stack INTEGER NOT NULL DEFAULT 0   -- 쌓는 순서(큰 것이 위). 판 올릴 때 id 로 채움 (F97)
 idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text', author_id→users, color TEXT,
@@ -996,12 +1001,15 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 | Block | B9 web (8차 3단계) | `tests/block/test_b9_web.py` | (더함) PUT `/room/layout` 의 facing 이 글자가 아니면 400, 돌린 응답 decor, 보드 응답 decor 의 facing |
 | Unit | assets (9차 고침) | `tests/unit/test_assets.py` (새) | 같은 내용이면 같은 판, 파일 하나 내용이 바뀌거나 파일이 늘면 판이 바뀜, 12자 16진수 |
 | Block | B9 web (9차 고침) | `tests/block/test_b9_assets.py` (새) | 페이지(로그인·교실)의 CSS·JS 주소가 `/static/v/<판>/` 로 시작, 그 주소는 200·`immutable`, 다른 판 번호도 지금 파일, 없는 파일 404, 예전 `/static/<file>` 은 200·`no-cache`, 템플릿에 `url_for('static'` 이 남지 않음 |
+| Block | B9 web (9차 고침 4) | `tests/block/test_b9_web.py` (더함) | `/api/` 4xx·5xx 응답이면 WARNING 기록에 방법·경로·상태가 남고 본문은 없음, 200 이면 기록 없음 |
+| Block | B10 frontend (9차 고침 4) | `tests/block/test_b10_round11.py` (더함) | `api.js` 가 JSON error 없는 실패에 HTTP 코드를 넣은 문구, fetch 실패에 연결 문구 |
 | Block | B20 shop (8차 3단계) | `tests/block/test_b20_shop.py` | (더함) `sides` 는 가구에만, 미정 62 의 4종, 옆모습 그림이 있고 그 너비 = 깊이 × 4(room-art.js 에서 읽어 비교), 가구 아닌 줄의 `sides` 는 데이터 오류 |
 | Block | B10 frontend (8차 3단계) | `tests/block/test_b10_round10.py` (새) | 4종 `side` 그림(줄 너비 같음), `drawFurniture` 의 facing, `.facing-left` 의 `scaleX(-1)`, 옮기기 띠 `#lounge-edit-turn`·`R` 키·'여기서는 돌릴 수 없어요', 저장 본문에 facing, `USES` 의 `sideways` 자세가 그릴 수 있는 것 |
-| Unit | B23 rewards (9차) | `tests/unit/test_rewards_rules.py` (새) | `GRADE_COINS` 가 `report.GRADE_STEPS` 의 모든 성적과 F 를 덮음, 성적이 높을수록 코인이 같거나 많음 |
+| Unit | B23 rewards (9차) | `tests/unit/test_rewards_rules.py` (새) | `GRADE_COINS` 가 `report.GRADE_STEPS` 의 모든 성적과 F 를 덮음, 성적이 높을수록 코인이 같거나 많음 / (고침 4) `grade_coins`: 7일은 표 값, 14일 2배, 28·35일 4배(상한), 3일 A+ 4·1일 D 1(최소 1)·F 0, .5 올림 |
 | Unit | B22 ideas (9차) | `tests/unit/test_ideas_rules.py` (새) | `check_stroke`: 점 1개·501개·판 밖·소수·이상한 색·굵기 거부, 경계(0·1600·900) 받음 / `check_text`: 빈칸·공백만·101자 거부, 앞뒤 공백 제거 |
 | Unit | B20 shop (9차) | `tests/unit/test_shop_rules.py` (더함) | `daily_sales`: 칸 7개마다 2~3개, 같은 날 같은 결과, 날이 바뀌면 다른 결과가 있음, 상품이 1개뿐인 칸은 1개, 진열 안 된 시즌·가격 0 은 안 고름, 모든 slot 이 한 묶음에 듦 |
 | Block | B23 rewards (9차) | `tests/block/test_b23_rewards.py` (새) | 출석: 같은 날 두 번 1개·다음 날 또 1개·설정 시간대 날짜 / 성적: 종료일 다음 날 완료한 사람만 성적 코인·두 번 불러도 한 번·나중에 완료를 더해도 굳은 성적 그대로·F 는 장부 줄 없음·일 0개 스프린트는 없음·REWARD_FROM 이전 종료는 없음·내보내진 완료자도 받음·두 사람이 열어도 sprint_results 한 줄·교실을 없앤 뒤 같은 id 를 다시 받은 스프린트도 성적 코인을 받음 / `/api/me/check-in` 응답 gains·coins, 로그인 안 하면 401, CSRF 헤더 없으면 403 |
+| Block | B23 rewards (9차 고침 4) | `tests/block/test_b23_rewards.py` (더함) | 10일 스프린트 A+ 는 14코인·gain 에 days, 굳힌 뒤 종료일을 바꿔도 다른 사람도 같은 코인 / B2: 판 17 → 18 에 `sprint_results.days` 칸 |
 | Block | B22 ideas (9차) | `tests/block/test_b22_ideas.py` (새) | 참여자 선·글 쓰기·목록(mine)·옮기기·고치기(선 고치기 400)·지우기(남의 것도, 지운 사람·시각 남음)·모두 지우기(담당자·관리자만, 참여자 403)·다른 교실·안 참여 403·관리자 비참여 교실은 보기만(쓰기 403)·2000개 넘으면 400·바꿀 때마다 board_version 오름·API 의 400(이상한 kind·점)·404 |
 | Block | B11 memos (9차) | `tests/block/test_b11_memos.py` (더함) | 옮긴 메모·새 메모가 목록 끝(맨 위), 예전 순서는 그대로 |
 | Block | B5 sprints (9차) | `tests/block/test_b5_sprints.py` (더함) | 다음 스프린트를 미리 만들면 앞 것 `end_editable` false·`editable` true, 마지막 것 true, PATCH 응답에도 |

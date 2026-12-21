@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 17  # 판 17 (9차): 출석·성적 코인, 메모 쌓는 순서, 아이디어판
+SCHEMA_VERSION = 18  # 판 18 (9차 고침 4): 굳힌 성적에 스프린트 기간. 판 17: 출석·성적 코인 등
 COINS_VERSION = 9  # 코인 장부가 생긴 판: 이보다 예전 DB 를 올릴 때 이미 완료한 일에 코인을 채운다
 INVITE_VERSION = 10  # 초대 코드가 생긴 판: 이보다 예전 DB 를 올릴 때 기다리던 참여 요청을 지운다
 SEEN_VERSION = 11  # '새 일' 표시가 생긴 판: 예전 DB 를 올릴 때 지금까지의 일은 이미 본 것으로 둔다
@@ -43,6 +43,7 @@ ADDED_COLUMNS = (
     ("room_items", "pos_y", "INTEGER"),  # 판 15
     ("room_items", "facing", "TEXT NOT NULL DEFAULT 'front'"),  # 판 16: 가구 방향 (F92)
     ("memos", "stack", "INTEGER NOT NULL DEFAULT 0"),  # 판 17: 쌓는 순서, 큰 것이 위 (F97)
+    ("sprint_results", "days", "INTEGER"),  # 판 18: 굳힐 때의 스프린트 기간 (F93 기간 비례)
 )
 
 

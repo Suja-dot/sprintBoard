@@ -108,3 +108,12 @@ def test_sale_groups_match_shelf_tabs():
         constants[name] for name in re.findall(r"\[(PET_SLOT|ROOM_TAB),", tabs)
     ]
     assert names == [group for group, _ in shop.SALE_GROUPS]
+
+
+def test_api_errors_say_whether_server_was_reached():
+    """9차 고침 4: JSON 오류가 아닌 실패는 HTTP 코드를, 연결이 끊기면 연결 문구를 보인다."""
+    api = read(JS_DIR / "api.js")
+    assert "서버에 닿지 못했어요 (HTTP ${status})" in api
+    assert "data.error || unreachableMessage(response.status)" in api
+    assert 'OFFLINE_MESSAGE = "인터넷 연결을 확인하고 다시 해 주세요."' in api
+    assert "문제가 생겼어요. 다시 해 주세요." not in api
