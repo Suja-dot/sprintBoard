@@ -622,9 +622,10 @@ def test_trash_shows_heap_not_count_and_can_be_emptied(app):
         'class="trash-ball"',
         'id="trash-empty"',
         ">쓰레기통 비우기</button>",
-        'data-restore-icon="/static/img/restore.svg"',
     ):
         assert piece in html, piece
+    # 9차 고침: 그림 주소도 판 주소(/static/v/<판>/…)
+    assert re.search(r'data-restore-icon="/static/v/[0-9a-f]{12}/img/restore\.svg"', html)
     office_js = (SRC / "static" / "js" / "office.js").read_text(encoding="utf-8")
     for piece in (
         'trash.classList.toggle("trash-overflow", overflow)',

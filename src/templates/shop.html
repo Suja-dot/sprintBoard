@@ -9,14 +9,14 @@
   {# 복도에서 계단으로 내려오면 매점 앞. 셔터가 말려 올라가면 아래에 진열대가 열린다 (F35, shop.js) #}
   <section class="shop-hall" id="shop-hall" aria-label="매점 앞">
     <a class="shop-stairs" id="to-hall" href="{{ url_for('pages.lobby') }}?from=shop" aria-label="복도로 올라가기" title="복도로 올라가기">
-      <img class="stairs-img" src="{{ url_for('static', filename='img/stairs-up.svg') }}" alt="" width="96" height="96">
-      <img class="stairs-arrow" src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+      <img class="stairs-img" src="{{ asset_url('img/stairs-up.svg') }}" alt="" width="96" height="96">
+      <img class="stairs-arrow" src="{{ asset_url('img/exit-arrow.svg') }}" alt="" width="48" height="40">
     </a>
     <div class="shop-front" id="shop-front">
-      <img class="shop-front-img" src="{{ url_for('static', filename='img/shop-front.svg') }}" alt="" width="352" height="264">
+      <img class="shop-front-img" src="{{ asset_url('img/shop-front.svg') }}" alt="" width="352" height="264">
       <span class="shop-sign" aria-hidden="true">매점</span>
       {# 시즌이면 간판에 리스 (F39) #}
-      <img class="shop-wreath" id="shop-wreath" src="{{ url_for('static', filename='img/wreath.svg') }}" alt="" width="40" height="40" hidden>
+      <img class="shop-wreath" id="shop-wreath" src="{{ asset_url('img/wreath.svg') }}" alt="" width="40" height="40" hidden>
       {# 판매 창구 (5차 F58): 셔터 안쪽에 뒤 선반(상품 그림 두 줄) → 매점 아주머니(창 안쪽, 가슴 위만) → 창 아래 매대.
          셔터가 말려 올라가면 보인다. 그림은 shop.js 가 그린다 #}
       <div class="shop-window" aria-hidden="true">
@@ -71,4 +71,4 @@
   </dialog>
 </main>
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/shop.js') }}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{{ asset_url('js/shop.js') }}"></script>{% endblock %}

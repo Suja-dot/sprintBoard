@@ -22,8 +22,8 @@
         {# 9차 F99: 화이트보드를 뒤집으면 뒷면이 아이디어판. 앞면(#whiteboard)은 그대로 두고 틀로 감싼다 #}
         <div class="wb-card" id="wb-card">
         <div class="wb-flipper" id="wb-flipper">
-        <div class="whiteboard" id="whiteboard" data-eraser="{{ url_for('static', filename='img/eraser.svg') }}"
-             data-marker="{{ url_for('static', filename='img/marker-write.svg') }}">
+        <div class="whiteboard" id="whiteboard" data-eraser="{{ asset_url('img/eraser.svg') }}"
+             data-marker="{{ asset_url('img/marker-write.svg') }}">
           <div class="wb-head">
             <h1 class="wb-title" id="room-name">{{ project.name }}</h1>
             <div class="sprint-picker">
@@ -42,17 +42,17 @@
             <h2 class="wb-title" id="idea-title">아이디어판</h2>
             <div class="idea-tools" id="idea-tools" role="toolbar" aria-label="아이디어판 도구">
               <button class="idea-tool" type="button" data-tool="pen" aria-pressed="true" aria-label="펜" title="펜">
-                <img src="{{ url_for('static', filename='img/idea-pen.svg') }}" alt="" width="8" height="8"></button>
+                <img src="{{ asset_url('img/idea-pen.svg') }}" alt="" width="8" height="8"></button>
               <button class="idea-tool" type="button" data-tool="eraser" aria-pressed="false" aria-label="지우개" title="지우개">
-                <img src="{{ url_for('static', filename='img/eraser.svg') }}" alt="" width="8" height="8"></button>
+                <img src="{{ asset_url('img/eraser.svg') }}" alt="" width="8" height="8"></button>
               <button class="idea-tool" type="button" data-tool="text" aria-pressed="false" aria-label="글 쓰기" title="글 쓰기">
-                <img src="{{ url_for('static', filename='img/idea-text.svg') }}" alt="" width="8" height="8"></button>
+                <img src="{{ asset_url('img/idea-text.svg') }}" alt="" width="8" height="8"></button>
               <span class="idea-colors" id="idea-colors" role="group" aria-label="펜 색"></span>
               <span class="idea-sizes" id="idea-sizes" role="group" aria-label="펜 굵기"></span>
               <button class="idea-tool" id="idea-undo" type="button" aria-label="되돌리기" title="되돌리기">
-                <img src="{{ url_for('static', filename='img/idea-undo.svg') }}" alt="" width="8" height="8"></button>
+                <img src="{{ asset_url('img/idea-undo.svg') }}" alt="" width="8" height="8"></button>
               <button class="idea-tool idea-clear" id="idea-clear" type="button" aria-label="모두 지우기" title="모두 지우기" hidden>
-                <img src="{{ url_for('static', filename='img/trash.svg') }}" alt="" width="8" height="8"></button>
+                <img src="{{ asset_url('img/trash.svg') }}" alt="" width="8" height="8"></button>
             </div>
             <p class="hint idea-readonly" id="idea-readonly" hidden>보기만 할 수 있어요.</p>
           </div>
@@ -66,12 +66,12 @@
         </div>
         <button class="wb-flip" id="wb-flip" type="button" aria-pressed="false" aria-label="화이트보드 뒤집기"
                 aria-controls="idea-board" title="끌거나 눌러서 뒤집기">
-          <img src="{{ url_for('static', filename='img/flip-corner.svg') }}" alt="" width="8" height="8">
+          <img src="{{ asset_url('img/flip-corner.svg') }}" alt="" width="8" height="8">
         </button>
         </div>
         <div class="wb-tray">
           <button class="marker tool" id="new-task" type="button" aria-label="해야할일에 할 일 쓰기" title="할 일 쓰기">
-            <img src="{{ url_for('static', filename='img/marker.svg') }}" alt="" width="92" height="32">
+            <img src="{{ asset_url('img/marker.svg') }}" alt="" width="92" height="32">
           </button>
         </div>
       </div>
@@ -88,7 +88,7 @@
           <button class="memo-pad tool" id="new-memo" type="button"
                   aria-label="메모 쓰기. 메모판 위 원하는 자리로 끌어다 놓으면 그 자리에 붙어요"
                   title="메모 쓰기 · 메모판으로 끌어다 놓으세요">
-            <img src="{{ url_for('static', filename='img/memo-pad.svg') }}" alt="" width="64" height="32" draggable="false">
+            <img src="{{ asset_url('img/memo-pad.svg') }}" alt="" width="64" height="32" draggable="false">
             <span class="pad-sheet" aria-hidden="true"></span>
           </button>
         </div>
@@ -100,12 +100,12 @@
           <div class="front-task" id="front-task" aria-label="화이트보드에 할 일을 쓰고 있는 사람들"></div>
           <a class="exit-arrow tool" id="exit-room" href="{{ url_for('pages.lobby', **{'from': project.id}) }}"
              aria-label="로비로 나가기" title="로비로 나가기">
-            <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+            <img src="{{ asset_url('img/exit-arrow.svg') }}" alt="" width="48" height="40">
           </a>
           {# 복합기 (F20·4차 F49): 누르면 위에 말풍선 메뉴 — 회의록 스캔 · 스프린트 정리 뽑기 #}
           <button class="copier tool" id="printer" type="button" aria-haspopup="menu" aria-expanded="false"
                   aria-controls="copier-menu" aria-label="복합기: 회의록 스캔 · 스프린트 정리 뽑기" title="복합기">
-            <img src="{{ url_for('static', filename='img/copier.svg') }}" alt="" width="72" height="88">
+            <img src="{{ asset_url('img/copier.svg') }}" alt="" width="72" height="88">
             <span class="scan-paper" aria-hidden="true"></span>
             <span class="printer-paper" aria-hidden="true"></span>
           </button>
@@ -116,10 +116,10 @@
           <button class="trash tool" id="trash" type="button" data-drop="trash" aria-label="쓰레기통 열기" title="쓰레기통">
             {# 버린 일이 많이 쌓이면 구겨진 포스트잇이 통 위로 솟고 뚜껑이 들리며, 더 쌓이면 하나가 바닥으로 넘친다 #}
             <span class="trash-can" aria-hidden="true">
-              <img class="trash-papers" src="{{ url_for('static', filename='img/trash-papers.svg') }}" alt="" width="64" height="72">
-              <img class="trash-body" src="{{ url_for('static', filename='img/trash.svg') }}" alt="" width="64" height="72">
-              <img class="trash-lid" src="{{ url_for('static', filename='img/trash-lid.svg') }}" alt="" width="64" height="72">
-              <img class="trash-ball" src="{{ url_for('static', filename='img/paper-ball.svg') }}" alt="" width="20" height="20">
+              <img class="trash-papers" src="{{ asset_url('img/trash-papers.svg') }}" alt="" width="64" height="72">
+              <img class="trash-body" src="{{ asset_url('img/trash.svg') }}" alt="" width="64" height="72">
+              <img class="trash-lid" src="{{ asset_url('img/trash-lid.svg') }}" alt="" width="64" height="72">
+              <img class="trash-ball" src="{{ asset_url('img/paper-ball.svg') }}" alt="" width="20" height="20">
             </span>
           </button>
         </div>
@@ -261,7 +261,7 @@
   </form>
 </dialog>
 
-<dialog id="trash-dialog" aria-labelledby="trash-title" data-restore-icon="{{ url_for('static', filename='img/restore.svg') }}">
+<dialog id="trash-dialog" aria-labelledby="trash-title" data-restore-icon="{{ asset_url('img/restore.svg') }}">
   {{ dialog_head("trash-title", "쓰레기통") }}
   <ul class="trash-list" id="trash-list"></ul>
   <p class="error-text" id="trash-error" role="alert"></p>
@@ -357,4 +357,4 @@
   <iframe class="report-frame" id="report-frame" title="스프린트 정리 보고서"></iframe>
 </dialog>
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/office.js') }}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{{ asset_url('js/office.js') }}"></script>{% endblock %}

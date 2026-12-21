@@ -496,6 +496,11 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 ### B9. web
 - 책임: Flask 앱 조립, 페이지·JSON API 라우트, 세션 로그인, CSRF 헤더 검사, 도메인 예외 → HTTP, 업로드 크기 제한, ProxyFix(터널 뒤 HTTPS 인식)
 - 위치: `src/app.py`(create_app), `src/routes/pages.py`, `src/routes/api.py`(로비·보드·포스트잇·회의록·메모·담당자 관리), `src/routes/account_api.py`(계정·내 캐릭터·아바타), `src/routes/admin_api.py`, `src/routes/common.py`(DB 연결·로그인 사용자·본문 읽기), `run.py`
+- 정적 파일 판 주소 (9차 고침, 비기능 '배포 반영'): Cloudflare 가 `/static/*` 에 `Cache-Control: max-age=14400` 을 붙여, 서버를 고쳐도 브라우저가 4시간 동안 예전 CSS·JS 를 새 HTML 과 섞어 쓴다(아이디어판이 화이트보드 아래에 펼쳐져 보임).
+  - `src/assets.py`(새로): `asset_version(static_dir: Path) -> str` — static 아래 모든 파일의 상대 경로와 내용을 정렬해 sha256, 앞 12자. 서버가 뜰 때 한 번 센다(파일을 고치면 서비스 재시작이 이미 절차).
+  - 라우트 `GET /static/v/<version>/<path:filename>` → static 폴더에서 같은 파일을 내주고 `Cache-Control: public, max-age=31536000, immutable`. 판 번호가 지금과 달라도 지금 파일을 준다(예전 HTML 이 남아 있어도 깨지지 않게). 없는 파일은 404.
+  - Jinja 전역 `asset_url(filename)` → `/static/v/<지금 판>/<filename>`. 모든 템플릿의 `url_for('static', filename=…)` 을 이것으로 바꾼다(CSS·JS·그림).
+  - JS 모듈의 상대 import(`./api.js`)와 CSS 의 상대 `url(../img/…)` 은 판 주소 아래에서 풀리므로 저절로 같은 판을 쓴다. JS·CSS 안에 `/static/img/…` 처럼 절대 주소로 적은 그림은 예전 주소 그대로 두되, 예전 `/static/<file>` 응답은 `Cache-Control: no-cache`(ETag 로 다시 확인)로 바꿔 캐시가 오래 남지 않게 한다.
 - 공개 인터페이스: `create_app(settings: Settings, conn_factory=None) -> Flask` 와 아래 HTTP 계약
   | 메서드 경로 | 설명 |
   |---|---|
@@ -989,6 +994,8 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 | Block | B21 room (8차 3단계) | `tests/block/test_b21_room.py` | (더함) 소파를 오른쪽으로 돌려 저장하면 decor 의 facing·w·d 가 바뀜, facing 없이 옮기면 방향 그대로, `sides` 없는 가구 돌리기 400, 이상한 방향 400, 돌린 크기로 바닥 밖 400·그대로 둔 것과 겹침 409, 넣어 두면 front 로·꺼내면 앞모습 자리 |
 | Block | B2 db (8차 3단계) | `tests/block/test_b2_db.py` | (더함) 판 15 → 16: 있던 가구 줄 facing 'front', 자리 그대로 |
 | Block | B9 web (8차 3단계) | `tests/block/test_b9_web.py` | (더함) PUT `/room/layout` 의 facing 이 글자가 아니면 400, 돌린 응답 decor, 보드 응답 decor 의 facing |
+| Unit | assets (9차 고침) | `tests/unit/test_assets.py` (새) | 같은 내용이면 같은 판, 파일 하나 내용이 바뀌거나 파일이 늘면 판이 바뀜, 12자 16진수 |
+| Block | B9 web (9차 고침) | `tests/block/test_b9_assets.py` (새) | 페이지(로그인·교실)의 CSS·JS 주소가 `/static/v/<판>/` 로 시작, 그 주소는 200·`immutable`, 다른 판 번호도 지금 파일, 없는 파일 404, 예전 `/static/<file>` 은 200·`no-cache`, 템플릿에 `url_for('static'` 이 남지 않음 |
 | Block | B20 shop (8차 3단계) | `tests/block/test_b20_shop.py` | (더함) `sides` 는 가구에만, 미정 62 의 4종, 옆모습 그림이 있고 그 너비 = 깊이 × 4(room-art.js 에서 읽어 비교), 가구 아닌 줄의 `sides` 는 데이터 오류 |
 | Block | B10 frontend (8차 3단계) | `tests/block/test_b10_round10.py` (새) | 4종 `side` 그림(줄 너비 같음), `drawFurniture` 의 facing, `.facing-left` 의 `scaleX(-1)`, 옮기기 띠 `#lounge-edit-turn`·`R` 키·'여기서는 돌릴 수 없어요', 저장 본문에 facing, `USES` 의 `sideways` 자세가 그릴 수 있는 것 |
 | Unit | B23 rewards (9차) | `tests/unit/test_rewards_rules.py` (새) | `GRADE_COINS` 가 `report.GRADE_STEPS` 의 모든 성적과 F 를 덮음, 성적이 높을수록 코인이 같거나 많음 |
@@ -1012,6 +1019,7 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **정적 파일 주소에 `?v=` 붙이기** (9차 고침): 템플릿이 거는 파일만 바뀌고 JS 모듈 안의 상대 import(`./api.js`)는 `?v=` 없이 풀려 예전 모듈이 남는다. 경로에 판을 넣으면 상대 주소가 모두 따라온다. **Cloudflare 캐시 규칙만 바꾸기**: 브라우저에 이미 든 예전 파일은 못 고치고, 설정이 코드 밖에 있어 다시 어긋나기 쉽다.
 - **교실 전체(책상 사이)에 가구 놓기** (8차 F87): 책상 자리는 참여자 수·화면 너비에 따라 바뀌어, 저장한 자리가 책상과 겹칠 때마다 밀어내야 한다. 2026-12-13 사용자 결정으로 쉼터 바닥 안으로.
 - **쉼터 칸을 화면 너비에 맞춰 늘이고 줄이기(가구도 함께 작아짐)** (8차 F87): 폰에서는 가구가 사람보다 훨씬 작아진다. 넓은 화면은 64rem 고정, 좁은 화면은 순서대로 접는 쪽을 택했다.
 - **자리를 화면마다 따로 기억(localStorage)** (8차 F87): 교실 사람 모두에게 같은 자리라는 요구와 맞지 않는다. 서버에 저장한다.

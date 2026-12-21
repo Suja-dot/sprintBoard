@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from src import sprints
+from src.assets import register_assets
 from src.config import Settings
 from src.db import connect, init_schema
 from src.errors import DomainError
@@ -126,6 +127,7 @@ def create_app(
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.before_request(_check_csrf)
     app.after_request(_add_security_headers)
+    register_assets(app)  # 정적 파일 판 주소 (9차 고침)
     app.teardown_appcontext(_close_conn)
     _register_errors(app)
     for blueprint in (

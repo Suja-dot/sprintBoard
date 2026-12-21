@@ -5,20 +5,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}TeamSchool{% endblock %} · TeamSchool</title>
-  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/character.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/office.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/board.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/room.css') }}">
+  <link rel="icon" href="{{ asset_url('img/logo.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ asset_url('css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('css/base.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('css/character.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('css/office.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('css/board.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('css/room.css') }}">
   {% block head %}{% endblock %}
 </head>
 <body data-page="{{ page }}"{% if embed %} data-embed="1"{% endif %} {% block body_attrs %}{% endblock %}>
   {% if not embed %}
   <header class="topbar">
     <a class="logo" href="{{ url_for('pages.lobby') }}">
-      <img class="logo-mark" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
+      <img class="logo-mark" src="{{ asset_url('img/logo.svg') }}" alt="">
       TeamSchool
     </a>
     {% if user %}
@@ -38,7 +38,7 @@
       </button>
       {# 내 코인: 할 일을 완료하면 1개씩 는다 (매점에서 쓴다) #}
       <span class="coin-chip" id="coin-chip" title="내 코인">
-        <img src="{{ url_for('static', filename='img/coin.svg') }}" alt="" width="20" height="20">
+        <img src="{{ asset_url('img/coin.svg') }}" alt="" width="20" height="20">
         <span class="sr-only">내 코인 </span><span class="coin-count" id="coin-count">{{ coin_count(user) }}</span>
       </span>
       {% if user.is_admin %}<a class="btn btn-ghost" href="{{ url_for('pages.admin') }}"{% if page == "admin" %} aria-current="page"{% endif %}>관리자</a>{% endif %}

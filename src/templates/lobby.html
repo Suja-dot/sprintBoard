@@ -15,10 +15,10 @@
       </div>
     </div>
     <button class="hall-arrow hall-prev tool" id="hall-prev" type="button" aria-label="앞 교실들로 가기" hidden>
-      <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+      <img src="{{ asset_url('img/exit-arrow.svg') }}" alt="" width="48" height="40">
     </button>
     <button class="hall-arrow hall-next tool" id="hall-next" type="button" aria-label="다음 교실들로 가기" hidden>
-      <img src="{{ url_for('static', filename='img/exit-arrow.svg') }}" alt="" width="48" height="40">
+      <img src="{{ asset_url('img/exit-arrow.svg') }}" alt="" width="48" height="40">
     </button>
     {# 참여한 교실이 하나도 없을 때 복도 벽에 붙는 안내 쪽지 (lobby.js) #}
     <p class="hall-empty" id="hall-empty" hidden>초대 코드를 받아 <strong>프로젝트 참여</strong>를 누르거나 <strong>프로젝트 추가</strong>로 새 교실을 만드세요</p>
@@ -64,4 +64,4 @@
   </form>
 </dialog>
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/lobby.js') }}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{{ asset_url('js/lobby.js') }}"></script>{% endblock %}

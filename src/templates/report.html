@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set sprint = report.sprint %}
 {% block title %}스프린트 {{ sprint.number }} 정리{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/report.css') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('css/report.css') }}">{% endblock %}
 {% block content %}
 <main class="report-wrap">
   <div class="report-actions" data-file-name="{{ report.project.name }}-스프린트{{ sprint.number }}-정리-{{ today }}">
@@ -131,4 +131,4 @@
   </article>
 </main>
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/report.js') }}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{{ asset_url('js/report.js') }}"></script>{% endblock %}
