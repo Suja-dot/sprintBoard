@@ -148,6 +148,7 @@
   --pixel-drop: calc(var(--px) * 2) calc(var(--px) * 2) 0 0 rgb(59 47 58 / 25%);
   --pixel-box: var(--pixel-outline), var(--pixel-drop);
   --tap: 44px;
+  --wb-frame-inset: calc(var(--px) * 4);  /* 화이트보드 테두리(겉·틀·안) 두께 = .whiteboard margin */
 }
 
 @media (max-width: 768px) {

@@ -50,15 +50,22 @@ def test_end_date_field_only_for_last_sprint():
     assert "END_LOCKED_HINT" in item and 'role: "alert"' in item
 
 
-def test_flip_handle_markup():
+def test_flip_strip_is_invisible_frame_edge():
+    """노란 손잡이 없이 오른쪽 나무 테두리 전체가 끄는 자리 (2026-12-21 사용자 결정)."""
     office = read(TEMPLATES / "office.html")
-    handle = re.search(r'<button class="wb-flip" id="wb-flip"[^>]*>', office, re.S).group(0)
-    assert 'aria-pressed="false"' in handle and 'aria-label="화이트보드 뒤집기"' in handle
+    handle = re.search(r'<button class="wb-flip" id="wb-flip"[^>]*></button>', office, re.S)
+    assert handle, "뒤집기 띠는 그림 없는 빈 버튼"
+    assert 'aria-pressed="false"' in handle.group(0)
+    assert 'aria-label="화이트보드 뒤집기"' in handle.group(0)
+    assert not (STATIC / "img" / "flip-corner.svg").exists()
     assert (
         'id="idea-board"' in office and "inert" in office[office.index('id="idea-board"') :][:120]
     )
     css = read(CSS_DIR / "board.css")
-    assert "var(--tap)" in rule(css, ".wb-flip")
+    strip = rule(css, ".wb-flip")
+    assert "width: var(--tap)" in strip and "background: none" in strip
+    assert "top: var(--wb-frame-inset)" in strip and "bottom: var(--wb-frame-inset)" in strip
+    assert "--lemon" not in rule(css, ".wb-flip::before")
     assert "backface-visibility: hidden" in css
 
 
@@ -66,6 +73,7 @@ def test_flip_script_handles_reduced_motion_and_inert():
     flip = read(JS_DIR / "board-flip.js")
     assert "reducedMotion.matches" in flip
     assert "front.inert = toBack" in flip and "back.inert = !toBack" in flip
+    assert "if (event.detail === KEYBOARD_CLICK) flip();" in flip
     office = read(JS_DIR / "office.js")
     assert (
         "initBoardFlip({ onShow: ideaBoard.show, onHide: ideaBoard.hide, reducedMotion })" in office
