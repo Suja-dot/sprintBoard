@@ -14,6 +14,7 @@ from src.assets import register_assets
 from src.config import Settings
 from src.db import connect, init_schema
 from src.errors import DomainError
+from src.method_override import MethodOverride
 from src.routes.account_api import bp as account_api
 from src.routes.admin_api import bp as admin_api
 from src.routes.api import bp as board_api
@@ -134,7 +135,8 @@ def create_app(
     sprints.set_clock(settings.today)  # 지난 스프린트인지는 설정 시간대의 오늘로 정한다
     app.extensions["sprintboard_conn_factory"] = factory
     # Cloudflare Tunnel 뒤에서 https·원래 호스트를 알아보게 한다 (프록시 한 단계).
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # 안쪽 MethodOverride: PATCH 를 막는 네트워크용, POST 의 원래 방식을 되돌린다 (9차 고침 5).
+    app.wsgi_app = ProxyFix(MethodOverride(app.wsgi_app), x_for=1, x_proto=1, x_host=1)
     app.before_request(_check_csrf)
     app.after_request(_add_security_headers)
     app.after_request(_log_failed_api)

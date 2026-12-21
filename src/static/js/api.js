@@ -13,8 +13,17 @@ export class ApiError extends Error {
   }
 }
 
+// PATCH·PUT·DELETE 를 막는 네트워크가 있어 POST 로 보내고 원래 방식은 헤더로 알린다 (9차 고침 5, 서버 MethodOverride)
+const OVERRIDE_HEADER = "X-HTTP-Method-Override";
+const CARRIED_METHODS = ["PATCH", "PUT", "DELETE"];
+
 export async function api(path, { method = "GET", body, form } = {}) {
   const headers = { [CSRF_HEADER]: CSRF_VALUE };
+  let sendMethod = method;
+  if (CARRIED_METHODS.includes(method)) {
+    headers[OVERRIDE_HEADER] = method;
+    sendMethod = "POST";
+  }
   let payload;
   if (form) {
     payload = form;
@@ -24,7 +33,7 @@ export async function api(path, { method = "GET", body, form } = {}) {
   }
   let response;
   try {
-    response = await fetch(path, { method, headers, body: payload, credentials: "same-origin" });
+    response = await fetch(path, { method: sendMethod, headers, body: payload, credentials: "same-origin" });
   } catch {
     throw new ApiError(OFFLINE_MESSAGE, 0);  // 연결이 끊겨 응답이 아예 없음
   }

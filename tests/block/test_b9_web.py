@@ -1180,3 +1180,33 @@ def test_failed_api_requests_are_logged_without_body(app, caplog):
     caplog.clear()
     assert client.get("/api/me").status_code == 200
     assert "API 실패" not in caplog.text
+
+
+OVERRIDE = "X-HTTP-Method-Override"
+
+
+def test_post_with_method_override_reaches_patch_and_delete_routes(app):
+    """9차 고침 5: PATCH·DELETE 를 막는 네트워크용 — POST 로 보내고 원래 방식은 헤더로."""
+    owner = login(app.test_client(), "owner")
+    sprint_url = f"/api/sprints/{ids(app)['sprint']}"
+    as_patch = {**HEADERS, OVERRIDE: "PATCH"}
+    saved = owner.post(sprint_url, json={"end_date": "2026-12-27"}, headers=as_patch)
+    assert saved.status_code == 200
+    assert saved.get_json()["sprint"]["end_date"] == "2026-12-27"
+    plain = owner.patch(sprint_url, json={"end_date": "2026-12-28"}, headers=HEADERS)
+    assert plain.status_code == 200  # 원래 방식도 그대로 받는다
+    # CSRF 헤더가 없으면 바꾼 방식에서도 지금처럼 막힌다
+    no_csrf = owner.post(sprint_url, json={"end_date": "2026-12-29"}, headers={OVERRIDE: "PATCH"})
+    assert no_csrf.status_code == 403
+    # GET 으로는 바꾸지 않아 POST 로 남고, 그 길에는 POST 가 없어 405
+    as_get = owner.post(
+        sprint_url, json={"end_date": "2026-12-30"}, headers={**HEADERS, OVERRIDE: "GET"}
+    )
+    assert as_get.status_code == 405
+    member = login(app.test_client(), "member")
+    sent = owner.post(
+        "/api/notes", headers=HEADERS, json={"to": ids(app)["member"], "body": "안녕"}
+    )
+    note_url = f"/api/notes/{sent.get_json()['note']['id']}"
+    assert member.post(note_url, headers={**HEADERS, OVERRIDE: "DELETE"}).status_code == 200
+    assert member.get("/api/notes?box=inbox").get_json()["notes"] == []

@@ -117,3 +117,13 @@ def test_api_errors_say_whether_server_was_reached():
     assert "data.error || unreachableMessage(response.status)" in api
     assert 'OFFLINE_MESSAGE = "인터넷 연결을 확인하고 다시 해 주세요."' in api
     assert "문제가 생겼어요. 다시 해 주세요." not in api
+
+
+def test_api_sends_patch_put_delete_as_post_with_override():
+    """9차 고침 5: 일부 네트워크가 PATCH·PUT·DELETE 를 막아 POST + 원래 방식 헤더로 보낸다."""
+    api = read(JS_DIR / "api.js")
+    assert 'OVERRIDE_HEADER = "X-HTTP-Method-Override"' in api
+    assert 'CARRIED_METHODS = ["PATCH", "PUT", "DELETE"]' in api
+    assert "headers[OVERRIDE_HEADER] = method;" in api
+    assert 'sendMethod = "POST";' in api
+    assert "fetch(path, { method: sendMethod," in api

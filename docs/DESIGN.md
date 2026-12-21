@@ -550,6 +550,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
 - 위치 더함: `src/routes/room_api.py`(교실 꾸미기 창 API)
 - (2026-12-21 9차) 위치 더함: `src/routes/ideas_api.py`(B22). check-in 은 `account_api.py` 에. 의존에 B22·B23 을 더한다.
 - (2026-12-21 9차 고침 4) 실패한 요청 기록: 사용자 보고 '종료일 저장 → 문제가 생겼어요. 다시 해 주세요'(우리 서버의 JSON 오류가 아닌 응답, 서버 기록에는 오류 없음 — 서버 재시작 중 Cloudflare 502 등으로 추정, 재현 안 됨). `app.py` after_request 에서 `/api/` 응답이 400 이상이면 WARNING 한 줄(방법·경로·상태 코드만, 본문·사용자 이름은 남기지 않음)을 남겨 다음에 같은 일이 있으면 서버까지 왔는지 가린다.
+- (2026-12-21 9차 고침 5) 요청 방식 바꿔 보내기: 사용자 네트워크가 PATCH 를 막아 종료일 저장이 서버에 닿기 전에 403(서버 기록 없음, 휴대폰 데이터로는 됨). 길 24개(PATCH·PUT·DELETE)를 하나씩 POST 로 옮기지 않고, 새 모듈 `src/method_override.py` 의 WSGI 미들웨어 `MethodOverride` 가 라우팅 전에 풀어 준다: **POST** 이고 경로가 `/api/` 로 시작하고 헤더 `X-HTTP-Method-Override` 가 `PATCH`·`PUT`·`DELETE` 중 하나면 `REQUEST_METHOD` 를 그 값으로 바꾼다. 그 밖(GET 에 붙은 헤더, 다른 값, `/api/` 밖)은 그대로 둔다 — GET·HEAD 로 바꾸지 못하게 해 CSRF 검사(안전한 방식은 건너뜀)를 비켜 가지 못한다. 바뀐 방식으로 CSRF·라우트·권한이 지금과 똑같이 돈다. `create_app` 에서 ProxyFix 안쪽에 감싼다. 라우트·응답은 바뀌지 않고, 원래 방식으로 오는 요청도 계속 받는다.
 
 ### B10. frontend
 - 책임: 로비(복도의 방 문들), 사무실 장면(화이트보드·책상·캐릭터), 포스트잇 드래그·상세·완료 입력·쓰레기통, 진행률, D-day, 폴링, 캐릭터 꾸미기, 관리 화면
@@ -690,6 +691,7 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 쓰기(`wander.js`): `USES` 의 소파·안락의자·피아노에 옆모습일 때의 값 `sideways: { pose: "sitting-side", seats? }` — 보는 방향(`facing`)으로 `left` 를 정한다(소파·안락의자는 보는 쪽, 피아노는 건반 쪽을 봄). TV 는 그대로(쓰는 사람 없음, 소파·안락의자에 앉으면 켜짐). 고양이(`pets.js`)는 옆모습 `perches` 로 올라간다.
   - 옮기기 모드(`lounge-edit.js`·`office.html`): 띠에 `돌리기` 단추(`#lounge-edit-turn`, 44px, 고른 가구가 돌릴 수 있을 때만 켜짐, `aria-label="<이름> 돌리기"`)와 `R` 키. 앞 → 오른쪽 → 왼쪽 → 앞. 그 자리(왼쪽 위 칸 그대로)에서 돌린 크기가 `fits` 하지 않으면 돌리지 않고 띠 오류 칸에 '여기서는 돌릴 수 없어요. 빈 곳으로 옮긴 뒤 돌려 주세요.'. 돌릴 때는 그 노드의 그림만 바꿔 그린다(`drawFurniture` 다시). 저장은 자리나 방향이 바뀐 것만 `{item_id, x, y, facing}`. 가구 `aria-label` 에 방향을 더한다('소파 옮기기, 오른쪽 보기, 가로 3 세로 2').
 - (2026-12-21 9차) F93~F99.
+  - 요청 방식 (9차 고침 5, `api.js`): `api()` 는 `PATCH`·`PUT`·`DELETE` 를 `POST` 로 보내고 원래 방식을 `X-HTTP-Method-Override` 헤더에 적는다(B9 `MethodOverride` 가 되돌림). 부르는 쪽 코드(`method: "PATCH"` 등)는 그대로.
   - 오류 문구 (9차 고침 4, `api.js`): 응답에 우리 JSON `error` 가 없으면(Cloudflare 오류 페이지 등) '서버에 닿지 못했어요 (HTTP <코드>). 잠시 뒤 다시 해 주세요.', `fetch` 자체가 실패하면(연결 끊김) '인터넷 연결을 확인하고 다시 해 주세요.'. 예전 '문제가 생겼어요. 다시 해 주세요.' 는 원인을 가릴 수 없었다.
   - 출석·성적 알림(F93·F94, `api.js`): `initTopbar` 가 `/api/me` 와 함께 `POST /api/me/check-in` 을 한 번 부르고, 받은 `gains` 마다 알림 — '출석 +1', '스프린트 2 성적 A · 코인 +8'(교실 이름이 다르면 앞에 교실 이름). 위 막대 코인은 응답의 `coins` 로(`setTopbarCoins(coins, false)` 다음 알림은 gains 로만, 같은 알림을 두 번 내지 않게). 실패해도 화면은 그대로 쓴다(알림 없이 오류만 콘솔).
   - 산 물건(F96, `shop.js`·`office.css`): `cardClass` 에 `owned` 를 더하고 `.shelf-card.owned` 는 그림·이름에 `filter: grayscale(1)` 과 흐림(opacity 0.55), 가격 자리 `owned-tag` 는 체크 아이콘(도트 SVG, 1em) + `가짐`. 할인·시즌 테두리보다 회색이 앞선다(가진 것은 할인 테두리를 그리지 않음). 눌러서 여는 사기 창은 그대로(`이미 가지고 있어요`·입어 보기).
@@ -1002,6 +1004,9 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 | Unit | assets (9차 고침) | `tests/unit/test_assets.py` (새) | 같은 내용이면 같은 판, 파일 하나 내용이 바뀌거나 파일이 늘면 판이 바뀜, 12자 16진수 |
 | Block | B9 web (9차 고침) | `tests/block/test_b9_assets.py` (새) | 페이지(로그인·교실)의 CSS·JS 주소가 `/static/v/<판>/` 로 시작, 그 주소는 200·`immutable`, 다른 판 번호도 지금 파일, 없는 파일 404, 예전 `/static/<file>` 은 200·`no-cache`, 템플릿에 `url_for('static'` 이 남지 않음 |
 | Block | B9 web (9차 고침 4) | `tests/block/test_b9_web.py` (더함) | `/api/` 4xx·5xx 응답이면 WARNING 기록에 방법·경로·상태가 남고 본문은 없음, 200 이면 기록 없음 |
+| Unit | B9 web (9차 고침 5) | `tests/unit/test_method_override.py` (새) | `MethodOverride`: POST + `/api/` + PATCH·PUT·DELETE(소문자도) → 그 방식, GET·HEAD·다른 값·헤더 없음·`/api/` 밖·POST 가 아닌 요청 → 그대로 |
+| Block | B9 web (9차 고침 5) | `tests/block/test_b9_web.py` (더함) | POST + 헤더 PATCH 로 `/api/sprints/<id>` 종료일이 바뀜(PATCH 와 같은 응답), 헤더 DELETE 로 쪽지 지우기, 헤더 GET 은 무시돼 405, CSRF 헤더 없으면 지금처럼 403 |
+| Block | B10 frontend (9차 고침 5) | `tests/block/test_b10_round11.py` (더함) | `api.js` 가 PATCH·PUT·DELETE 를 POST + `X-HTTP-Method-Override` 로 보냄 |
 | Block | B10 frontend (9차 고침 4) | `tests/block/test_b10_round11.py` (더함) | `api.js` 가 JSON error 없는 실패에 HTTP 코드를 넣은 문구, fetch 실패에 연결 문구 |
 | Block | B20 shop (8차 3단계) | `tests/block/test_b20_shop.py` | (더함) `sides` 는 가구에만, 미정 62 의 4종, 옆모습 그림이 있고 그 너비 = 깊이 × 4(room-art.js 에서 읽어 비교), 가구 아닌 줄의 `sides` 는 데이터 오류 |
 | Block | B10 frontend (8차 3단계) | `tests/block/test_b10_round10.py` (새) | 4종 `side` 그림(줄 너비 같음), `drawFurniture` 의 facing, `.facing-left` 의 `scaleX(-1)`, 옮기기 띠 `#lounge-edit-turn`·`R` 키·'여기서는 돌릴 수 없어요', 저장 본문에 facing, `USES` 의 `sideways` 자세가 그릴 수 있는 것 |
@@ -1027,6 +1032,7 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **길마다 POST 로 옮기기** (9차 고침 5): 라우트 24개와 화면 호출·시험을 모두 고쳐야 하고, 주소가 겹치는 길(`POST /api/memos/<id>` 등)은 새 주소가 필요하다. 미들웨어 하나로 같은 효과. **종료일 저장만 POST 로**: 할 일 고치기·메모 옮기기 등 같은 네트워크에서 막힌 다른 기능이 남는다.
 - **정적 파일 주소에 `?v=` 붙이기** (9차 고침): 템플릿이 거는 파일만 바뀌고 JS 모듈 안의 상대 import(`./api.js`)는 `?v=` 없이 풀려 예전 모듈이 남는다. 경로에 판을 넣으면 상대 주소가 모두 따라온다. **Cloudflare 캐시 규칙만 바꾸기**: 브라우저에 이미 든 예전 파일은 못 고치고, 설정이 코드 밖에 있어 다시 어긋나기 쉽다.
 - **교실 전체(책상 사이)에 가구 놓기** (8차 F87): 책상 자리는 참여자 수·화면 너비에 따라 바뀌어, 저장한 자리가 책상과 겹칠 때마다 밀어내야 한다. 2026-12-13 사용자 결정으로 쉼터 바닥 안으로.
 - **쉼터 칸을 화면 너비에 맞춰 늘이고 줄이기(가구도 함께 작아짐)** (8차 F87): 폰에서는 가구가 사람보다 훨씬 작아진다. 넓은 화면은 64rem 고정, 좁은 화면은 순서대로 접는 쪽을 택했다.
