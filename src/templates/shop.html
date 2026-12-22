@@ -43,7 +43,16 @@
       <h2 id="shelf-title">진열대</h2>
     </div>
     <div class="mode-tabs" id="shelf-tabs" role="tablist" aria-label="진열대 칸"></div>
-    <div class="shelf-grid" id="shelf-grid" role="tabpanel"></div>
+    <div class="shelf-pager">
+      <button class="btn shelf-turn" id="shelf-prev" type="button" aria-label="이전 진열대" title="이전 진열대" hidden>
+        <img src="{{ asset_url('img/arrow-left.svg') }}" alt="" width="8" height="10">
+      </button>
+      <div class="shelf-grid" id="shelf-grid" role="tabpanel"></div>
+      <button class="btn shelf-turn" id="shelf-next" type="button" aria-label="다음 진열대" title="다음 진열대" hidden>
+        <img src="{{ asset_url('img/arrow-right.svg') }}" alt="" width="8" height="10">
+      </button>
+    </div>
+    <p class="shelf-page" id="shelf-page" aria-live="polite" hidden></p>
   </section>
 
   <dialog id="buy-dialog" class="buy-dialog" aria-labelledby="buy-title">

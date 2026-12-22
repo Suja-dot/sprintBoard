@@ -1131,8 +1131,8 @@ def test_pixel_maps_keep_their_width():
         r"^\s+\w+: \[(.*?)\],$", _table(desk_part, "export const DESK_ITEMS"), re.M | re.S
     )  # 6차(F67) 피규어처럼 여러 줄에 걸친 지도도 하나로 센다
     # 모니터 5, 책상 물건 18 (4차 F55 까지), 모니터 위 8 (5차 F62),
-    # 8차 크리스마스 3(F86)·책상 옆 4(F85)
-    assert len(pictures) == 5 + 18 + 8 + 3 + 4
+    # 8차 크리스마스 3(F86)·책상 옆 4(F85), 10차 신년 4(F102)·일반 12(F103)
+    assert len(pictures) == 5 + 18 + 8 + 3 + 4 + 4 + 12
     for picture in pictures:
         widths = {len(row) for row in re.findall(r'"([^"]+)"', picture)}
         assert len(widths) == 1, picture

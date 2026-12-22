@@ -18,6 +18,7 @@ const ON_MONITOR = ["topper"];
 const TOPPER_PLACES = {
   topper_duck: "sit", topper_cat: "sit", topper_cactus: "sit", topper_bear: "sit", topper_frog: "sit",
   topper_wreath: "sit", topper_notes: "side", topper_lights: "span", topper_santa: "cap",
+  topper_calendar: "sit",  // 10차 F102 탁상 달력
 };
 
 function deskItems(desk, side) {

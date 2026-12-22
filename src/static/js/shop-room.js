@@ -20,16 +20,10 @@ export function roomArt(item, variant = item.variants[0]?.id ?? null) {
   return drawRoomItem(item.id, item.slot, variant);
 }
 
+// 없을 때도 빈 줄 자리를 남겨 교실 카드 높이를 맞춘다 (10차 F100: 쪽을 넘겨도 진열대 높이 그대로)
 export function whereTag(item, data) {
   const count = (data.in_rooms[item.id] || []).length;
-  return count ? el("span", { class: "shelf-where", text: `${count}곳에 있음` }) : null;
-}
-
-// 교실 칸: 소제목마다 카드. 시즌 상품은 칸 묶음 위에 '🎄 시즌' 묶음으로 따로 맨 위에 (5차 F60)
-const SEASON_SECTION = "🎄 시즌";
-
-function section(title, items, card) {
-  return items.length ? [el("h3", { class: "shelf-section", text: title }), ...items.map(card)] : [];
+  return el("span", { class: "shelf-where", text: count ? `${count}곳에 있음` : "" });
 }
 
 // 시즌 상품과 일반 상품으로 나눈다 (5차 F60, 같은 무리 안은 데이터 순서 그대로)
@@ -37,10 +31,17 @@ export function splitSeason(items) {
   return [items.filter((item) => item.season), items.filter((item) => !item.season)];
 }
 
-export function roomShelf(items, card) {
+// 교실 칸 순서 (10차 F100): 쪽 나누기와 소제목 줄이 맞지 않아 소제목 없이 시즌 → 가구 → 바닥 → 벽 → 장식 순서로
+export function roomOrder(items) {
   const [seasonal, regular] = splitSeason(items);
-  return [...section(SEASON_SECTION, seasonal, card),
-    ...ROOM_SECTIONS.flatMap(([key, title]) => section(title, regular.filter((item) => roomSection(item) === key), card))];
+  return [...seasonal, ...ROOM_SECTIONS.flatMap(([key]) => regular.filter((item) => roomSection(item) === key))];
+}
+
+// 진열대 한 쪽 (10차 F100): page 는 0..pages-1 로 자른다(상품이 줄어 쪽이 없어지면 마지막 쪽). 빈 목록도 한 쪽
+export function shelfPage(items, page, size) {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(0, page), pages - 1);
+  return { items: items.slice(current * size, (current + 1) * size), page: current, pages };
 }
 
 function renderCoats(item, onVariant) {

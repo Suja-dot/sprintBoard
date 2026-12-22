@@ -69,6 +69,29 @@
     var(--floor);
 }
 
+/* 10차(F103): 체크 타일 — 크고 또렷한 흑백 바둑판 */
+:is(.room, .room-swatch).floor-checker {
+  --floor: #f4f1ea;
+  --floor-dark: #4a4552;
+  --floor-pattern:
+    conic-gradient(var(--floor-dark) 25%, transparent 0 50%, var(--floor-dark) 0 75%, transparent 0)
+      0 0 / 3rem 3rem,
+    var(--floor);
+}
+
+/* 10차(F103): 다다미 — 연두빛 짚 바탕에 긴 돗자리 테두리가 엇갈린다 */
+:is(.room, .room-swatch).floor-tatami {
+  --floor: #d8d59a;
+  --floor-dark: #8f8a4c;
+  --floor-tatami-weave: #cbc78a;
+  --floor-pattern:
+    repeating-linear-gradient(0deg, var(--floor-dark) 0 var(--px), transparent var(--px) 3rem),
+    repeating-linear-gradient(90deg, var(--floor-dark) 0 var(--px), transparent var(--px) 6rem) 0 0 / 6rem 6rem,
+    repeating-linear-gradient(90deg, var(--floor-dark) 0 var(--px), transparent var(--px) 6rem) 3rem 3rem / 6rem 6rem,
+    repeating-linear-gradient(0deg, var(--floor-tatami-weave) 0 var(--px), transparent var(--px) 0.5rem),
+    var(--floor);
+}
+
 /* --- 벽지 (F43): 지금 벽은 무료, 줄무늬·별·벽돌 ---------------------------------------------------- */
 :is(.room, .room-swatch).wall-stripe {
   --wall-pattern: repeating-linear-gradient(90deg, var(--wall-stripe-light) 0 1rem, var(--wall-stripe-dark) 1rem 2rem);
@@ -92,6 +115,23 @@
     repeating-linear-gradient(90deg, var(--wall-brick-line) 0 var(--px), transparent var(--px) 2rem) 0 0 / 2rem 2rem,
     repeating-linear-gradient(90deg, var(--wall-brick-line) 0 var(--px), transparent var(--px) 2rem) 1rem 1rem / 2rem 2rem,
     var(--wall-brick);
+}
+
+/* 10차(F103): 하트 벽지 — 연분홍 바탕에 도트 하트 */
+:is(.room, .room-swatch).wall-heart {
+  --wall: #ffe6ee;
+  --wall-pattern: url("../img/wall-heart.svg") 0 0 / 3rem 3rem, var(--wall);
+}
+
+/* 10차(F103): 나무 판자 벽 — 세로 판자와 판자 사이 짙은 줄, 못 자국 */
+:is(.room, .room-swatch).wall-wood {
+  --wall: #d9a874;
+  --wall-wood-line: #a8743f;
+  --wall-wood-light: #e3b887;
+  --wall-pattern:
+    repeating-linear-gradient(90deg, var(--wall-wood-line) 0 var(--px), var(--wall-wood-light) var(--px) 0.5rem,
+      transparent 0.5rem 2.5rem),
+    var(--wall);
 }
 
 /* --- 러그 (F43): 책상 무리 아래에 깔린다 ------------------------------------------------------------- */
@@ -573,14 +613,10 @@
 }
 
 /* --- 매점 교실 칸 (F40) ------------------------------------------------------------------------- */
-.shelf-section {
-  grid-column: 1 / -1;
-  margin: var(--space-2) 0 0;
-  font-size: var(--fs-3);
-}
-
 .shelf-where {
+  min-height: 1.3em;
   font-size: var(--fs-1);
+  line-height: 1.3;
   color: var(--ink-soft);
 }
 

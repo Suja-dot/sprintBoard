@@ -50,7 +50,7 @@ def _sprite_rows(table: str, item_id: str) -> list[list[str]]:
 def test_every_new_trail_has_a_pixel_sprite_of_even_frames():
     table = _table(_read(JS_DIR / "look-art.js"), "export const TRAILS = {")
     new_trails = _ids("trail") - OLD_TRAILS
-    assert len(new_trails) == 15  # 8차(F86) 쿠키 부스러기
+    assert len(new_trails) == 17  # 8차(F86) 쿠키 부스러기, 10차(F102) 엽전·양 발굽
     for item_id in new_trails:
         frames = _sprite_rows(table, item_id)
         assert frames, item_id

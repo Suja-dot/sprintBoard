@@ -52,6 +52,10 @@ export const COATS = {
     blue: { F: "#5fa8e8", D: "#2f6fb0", K: "#ffe066" },
     yellow: { F: "#ffd23f", D: "#f08a24", K: "#ff7a5c" },
   },
+  // 10차: K 는 얼굴(양·고슴도치)·머리와 다리(거북이)
+  lamb: { default: { F: "#fbf8f2", D: "#e2d6c6", K: "#e9c49a" } },
+  turtle: { default: { F: "#8ccf5c", D: "#5a9a3a", K: "#c8e39a" } },
+  hedgehog: { default: { F: "#9a7458", D: "#6b4c38", K: "#f3dcb0" } },
 };
 export const PETS = {
   cat: {
@@ -534,6 +538,140 @@ export const PETS = {
         ".OFFFFFFFFFFFO..",
         ".OFFWFFFFFFFFO..",
         ".OOOOOOOOOOOOO..",
+      ],
+    ],
+  },
+  // 10차(F102·F103): 아기 양(신년 시즌, 하얀 털·크림 얼굴), 거북이(느릿느릿, 자면 머리를 넣음),
+  // 고슴도치(자면 가시 공처럼 몸을 만다) — 털색 없음
+  lamb: {
+    walk: [
+      [
+        "..OOOOOO.OO.",
+        ".OFFDFFFOFFO",
+        "OFFFFFFFOKEO",
+        "OFDFFFFFOKPO",
+        "OFFFFDFFFOO.",
+        ".OFFFFFFFO..",
+        "..ONO..ONO..",
+        "..OO....OO..",
+      ],
+      [
+        "..OOOOOO.OO.",
+        ".OFFDFFFOFFO",
+        "OFFFFFFFOKEO",
+        "OFDFFFFFOKPO",
+        "OFFFFDFFFOO.",
+        ".OFFFFFFFO..",
+        ".ONO....ONO.",
+        ".OO......OO.",
+      ],
+    ],
+    sit: [
+      [
+        "..OOOOOO.OO.",
+        ".OFFDFFFOFFO",
+        "OFFFFFFFOKEO",
+        "OFDFFFFFOKPO",
+        "OFFFFDFFFOO.",
+        "OFFFFFFFFFO.",
+        ".OOOOOOOOO..",
+      ],
+    ],
+    sleep: [
+      [
+        "............",
+        "..OOOOOO....",
+        ".OFFDFFFOOO.",
+        "OFFFFFFFOFFO",
+        "OFDFFFFFOKOO",
+        "OFFFFDFFOKPO",
+        ".OOOOOOOOOO.",
+      ],
+    ],
+  },
+  turtle: {
+    walk: [
+      [
+        "...OOOOOO.....",
+        "..ODFDFDFO....",
+        ".ODFFFFFFDO.OO",
+        "ODFDFFFFDFOKEO",
+        "OOOOOOOOOOOKKO",
+        ".OKO....OKOOO.",
+        ".OO......OO...",
+      ],
+      [
+        "...OOOOOO.....",
+        "..ODFDFDFO....",
+        ".ODFFFFFFDO.OO",
+        "ODFDFFFFDFOKEO",
+        "OOOOOOOOOOOKKO",
+        "..OKO..OKO.OO.",
+        "..OO...OO.....",
+      ],
+    ],
+    sit: [
+      [
+        "...OOOOOO.....",
+        "..ODFDFDFO....",
+        ".ODFFFFFFDO.OO",
+        "ODFDFFFFDFOKEO",
+        "OOOOOOOOOOOKKO",
+        ".OKKOOOOKKOOO.",
+      ],
+    ],
+    sleep: [
+      [
+        "...OOOOOO.....",
+        "..ODFDFDFO....",
+        ".ODFFFFFFDO...",
+        "ODFDFFFFDFDO..",
+        "OOOOOOOOOOOO..",
+      ],
+    ],
+  },
+  hedgehog: {
+    walk: [
+      [
+        "..O.O.O.O....",
+        ".ODODODODO...",
+        "OFDFDFDFDFO..",
+        "OFFDFFDFFOKO.",
+        "OFDFFDFFOKEKO",
+        "OFFFDFFFOKKKN",
+        ".OOOOOOOOOOO.",
+        "..OO....OO...",
+      ],
+      [
+        "..O.O.O.O....",
+        ".ODODODODO...",
+        "OFDFDFDFDFO..",
+        "OFFDFFDFFOKO.",
+        "OFDFFDFFOKEKO",
+        "OFFFDFFFOKKKN",
+        ".OOOOOOOOOOO.",
+        ".OO......OO..",
+      ],
+    ],
+    sit: [
+      [
+        "..O.O.O.O....",
+        ".ODODODODO...",
+        "OFDFDFDFDFO..",
+        "OFFDFFDFFOKO.",
+        "OFDFFDFFOKEKO",
+        "OFFFDFFFOKKKN",
+        ".OOOOOOOOOOO.",
+      ],
+    ],
+    sleep: [
+      [
+        "..O.O.O.O....",
+        ".ODODODODO...",
+        "OFDFDFDFDFO..",
+        "OFFDFFDFFDFO.",
+        "OFDFFDFFDFFO.",
+        ".OOOOOOOOOO..",
       ],
     ],
   },
@@ -1695,6 +1833,41 @@ export const FURNITURE = {
       "....OhhO....",
       "..OOhhhhOO..",
       "..OOOOOOOO..",
+    ],
+  },
+  // 10차(F102): 세배 상 — 붉은 옻칠 낮은 상에 떡국 두 그릇과 과일 접시
+  sebae_table: {
+    rows: [
+      ".............OfO....",
+      ".OOOOO.OOOOO.OfffO..",
+      ".OxwgO.OxwgO.ORfRO..",
+      "..OWO...OWO.OOOOOOO.",
+      "OOOOOOOOOOOOOOOOOOOO",
+      "OqqqqqqqqqqqqqqqqqqO",
+      "OQYQQQQQQQQQQQQQQYQO",
+      ".OOOOOOOOOOOOOOOOOO.",
+      ".OQO............OQO.",
+      ".OOO............OOO.",
+    ],
+  },
+  // 10차(F103): 옷걸이 — 나무 기둥에 파란 외투와 빨간 목도리
+  coat_rack: {
+    rows: [
+      "...OOO..",
+      "O..OHO.O",
+      "OHHHHHHO",
+      "OOOOHOOO",
+      "OsSOHORO",
+      "OsSOHORO",
+      "OssOHORO",
+      "OsSOHOO.",
+      "OssOHO..",
+      "OOOOHO..",
+      "...OHO..",
+      "...OHO..",
+      "...OHO..",
+      ".OHHHHHO",
+      ".OOOOOOO",
     ],
   },
 };

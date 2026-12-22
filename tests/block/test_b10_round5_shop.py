@@ -117,16 +117,18 @@ def test_prop_lights_stop_for_reduced_motion():
 
 
 def test_shelf_puts_season_items_first():
-    """F60: 칸 탭은 shelfOrder(시즌 먼저, 나머지 순서 그대로), 교실 탭은 '🎄 시즌' 묶음이 맨 위."""
+    """F60: 칸 탭은 shelfOrder(시즌 먼저, 나머지 순서 그대로). 교실 탭도 시즌이 맨 앞 —
+    10차 F100 부터 소제목 줄 없이 roomOrder 로 이어 놓는다 (실제 순서는 test_b10_round12)."""
     shop_js = _read(JS_DIR / "shop.js")
     assert "function shelfOrder(items) {" in shop_js
     assert "return splitSeason(items).flat();" in shop_js
     assert "shelfOrder(shop.data.items.filter(onTab))" in shop_js
+    assert "roomOrder(shop.data.items.filter(isRoomItem))" in shop_js
     room = _read(JS_DIR / "shop-room.js")
-    body = room[room.index("export function roomShelf") :]
+    body = room[room.index("export function roomOrder") :]
     assert "const [seasonal, regular] = splitSeason(items);" in body
-    assert "section(SEASON_SECTION, seasonal, card)" in body[: body.index("\n}\n")]
-    assert 'const SEASON_SECTION = "🎄 시즌";' in room
+    assert "return [...seasonal," in body[: body.index("\n}\n")]
+    assert "SEASON_SECTION" not in room
 
 
 def test_selected_shop_tab_has_no_side_lines():

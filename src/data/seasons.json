@@ -1,3 +1,4 @@
 [
-  {"id": "christmas", "label": "크리스마스", "start": "12-01", "end": "12-31"}
+  {"id": "christmas", "label": "크리스마스", "start": "12-01", "end": "12-31"},
+  {"id": "newyear", "label": "신년맞이", "start": "12-26", "end": "02-14"}
 ]

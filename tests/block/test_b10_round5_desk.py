@@ -32,7 +32,7 @@ def _table(text: str, start: str) -> str:
 
 def test_every_topper_has_art_and_lights_blink():
     toppers = [entry.id for entry in shop.catalog() if entry.slot == TOPPER_SLOT]
-    assert len(toppers) == 9  # 8차(F86) 리스
+    assert len(toppers) == 10  # 8차(F86) 리스, 10차(F102) 탁상 달력
     art = _read(JS_DIR / "look-art.js")
     desk_items = _table(art, "export const DESK_ITEMS")
     for item_id in toppers:

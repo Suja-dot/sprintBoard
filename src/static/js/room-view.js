@@ -95,7 +95,7 @@ export function drawProp(kind) {
 
 // 애완동물 상품 id → 동물 종 (금붕어는 어항이라 가구처럼 그린다). 4차(F54)부터 동물은 사람 것이다
 export const PET_OF_ITEM = { cat: "cat", dog: "dog", hamster: "hamster", pet_reindeer: "reindeer", rabbit: "rabbit",
-  parrot: "parrot" };
+  parrot: "parrot", lamb: "lamb", turtle: "turtle", hedgehog: "hedgehog" };
 const SURFACE_SLOTS = new Set(["floor", "wall", "rug"]);
 
 // 바닥재·벽지·러그의 CSS 클래스 (room.css): 상품 id 의 _ 를 - 로 (floor_wood → floor-wood)

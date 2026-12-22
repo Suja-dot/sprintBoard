@@ -303,6 +303,23 @@ export const HATS_EXTRA = {
     side: layer(1, ["......OO........", ".....OssOO......", "....OssrrsO.....", ".....OrrssO.....",
       "......OOOO......"]),
   },
+  // 10차(F102) 신년: 둥글게 말린 양 뿔 머리띠, 조바위(짙은 비단·금 장식·빨간 테, 귀를 덮는 자락과 뒤로 늘어진 술)
+  sheep_horns: {
+    front: layer(1, ["..OOO......OOO..", ".OuuuO....OuuuO.", "OuOOOuO..OuOOOuO", "OuOuOAAAAAAOuOuO",
+      ".OuuO......OuuO.", "..OO........OO.."]),
+    side: layer(1, ["....OOO.........", "...OuuuO........", "..OuOOOuO.......", "..OuOuOAAAAO....",
+      "...OuuO.........", "....OO.........."]),
+  },
+  jobawi: {
+    front: layer(2, ["...OOOOOOOOOO...", "..OppppggppppO..", "..OrrrrrrrrrrO..", "..Op........pO..",
+      "..Op........pO..", "..Op........pO..", "..OOO......OOO..", "...r........r...",
+      "...r........r..."]),
+    side: layer(2, ["....OOOOOOOO....", "...OpppggpppO...", "...OrrrrrrrrO...", "...OppO.........",
+      "...OppO.........", "...OppO.........", "....OO..........", "....r...........",
+      "....r..........."]),
+    back: layer(2, ["...OOOOOOOOOO...", "..OppppggppppO..", "..OrrrrrrrrrrO..", "..OppppppppppO..",
+      ".......rr.......", "......rrrr......", ".......rr......."]),
+  },
 };
 
 // --- 무늬 (동물, F34) ---------------------------------------------------------------------------
@@ -415,6 +432,11 @@ export const EFFECTS = {
   candy_snow: { motion: "fall",
     sprites: [[".rrr.", "drWrd", ".rrr."], ["a.i.a", ".aia.", "iiWii", ".aia.", "a.i.a"], [".zzz.", "xzWzx", ".zzz."]],
     at: [[-6, -2], [17, 3], [-6, 10]] },
+  // 10차(F102) 신년: 양옆에서 터지는 새해 폭죽(둘째 프레임에 불티가 퍼짐), 머리 위로 떠오르는 해돋이(빛살이 번갈아)
+  new_year_fireworks: { motion: "twinkle", sprite: ["..r.r..", "r..g..r", "..gWg..", "rgWYWgr", "..gWg..", "r..g..r", "..r.r.."],
+    spriteB: ["T..r..T", ".......", "...g...", "r.gYg.r", "...g...", ".......", "T..r..T"], at: [[-8, 1], [17, -2], [-8, 11]] },
+  sunrise_glow: { motion: "bob", sprite: ["g....g....g", ".g..yyy..g.", "...yyYyy...", "..yyYWYyy..", ".yyyYYYyyy.", "fffffffffff"],
+    spriteB: ["..g.....g..", "g...yyy...g", "...yyYyy...", "..yyYWYyy..", ".yyyYYYyyy.", "fffffffffff"], at: [[2, -9]] },
 };
 
 // --- 걸음 자국 (5차 F63 · 7차 F72 다시) ----------------------------------------------------------------
@@ -448,6 +470,9 @@ export const TRAILS = {
   candy_cane: { motion: "fall", a: [".rWr.", "W..Wr", "r...W", "...rW", "...Wr", "...rW", "...Wr"] },
   // 8차(F86) 크리스마스: 쿠키 부스러기(초코 칩 c)
   cookie_crumbs: { motion: "puff", a: [".oo..", "ocoo.", ".oo.c", "...oo"], b: ["o..o.", ".oc..", "..oo.", "o...c"] },
+  // 10차(F102) 신년: 가운데 네모 구멍 난 엽전(돌아 옆으로 선 둘째 프레임), 두 갈래 양 발굽
+  yeopjeon_trail: { motion: "fall", a: [".hhh.", "hgggh", "hgOgh", "hgggh", ".hhh."], b: ["..h..", ".hgh.", ".hOh.", ".hgh.", "..h.."] },
+  hoof_steps: { motion: "puff", a: ["nn.nn", "nc.cn", ".n.n."], b: ["n...n", "nn.nn", ".c.c."] },
 };
 
 // --- 내 책상 (상점, F38) -------------------------------------------------------------------------
@@ -535,6 +560,29 @@ export const DESK_ITEMS = {
     "OKKKKKKO", "OOOOOOOO", "OLLLLLLO", "OLWWWWLO", "OLLDDLLO", "OKKKKKKO", "OOOOOOOO"],
   mini_shelf: ["OOOOOOOOO", "OnnnnnnnO", "OOOOOOOOO", "OrbgyrbkO", "OrbgyrbkO", "OrbgyrbkO", "OnnnnnnnO", "OdkwbnssO",
     "OdkwbnssO", "OdkwbnnnO", "OnnnnnnnO", "OOOOOOOOO"],
+  // 10차(F102) 신년: 식혜(밥알 동동), 떡국(떡·지단·김), 2027 탁상 달력(모니터 위), 복주머니
+  sikhye: ["OOOOO", "OLLLO", "OuwuO", "OwuuO", "OuuwO", ".OOO."],
+  tteokguk: ["...p...", ".wYwpw.", "OOOOOOO", "ObbbbbO", ".ObbbO.", "..OOO.."],
+  topper_calendar: [".K..K.", "OrrrrO", "OwwwwO", "OwpwpO", "OwwwwO", "OOOOOO"],
+  bokjumeoni: ["..g.g..", "...g...", ".OOgOO.", "OrrrrrO", "OrgYgrO", "OrrrrrO", ".OOOOO."],
+  // 10차(F103) 넷째 묶음: 마실 것·먹을 것·스탠드·피규어(받침대)·책상 옆 가구
+  iced_americano: ["...k.", "...k.", "OLLkO", "OcicO", "OiccO", "OcciO", ".OOO."],
+  orange_juice: ["...yy", "OLLyO", "OyyyO", "OyWyO", "OyyyO", ".OOO."],
+  green_tea: ["OOOOO", "OxzxO", "OwwwO", "OwwwO", ".OOO."],
+  sandwich: ["O.....", "OuO...", "OzuO..", "OrzuO.", "OyrzuO", "OOOOOO"],
+  tteokbokki: [".ruIrr.", "rIrrurI", "OwwwwwO", ".OOOOO."],
+  fruit_cup: ["OLLLLO", "OryzrO", "OzdyyO", "OyrdzO", ".OOOO."],
+  mood_lamp: ["..OOO..", ".OYYYO.", "OYWYYYO", "OYYYYYO", ".OYYYO.", "..OOO..", ".OnnnO.", "OOOOOOO"],
+  lava_lamp: ["..OOO..", "..OKO..", ".ObdbO.", ".ObbbO.", ".OdbbO.",
+    ".ObbdO.", "OdbbbdO", "OKKKKKO", ".OKKKO.", "OOOOOOO"],
+  figure_penguin: ["...OOO...", "..OpppO..", ".OpwwwpO.", ".OwEwEwO.", ".OwwywwO.", "OpwwwwwpO", "OpwwwwwpO",
+    ".OwwwwwO.", "..OyOyO..", "OOOOOOOOO", "OKKKKKKKO", "ODDDDDDDO", "OOOOOOOOO"],
+  figure_astronaut: ["...OOO...", "..OLLLO..", ".OLTTTLO.", ".OLTWTLO.", ".OLLLLLO.", "OLLrLbLLO", "OLLLLLLLO",
+    ".OLLOLLO.", ".OKO.OKO.", "OOOOOOOOO", "OKKKKKKKO", "ODDDDDDDO", "OOOOOOOOO"],
+  plant_stand: [".s..s.s.", "..ssss..", ".ssssss.", "..OOOO..", "..OccO..", ".OOOOOO.",
+    "..OnnO..", "..OnnO..", "..OnnO..", ".OnnnnO.", "OOOOOOOO"],
+  mini_fridge: ["OOOOOOOO", "OWWWWrWO", "OWKWWWWO", "OWKWWWWO", "OOOOOOOO", "OWWWWWWO",
+    "OWKWWWWO", "OWKWWWWO", "OWWWWWWO", "OOOOOOOO", ".OO..OO."],
 };
 // 책상 물건이 실제 책상에 놓였을 때의 높이 (6차 F66, 모니터 칸 단위). 기준: 모니터 1대 = 11칸 ≈ 45cm.
 // 작은 물건은 알아보기 쉽게 실제보다 조금 크게. drawDeskItem 이 높이 ÷ 그림 줄 수를 --item-scale 로 단다
@@ -548,6 +596,10 @@ export const DESK_ITEM_HEIGHT = {
   xmas_mug: 4.5, snow_globe: 5, topper_wreath: 3.5,
   // 8차(F85) 책상 옆 가구: 바닥에서 상판 윗면까지가 10칸쯤
   side_desk: 10, drawer_cabinet: 9, file_cabinet: 11, mini_shelf: 12,
+  // 10차(F102·F103)
+  sikhye: 4, tteokguk: 3, topper_calendar: 3.5, bokjumeoni: 4, iced_americano: 5, orange_juice: 4.5,
+  green_tea: 3.5, sandwich: 3, tteokbokki: 3, fruit_cup: 3.5, mood_lamp: 6, lava_lamp: 9, figure_penguin: 5.5,
+  figure_astronaut: 5.5, plant_stand: 11, mini_fridge: 9,
 };
 // 깜박이는 책상 물건(5차 F62 꼬마전구): 두 프레임의 전구 색을 바탕 그림 위에 번갈아 덧그린다
 export const BLINKS = {
@@ -558,5 +610,5 @@ export const BLINKS = {
 };
 // 모니터 너비로 늘어나는 책상 물건(6차 F70): 그림·깜박 프레임을 가로로 되풀이해 span 칸까지 그린다
 export const SPAN_ITEMS = new Set(["topper_lights"]);
-export const HOT_DRINKS = new Set(["coffee", "hot_choco", "xmas_mug"]);
+export const HOT_DRINKS = new Set(["coffee", "hot_choco", "xmas_mug", "green_tea"]);
 export const STEAM = [["w.w", ".w.", "w.."], [".w.", "w.w", "..w"]];

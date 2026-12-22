@@ -58,6 +58,10 @@
   --desk-pink-dark: #d8809a;
   --desk-black: #4a3f4a;
   --desk-black-dark: #2a2229;
+  --desk-wood: #e3bb84;  /* 10차 F103 원목: 기본 나무색보다 밝은 자작나무 */
+  --desk-wood-dark: #a8783f;
+  --desk-sky: #a9d6ff;
+  --desk-sky-dark: #5f95c8;
   /* 매점 셔터 (shop-front.svg 의 셔터 줄과 같은 색) */
   --shutter-light: #dfe6ee;
   --shutter-dark: #6b7686;

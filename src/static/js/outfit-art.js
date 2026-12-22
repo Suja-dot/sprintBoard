@@ -88,6 +88,8 @@ function shirtNumber(x, y) {
 }
 
 const LEG_STRIPE = new Set([5, 10]);  // 앞·뒤에서 다리 바깥 칸
+// 색동(10차 F102 설빔): 가슴부터 한 줄씩 빨강·노랑·초록·파랑·분홍
+const SAEKDONG = ["r", "y", "z", "b", "d"];
 
 export const OUTFITS = {
   // 후드티(단색): 목둘레 후드, 끈 둘, 배 주머니, 뒤에 늘어진 후드. 바지는 그대로
@@ -436,4 +438,28 @@ export const OUTFITS = {
     if (view === "front" && middle(x) && y === CHEST) return "r";
     return view === "front" && middle(x) && y === CUFF ? "z" : "o";
   } },
+  // 10차(F102) 신년: 색동 설빔 — 몸통 전체가 다섯 빛깔 가로 줄(색동), 흰 동정, 짙은 고름, 고른 색 바지(발목 짙게)
+  seolbim: { rule: (x, y, view, cell) => {
+    if (cell === "P") return y >= LEG_LOW ? "V" : "C";
+    if (y === COLLAR) {
+      const collar = view === "side" ? between(x, 9, 10) : between(x, 5, 10);
+      return view !== "back" && collar ? "w" : "d";
+    }
+    const ribbon = view === "side" ? x === 11 : x === 8;
+    if (view !== "back" && ribbon && between(y, CHEST, 14)) return "I";
+    return SAEKDONG[(y - CHEST) % SAEKDONG.length];
+  } },
+  // 10차(F102) 신년: 양 후드 — 흰 양털(밝은 회색 l 곱슬 점), 후드 위 둥글게 말린 뿔 둘. 바지는 그대로
+  sheep_hoodie: {
+    legs: "keep",
+    rule: (x, y) => {
+      if (y === HEM || cuff(x, y)) return "l";
+      return (x + y) % 3 === 0 ? "l" : "w";
+    },
+    overHead: decoratedHood("w", {
+      front: [[0, ["..OO........OO..", ".OuuO......OuuO.", ".OuOO......OOuO."]]],
+      back: [[0, ["..OO........OO..", ".OuuO......OuuO.", ".OOuO......OuOO."]]],
+      side: [[0, ["....OO..........", "...OuuO.........", "...OuOO........."]]],
+    }),
+  },
 };

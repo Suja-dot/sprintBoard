@@ -396,6 +396,10 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - `SALE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...]` — 진열대 칸 7개와 거기 드는 slot: `outfit`·`hat`·`effect`·`trail` 은 각자, `desk` = `DESK_SLOTS`, `pet` = `PET_SLOTS`, `room` = `ROOM_SLOTS`. 화면의 칸(`shop.js` `SHELF_TABS`)과 같은 묶음이며, 모든 slot 이 정확히 한 묶음에 드는지 시작할 때 검사한다(빠지면 SystemExit, 지금 데이터 검사처럼).
   - `daily_sales(day, items)` 는 묶음마다 지금과 같은 방식(진열 중·가격 > 0 인 그 묶음 상품을 `sha256(day|group|id)` 로 줄 세워 앞에서 `2 + sha256(day|group)[0] % 2` 개, 상품이 그보다 적으면 있는 만큼)으로 골라 합친다. 할인율 고르기·`sale_price`·`charge` 는 그대로. 공개 인터페이스(이름·돌려주는 모양 `{item_id: percent}`)는 그대로.
 - (2026-12-21 9차, F96) API 는 그대로(`owned` 가 이미 있음). 화면만 바뀐다(B10).
+- (2026-12-22 10차, F102·F103·F104) 데이터와 시즌 겹침:
+  - (고침, 구현 중 발견) `on_shelf` 가 그날 시즌을 **하나**(`season_on`, seasons.json 의 첫 시즌)만 진열해, 12-26~12-31 에는 신년 상품이 안 보였다(FEATURES F102 는 함께 보임). `seasons_on(day) -> tuple[Season, ...]`(그날 걸린 시즌 모두)를 더하고 `on_shelf` 는 그 시즌 중 하나의 상품이면 진열한다. 할인(`daily_sales`)·사기 검사는 `on_shelf` 를 쓰므로 함께 따라온다. 응답의 `season`(장식용 한 시즌)은 지금처럼 `season_on` — 12-26~12-31 은 크리스마스라 장식이 그대로.
+  - `seasons.json` 에 `{"id": "newyear", "label": "신년맞이", "start": "12-26", "end": "02-14"}`. 해를 넘기는 시즌은 `_in_season` 이 이미 처리(start > end 이면 start 이후 또는 end 이전).
+  - `shop_items.json`: 기존 184개 가격을 `round_half_up(price × 0.7)` 로 한 번 바꿔 적는다(값이 파일에 그대로 보이게 — 코드에 배율을 두면 상품 파일의 가격과 실제 값이 달라 헷갈린다). 새 상품 35개(FEATURES 미정 73)를 칸 묶음 끝에 더한다. 신년 상품은 `"season": "newyear"`, 애완동물 셋은 `variants` 없음. 교실 가구(`sebae_table`·`coat_rack`)는 `size`·`sides` 를 그림에 맞춰.
 
 ### B21. room (2026-12-10 3단계, F40·F41·F42·F43·F44)
 - 책임: 교실 공용 치장 — 교실 상품 사기(교실 하나를 골라, 산 사람 기록), 놓기·넣어 두기·털색 바꾸기 권한, 바닥재·벽지·러그는 하나만, 놓을 수 있는 수, 보드 응답의 놓인 것
@@ -690,7 +694,12 @@ Block Test 는 이 블록 단위로 작성한다. 모든 소스는 `src/` 아래
   - 쉼터(`lounge.js`): 보드 decor 의 `facing`·돌린 `w`·`d` 로 놓는다(그 밖은 그대로). 자리를 재는 `useSpots(piece, art, ok)` 가 옆모습이면 `side` 의 점을 쓰고, 왼쪽 보기는 x 를 거울로(그림 너비 − 1 − x). 앉는 사람이 내려서는 칸은 보는 쪽 옆 칸(같은 줄), 막혔으면 그 자리는 뺀다.
   - 쓰기(`wander.js`): `USES` 의 소파·안락의자·피아노에 옆모습일 때의 값 `sideways: { pose: "sitting-side", seats? }` — 보는 방향(`facing`)으로 `left` 를 정한다(소파·안락의자는 보는 쪽, 피아노는 건반 쪽을 봄). TV 는 그대로(쓰는 사람 없음, 소파·안락의자에 앉으면 켜짐). 고양이(`pets.js`)는 옆모습 `perches` 로 올라간다.
   - 옮기기 모드(`lounge-edit.js`·`office.html`): 띠에 `돌리기` 단추(`#lounge-edit-turn`, 44px, 고른 가구가 돌릴 수 있을 때만 켜짐, `aria-label="<이름> 돌리기"`)와 `R` 키. 앞 → 오른쪽 → 왼쪽 → 앞. 그 자리(왼쪽 위 칸 그대로)에서 돌린 크기가 `fits` 하지 않으면 돌리지 않고 띠 오류 칸에 '여기서는 돌릴 수 없어요. 빈 곳으로 옮긴 뒤 돌려 주세요.'. 돌릴 때는 그 노드의 그림만 바꿔 그린다(`drawFurniture` 다시). 저장은 자리나 방향이 바뀐 것만 `{item_id, x, y, facing}`. 가구 `aria-label` 에 방향을 더한다('소파 옮기기, 오른쪽 보기, 가로 3 세로 2').
-- (2026-12-21 9차) F93~F99.
+- (2026-12-22 10차) F100~F104.
+  - 진열대 쪽(F100, `shop.js`·`shop.html`·`shop.css`): 순수 함수 `shelfPage(items, page, size) -> {items, page, pages}`(page 를 0..pages-1 로 자르고 그 쪽 상품만), `shop.page` 상태, 탭을 바꾸면 0. 쪽 크기는 `matchMedia("(max-width: 768px)")` 로 28(7×4) 또는 16(4×4), 화면 너비가 바뀌면 지금 쪽의 첫 상품이 든 쪽으로 다시 그린다. `#shelf-grid` 는 `grid-template-columns: repeat(var(--shelf-cols), 1fr)`·`grid-template-rows: repeat(4, auto)` 에 빈칸 자리 `.shelf-slot.empty`(보이지 않는 카드 크기 상자)로 28칸을 채워 높이를 고정. 양옆 `#shelf-prev`·`#shelf-next`(◀▶ 도트 아이콘 단추, 44px, `aria-label` '이전 진열대'·'다음 진열대', 끝에서 `disabled`), 아래 `#shelf-page`(`aria-live=polite`, '2 / 3'). 한 쪽이면 셋 다 `hidden`. `교실` 탭은 `roomShelf` 의 소제목을 없애고 `roomOrder(items)`(시즌 → 가구 → 바닥 → 벽 → 러그)로 줄 세워 같은 쪽 나누기.
+  - (고침, 구현 중 발견) 순수 함수 `shelfPage`·`roomOrder` 는 DOM 없이 node 로 불러 시험하려고 `shop.js` 대신 `shop-room.js`(이미 `splitSeason` 이 있는 순수 쪽)에 둔다. `doneWeeks` 는 마지막 주차를 알려고 `doneWeeks(done, startDate, endDate)` 로 종료일도 받는다. 매점 리스(`#shop-wreath`)는 지금 '시즌이 있으면' 걸려 1월(신년만)에도 크리스마스 리스가 보이므로 `season.id === "christmas"` 일 때만.
+  - 시즌 아이콘(F102, `shop.js`): `SEASON_ICONS = {christmas: "🎄", newyear: "🧧"}`, 모르는 시즌은 ✨. 카드·사기 창의 시즌 꼬리표가 이것을 쓴다.
+  - 완료 칸 주차(F101, `board.js`): 순수 함수 `doneWeeks(done, startDate) -> [{week, from, to, tasks}]` — 완료 시각(`completed_at`)을 이 화면 날짜로 바꿔 `week = floor((날짜 - 시작일) / 7) + 1`, 1 미만·시각 없음은 1, 마지막 주차(종료일이 든 주) 뒤는 마지막 주차. 주차 큰 것부터, 줄 안 순서는 받은 순서. `renderColumns` 의 완료 칸이 주차마다 `lane({drop: "done"}, label, tasks)` — 진행중 칸의 사람 줄과 같은 `lane` 과 선, 머리 `3주차 · 12-25~12-31`(`lane-label`). 칸 머리의 개수는 전체 완료 수 그대로. 스프린트 정보(`start_date`·`end_date`)는 보드 응답에 이미 있다.
+  - 그림(F102·F103): 옷 `outfit-art.js`, 모자·이펙트·자국·책상 물건(마실 것·먹을 것·스탠드·피규어·모니터 위·장식·책상 옆) `look-art.js`(책상 물건 높이 표 F66 에도 더함), 책상 색 `office.css`, 벽지·바닥 `room-view.js`·`office.css`, 교실 가구 `room-art.js`(크기는 데이터 `size` 와 맞춤 — 지금 시험), 애완동물 `pets.js`·`room-art.js`·`look-art.js`(지금 동물과 같은 틀: 서기·걷기 2프레임·앉기, 털색 없음). 이펙트·자국 움직임은 2~3프레임, 움직임 줄이기면 멈춤(지금 규칙).
   - 요청 방식 (9차 고침 5, `api.js`): `api()` 는 `PATCH`·`PUT`·`DELETE` 를 `POST` 로 보내고 원래 방식을 `X-HTTP-Method-Override` 헤더에 적는다(B9 `MethodOverride` 가 되돌림). 부르는 쪽 코드(`method: "PATCH"` 등)는 그대로.
   - 오류 문구 (9차 고침 4, `api.js`): 응답에 우리 JSON `error` 가 없으면(Cloudflare 오류 페이지 등) '서버에 닿지 못했어요 (HTTP <코드>). 잠시 뒤 다시 해 주세요.', `fetch` 자체가 실패하면(연결 끊김) '인터넷 연결을 확인하고 다시 해 주세요.'. 예전 '문제가 생겼어요. 다시 해 주세요.' 는 원인을 가릴 수 없었다.
   - 출석·성적 알림(F93·F94, `api.js`): `initTopbar` 가 `/api/me` 와 함께 `POST /api/me/check-in` 을 한 번 부르고, 받은 `gains` 마다 알림 — '출석 +1', '스프린트 2 성적 A · 코인 +8'(교실 이름이 다르면 앞에 교실 이름). 위 막대 코인은 응답의 `coins` 로(`setTopbarCoins(coins, false)` 다음 알림은 gains 로만, 같은 알림을 두 번 내지 않게). 실패해도 화면은 그대로 쓴다(알림 없이 오류만 콘솔).
@@ -908,6 +917,11 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 | F97 메모 옮기기 고침 | B2·B11·B10 |
 | F98 스프린트 종료일 고침 | B5·B10 |
 | F99 화이트보드 뒤집기와 아이디어판 | B2·B22·B9·B10 |
+| F100 진열대 7×4 넘기기 | B10 |
+| F101 완료 칸 주차별 | B10 |
+| F102 신년맞이 시즌 상품 | B20(데이터)·B10(그림·아이콘) |
+| F103 일반 상품 넷째 묶음 | B20(데이터)·B10(그림) |
+| F104 가격 30% 내림 | B20(데이터) |
 
 ## 7. 테스트 계획
 테스트는 실제 `.env` 를 쓰지 않고 `monkeypatch.setenv`·임시 DB(`tmp_path`)를 쓴다. LLM 은 가짜 client.
@@ -1007,6 +1021,8 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 | Unit | B9 web (9차 고침 5) | `tests/unit/test_method_override.py` (새) | `MethodOverride`: POST + `/api/` + PATCH·PUT·DELETE(소문자도) → 그 방식, GET·HEAD·다른 값·헤더 없음·`/api/` 밖·POST 가 아닌 요청 → 그대로 |
 | Block | B9 web (9차 고침 5) | `tests/block/test_b9_web.py` (더함) | POST + 헤더 PATCH 로 `/api/sprints/<id>` 종료일이 바뀜(PATCH 와 같은 응답), 헤더 DELETE 로 쪽지 지우기, 헤더 GET 은 무시돼 405, CSRF 헤더 없으면 지금처럼 403 |
 | Block | B10 frontend (9차 고침 5) | `tests/block/test_b10_round11.py` (더함) | `api.js` 가 PATCH·PUT·DELETE 를 POST + `X-HTTP-Method-Override` 로 보냄 |
+| Block | B20 shop (10차) | `tests/block/test_b20_shop.py` (더함) | 신년 시즌: 12-25 진열 안 됨·12-26·01-01·02-14 진열·02-15 안 됨, 12-26·12-31 에는 크리스마스와 신년 상품이 함께 진열되고 응답 `season` 은 크리스마스, 01-01 은 신년, 신년 14개·일반 새 21개가 칸별로(옷 2·모자 2·… / 마실 것 3·…), 대표 가격(후드티 7·왕관 56·커피 4), 새 가격으로 사면 그만큼 빠짐, 새 가구 크기 = 그림 크기(지금 시험이 덮음) |
+| Block | B10 frontend (10차) | `tests/block/test_b10_round12.py` (새) | node(PATH 에 없으면 venv 의 playwright 에 딸린 node, 둘 다 없으면 실패)로 `shop-room.js` 의 `shelfPage`·`roomOrder`(시즌 → 가구 → 바닥·러그 → 벽)(28개 → 1쪽, 29개 → 2쪽·둘째 쪽 1개, 넘는 쪽은 마지막 쪽, 빈 목록 1쪽)·`doneWeeks`(7일째 1주차·8일째 2주차, 최근 주차 먼저, 빈 주차 없음, 시작 전·시각 없음 1주차, 종료일 뒤 마지막 주차) 실행, shop.html 에 `#shelf-prev`·`#shelf-next`·`#shelf-page`, shop.css 7열·768px 이하 4열·빈칸 자리, `SEASON_ICONS` 에 newyear, 새 상품 id 가 모두 그림 표에(지금 그림 표 시험이 덮음) |
 | Block | B10 frontend (9차 고침 4) | `tests/block/test_b10_round11.py` (더함) | `api.js` 가 JSON error 없는 실패에 HTTP 코드를 넣은 문구, fetch 실패에 연결 문구 |
 | Block | B20 shop (8차 3단계) | `tests/block/test_b20_shop.py` | (더함) `sides` 는 가구에만, 미정 62 의 4종, 옆모습 그림이 있고 그 너비 = 깊이 × 4(room-art.js 에서 읽어 비교), 가구 아닌 줄의 `sides` 는 데이터 오류 |
 | Block | B10 frontend (8차 3단계) | `tests/block/test_b10_round10.py` (새) | 4종 `side` 그림(줄 너비 같음), `drawFurniture` 의 facing, `.facing-left` 의 `scaleX(-1)`, 옮기기 띠 `#lounge-edit-turn`·`R` 키·'여기서는 돌릴 수 없어요', 저장 본문에 facing, `USES` 의 `sideways` 자세가 그릴 수 있는 것 |
@@ -1032,6 +1048,9 @@ idea_items(id PK, project_id→projects ON DELETE CASCADE, kind 'stroke'|'text',
 - JS 자동 시험은 이번에 두지 않는다(게이트가 Python·C 만 돌리고 Node 의존성을 늘리지 않기 위해). 드래그 판정처럼 계산이 있는 JS 는 작은 순수 함수로 나눠 두어 나중에 시험을 붙일 수 있게 한다.
 
 ## 8. 고려했지만 택하지 않은 대안
+- **가격 배율을 코드에 두기** (10차 F104): 상품 파일의 가격과 실제 파는 값이 달라 다음에 상품을 더할 때 헷갈린다. 파일 값을 바꾼다.
+- **진열대를 가로로 밀어 넘기기(스크롤)** (10차 F100): 사용자가 화살표를 원했고, 끝이 어디인지·몇 쪽인지 보이지 않는다.
+- **완료 주차를 서버가 계산** (10차 F101): 응답 모양이 바뀌고, 쓰는 사람이 모두 한국 시간이라 화면 계산과 결과가 같다.
 - **길마다 POST 로 옮기기** (9차 고침 5): 라우트 24개와 화면 호출·시험을 모두 고쳐야 하고, 주소가 겹치는 길(`POST /api/memos/<id>` 등)은 새 주소가 필요하다. 미들웨어 하나로 같은 효과. **종료일 저장만 POST 로**: 할 일 고치기·메모 옮기기 등 같은 네트워크에서 막힌 다른 기능이 남는다.
 - **정적 파일 주소에 `?v=` 붙이기** (9차 고침): 템플릿이 거는 파일만 바뀌고 JS 모듈 안의 상대 import(`./api.js`)는 `?v=` 없이 풀려 예전 모듈이 남는다. 경로에 판을 넣으면 상대 주소가 모두 따라온다. **Cloudflare 캐시 규칙만 바꾸기**: 브라우저에 이미 든 예전 파일은 못 고치고, 설정이 코드 밖에 있어 다시 어긋나기 쉽다.
 - **교실 전체(책상 사이)에 가구 놓기** (8차 F87): 책상 자리는 참여자 수·화면 너비에 따라 바뀌어, 저장한 자리가 책상과 겹칠 때마다 밀어내야 한다. 2026-12-13 사용자 결정으로 쉼터 바닥 안으로.

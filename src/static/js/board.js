@@ -158,6 +158,57 @@ function doingColumn(data, membersById, options) {
   return column("doing", count, ...lanes);
 }
 
+// --- 완료 칸 주차 (10차 F101) ---------------------------------------------------------------------
+const WEEK_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 'YYYY-MM-DD' 또는 Date → 그 날짜의 UTC 자정 시각 (여름 시간 없이 날짜 차이만 세려고)
+function dayNumber(value) {
+  if (typeof value === "string") {
+    const [year, month, day] = value.split("-").map(Number);
+    return Date.UTC(year, month - 1, day) / DAY_MS;
+  }
+  return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / DAY_MS;
+}
+
+const monthDay = (number) => new Date(number * DAY_MS).toISOString().slice(5, 10);
+
+// 완료한 일을 스프린트 주차로 묶는다: 1주차 = 시작일~+6일. 완료 시각은 이 화면 날짜로 센다.
+// 시작 전·시각 없음은 1주차, 마지막 주차(종료일이 든 주) 뒤는 마지막 주차. 최근 주차 먼저, 빈 주차는 없다
+export function doneWeeks(done, startDate, endDate) {
+  const start = dayNumber(startDate);
+  const end = dayNumber(endDate);
+  const lastWeek = Math.floor((end - start) / WEEK_DAYS) + 1;
+  const weekOf = (task) => {
+    if (!task.completed_at) return 1;
+    const week = Math.floor((dayNumber(new Date(task.completed_at)) - start) / WEEK_DAYS) + 1;
+    return Math.min(Math.max(week, 1), lastWeek);
+  };
+  const groups = new Map();
+  for (const task of done) {
+    const week = weekOf(task);
+    if (!groups.has(week)) groups.set(week, []);
+    groups.get(week).push(task);
+  }
+  return [...groups.keys()].sort((a, b) => b - a).map((week) => {
+    const from = start + (week - 1) * WEEK_DAYS;
+    const to = Math.min(from + WEEK_DAYS - 1, end);
+    return { week, from: monthDay(from), to: monthDay(to), tasks: groups.get(week) };
+  });
+}
+
+// 완료 칸: 주차마다 진행중 칸의 사람 줄처럼 선으로 나눈 줄. 어느 줄에 놓아도 완료.
+// 완료한 일이 없거나 스프린트 정보가 없으면 지금처럼 이름 없는 줄 하나
+function doneColumn(data, membersById, options) {
+  const { columns, sprint } = data;
+  const weeks = sprint && columns.done.length ? doneWeeks(columns.done, sprint.start_date, sprint.end_date) : [];
+  const lanes = weeks.length
+    ? weeks.map(({ week, from, to, tasks }) => lane({ drop: "done" },
+      el("span", { class: "lane-label", text: `${week}주차 · ${from}~${to}` }), tasks, membersById, options))
+    : [lane({ drop: "done" }, null, columns.done, membersById, options)];
+  return column("done", columns.done.length, ...lanes);
+}
+
 // options.expanded: 펼쳐 둔 완료 포스트잇 id 묶음
 export function renderColumns(container, data, options = {}) {
   const membersById = new Map(data.members.map((member) => [member.id, member]));
@@ -165,8 +216,7 @@ export function renderColumns(container, data, options = {}) {
   container.replaceChildren(
     todoColumn(columns, membersById, options),
     doingColumn(data, membersById, options),
-    column("done", columns.done.length,
-      lane({ drop: "done" }, null, columns.done, membersById, options)));
+    doneColumn(data, membersById, options));
 }
 
 export function findTask(data, taskId) {

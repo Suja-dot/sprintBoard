@@ -633,6 +633,16 @@ body:has(.note.dragging) .wander .person {
   --wood-dark: var(--desk-black-dark);
 }
 
+.desk-top.desk-color-desk_wood {
+  --wood: var(--desk-wood);
+  --wood-dark: var(--desk-wood-dark);
+}
+
+.desk-top.desk-color-desk_sky {
+  --wood: var(--desk-sky);
+  --wood-dark: var(--desk-sky-dark);
+}
+
 /* 책상 위 물건 (F38): 왼쪽 끝(스탠드·장식)과 오른쪽 끝(먹을 것·마실 것·피규어).
    크기는 물건마다 실제 높이(6차 F66, look-art.js 의 DESK_ITEM_HEIGHT → 그림에 단 --item-scale).
    자리가 모자라면 모니터 앞쪽에 살짝 겹쳐 놓인다(앞에 놓인 것처럼) */
@@ -2319,10 +2329,78 @@ a.classroom-door:focus-visible .door-slide {
   }
 }
 
-.shelf-grid {
+/* 진열대 한 쪽 (10차 F100): 가로 7 × 세로 4 고정(좁은 화면 4 × 4). 줄 높이를 1fr 로 맞춰 빈칸만 있는 줄도
+   상품 줄과 같은 높이 — 쪽마다 진열대 높이가 같아 화살표·아래 내용이 움직이지 않는다 */
+.shelf-pager {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "prev grid next";
+  align-items: center;
+  gap: var(--space-2);
+}
+
+#shelf-grid {
+  grid-area: grid;
+}
+
+#shelf-prev {
+  grid-area: prev;
+}
+
+#shelf-next {
+  grid-area: next;
+}
+
+.shelf-turn img {
+  width: 1em;
+  height: 1.25em;
+  image-rendering: pixelated;
+}
+
+.shelf-turn:disabled img {
+  opacity: 0.35;
+}
+
+.shelf-page {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+.shelf-grid {
+  --shelf-cols: 7;
+
+  display: grid;
+  grid-template-columns: repeat(var(--shelf-cols), minmax(0, 1fr));
+  grid-template-rows: repeat(4, 1fr);
   gap: var(--space-3);
+}
+
+.shelf-slot.empty {
+  min-height: 8rem;
+}
+
+@media (max-width: 768px) {
+  .shelf-grid {
+    --shelf-cols: 4;
+
+    gap: var(--space-2);
+  }
+
+  /* 좁은 화면은 진열대 폭을 다 쓰고 화살표는 아래 양쪽에 */
+  .shelf-pager {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "grid grid"
+      "prev next";
+  }
+
+  #shelf-prev {
+    justify-self: start;
+  }
+
+  #shelf-next {
+    justify-self: end;
+  }
 }
 
 .shelf-card {
@@ -2431,7 +2509,9 @@ a.classroom-door:focus-visible .door-slide {
 .shelf-art {
   display: grid;
   place-items: center;
+  max-width: 100%;
   height: 5em;
+  overflow: hidden;  /* 좁은 화면 4열(10차 F100)에서 이펙트·자국 미리보기가 카드 밖으로 나가지 않게 */
 }
 
 .shelf-art svg.char {
@@ -2456,9 +2536,20 @@ a.classroom-door:focus-visible .door-slide {
   max-height: 3.6em;
 }
 
+/* 이름은 두 줄 자리를 늘 차지하고 넘치면 말줄임 — 카드 높이가 같아 쪽을 넘겨도 진열대 높이가 그대로 (10차 F100) */
 .shelf-name {
+  display: -webkit-box;
+  min-height: calc(2 * 1.3em);
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   text-align: center;
   line-height: 1.3;
+}
+
+.shelf-price,
+.owned-tag {
+  white-space: nowrap;
 }
 
 .shelf-price s {

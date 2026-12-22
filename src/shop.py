@@ -212,15 +212,20 @@ def _in_season(season: Season, day: date) -> bool:
     return today >= season.start or today <= season.end  # 해를 넘는 기간 (예: 12-20~01-05)
 
 
+def seasons_on(day: date, seasons: tuple[Season, ...] = SEASONS) -> tuple[Season, ...]:
+    """그날 걸린 시즌 모두 (10차: 12-26~12-31 은 크리스마스와 신년맞이가 겹친다)."""
+    return tuple(season for season in seasons if _in_season(season, day))
+
+
 def season_on(day: date, seasons: tuple[Season, ...] = SEASONS) -> Season | None:
-    return next((season for season in seasons if _in_season(season, day)), None)
+    """장식에 쓰는 그날의 한 시즌 (겹치면 seasons.json 의 앞 시즌)."""
+    return next(iter(seasons_on(day, seasons)), None)
 
 
 def on_shelf(day: date, items: tuple[Item, ...] = ITEMS) -> tuple[Item, ...]:
-    """그날 진열된 상품: 시즌이 없는 것 + 그날 시즌의 것."""
-    season = season_on(day)
-    current = season.id if season else None
-    return tuple(entry for entry in items if entry.season is None or entry.season == current)
+    """그날 진열된 상품: 시즌이 없는 것 + 그날 걸린 시즌 중 하나의 것."""
+    current = {season.id for season in seasons_on(day)}
+    return tuple(entry for entry in items if entry.season is None or entry.season in current)
 
 
 def _digest(*parts: str) -> bytes:

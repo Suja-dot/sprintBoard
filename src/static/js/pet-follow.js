@@ -27,7 +27,7 @@ const HIDDEN_OPACITY = 0.5;
 const FLYER = "parrot";
 // 쉬는 자세 (그림에 없는 자세는 drawPet 이 앉기·서기로 바꿔 그린다)
 const REST_POSES = { cat: ["sit", "loaf"], dog: ["sit", "wag"], hamster: ["sit", "puff"], reindeer: ["stand"],
-  rabbit: ["sit"], parrot: ["sit"] };
+  rabbit: ["sit"], parrot: ["sit"], lamb: ["sit"], turtle: ["sit"], hedgehog: ["sit"] };
 const REDUCED_POSE = "sit";
 
 // groups: 주인마다 [동물...] (주인 순서: 나 먼저). 돌아가며 하나씩 limit 마리까지

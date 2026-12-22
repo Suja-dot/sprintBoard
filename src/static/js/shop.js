@@ -17,7 +17,7 @@ import { deskArt, drawCounter, shopProps, snackShelves, tabIcon, trailPreview, w
 import { startShopPeople } from "./shop-people.js";
 import {
   afterRoomBuy, buyBody, fillRoomBuy, forgetRoomChoice, isPet, isRoomItem, markRoomBought, PET_SLOT, ROOM_TAB, roomArt,
-  roomShelf, splitSeason, whereTag,
+  roomOrder, shelfPage, splitSeason, whereTag,
 } from "./shop-room.js";
 import { placeAt, remPx, stepTo, WALK_POSES, walkFacing } from "./walk.js";
 
@@ -37,7 +37,16 @@ const DESK_TAB = "desk";
 const TRAIL_SLOT = "trail";
 // 책상 상품 종류 → 책상 칸 이름 (서버 look_catalog.desk_keys 를 뒤집은 것, init 에서 채운다)
 let deskKeyOf = {};
-const shop = { data: null, tab: SHELF_TABS[0][0], picked: null };
+const shop = { data: null, tab: SHELF_TABS[0][0], picked: null, page: 0 };
+// 진열대 한 쪽 (10차 F100): 넓은 화면 가로 7 × 세로 4, 좁은 화면(768px 이하) 4 × 4
+const WIDE_PAGE = 28;
+const NARROW_PAGE = 16;
+const narrowShelf = window.matchMedia("(max-width: 768px)");
+const pageSize = () => (narrowShelf.matches ? NARROW_PAGE : WIDE_PAGE);
+// 시즌마다 카드 꼬리표 (10차 F102). 모르는 시즌은 반짝이
+const SEASON_ICONS = { christmas: "🎄", newyear: "🧧" };
+const UNKNOWN_SEASON_ICON = "✨";
+const seasonIcon = (season) => SEASON_ICONS[season] || UNKNOWN_SEASON_ICON;
 const wait = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
@@ -178,7 +187,7 @@ function shelfCard(item) {
     onclick: () => openBuy(item) },
   item.sale_percent && !item.owned ? el("span", { class: "sale-tag", text: `-${item.sale_percent}%` }) : null,
   el("span", { class: "shelf-art" }, cardArt(item)),
-  el("span", { class: "shelf-name" }, item.season ? el("span", { "aria-label": "시즌 상품", text: "🎄 " }) : null,
+  el("span", { class: "shelf-name" }, item.season ? el("span", { "aria-label": "시즌 상품", text: `${seasonIcon(item.season)} ` }) : null,
     item.label),
   item.owned ? ownedTag() : priceTag(item),
   isRoomItem(item) ? whereTag(item, shop.data) : null);
@@ -194,20 +203,46 @@ function renderTabs() {
   $("shelf-grid").setAttribute("aria-labelledby", `shelf-tab-${shop.tab}`);
 }
 
-function renderShelf() {
-  if (shop.tab === ROOM_TAB) {
-    $("shelf-grid").replaceChildren(...roomShelf(shop.data.items.filter(isRoomItem), shelfCard));
-    return;
-  }
+// 지금 탭의 상품 (교실 탭은 시즌 → 가구 → 바닥 → 벽 → 장식, 다른 탭은 시즌 먼저)
+function tabItems() {
+  if (shop.tab === ROOM_TAB) return roomOrder(shop.data.items.filter(isRoomItem));
   const onTab = (item) => (shop.tab === DESK_TAB ? isDesk(item.slot) : item.slot === shop.tab);
-  const items = shelfOrder(shop.data.items.filter(onTab));
-  $("shelf-grid").replaceChildren(...items.map(shelfCard));
+  return shelfOrder(shop.data.items.filter(onTab));
+}
+
+// 빈칸 자리: 상품이 적은 쪽도 28(16)칸 높이를 지켜 화살표·아래 내용이 움직이지 않게
+const emptySlot = () => el("span", { class: "shelf-slot empty", "aria-hidden": "true" });
+
+function renderShelf() {
+  const size = pageSize();
+  const { items, page, pages } = shelfPage(tabItems(), shop.page, size);
+  shop.page = page;
+  const fillers = Array.from({ length: size - items.length }, emptySlot);
+  $("shelf-grid").replaceChildren(...items.map(shelfCard), ...fillers);
+  const single = pages === 1;
+  for (const id of ["shelf-prev", "shelf-next", "shelf-page"]) $(id).hidden = single;
+  $("shelf-prev").disabled = page === 0;
+  $("shelf-next").disabled = page === pages - 1;
+  $("shelf-page").textContent = `${page + 1} / ${pages}`;
+}
+
+function turnShelf(step) {
+  shop.page += step;
+  renderShelf();
 }
 
 function showShelfTab(key) {
   shop.tab = key;
+  shop.page = 0;
   renderTabs();
   renderShelf();
+}
+
+// 화면 너비가 바뀌어 쪽 크기가 달라지면 지금 쪽의 첫 상품이 든 쪽을 보인다
+function onShelfResize(event) {
+  const [from, to] = event.matches ? [WIDE_PAGE, NARROW_PAGE] : [NARROW_PAGE, WIDE_PAGE];
+  shop.page = Math.floor((shop.page * from) / to);
+  if (shop.data) renderShelf();
 }
 
 function onShelfKey(event) {
@@ -220,7 +255,7 @@ function onShelfKey(event) {
 // 시즌 리스·장식 (F39·F45). 할인 개수 쪽지는 5차 F58 에서 뺐다(할인은 카드의 빨간 테두리·꼬리표)
 function renderSigns() {
   const { season } = shop.data;
-  $("shop-wreath").hidden = !season;
+  $("shop-wreath").hidden = season?.id !== "christmas";  // 리스는 크리스마스 장식 (10차: 1월 신년맞이에는 없음)
   seasonDecor("shop", $("shop-hall"), season);
 }
 
@@ -384,4 +419,7 @@ initTopbar();
 wireDialogCloses();
 $("to-hall").addEventListener("click", goUp);
 $("buy-ok").addEventListener("click", buy);
+$("shelf-prev").addEventListener("click", () => turnShelf(-1));
+$("shelf-next").addEventListener("click", () => turnShelf(1));
+narrowShelf.addEventListener("change", onShelfResize);
 init().catch((error) => toast(error.message));

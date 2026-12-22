@@ -11,6 +11,7 @@
 // 만들고, 주인 행동을 더한다: 강아지는 돌아다니는 주인을 따라가고(follow-owner), 고양이는 일하는 주인의 책상에
 // 올라가며(owner-desk), 앵무새는 주인 머리 옆(어깨)에 앉아 있다가 가끔 한 바퀴 날고 온다(shoulder).
 // 토끼는 바닥을 깡충깡충. 금붕어 어항·케이지 안 햄스터는 쉼터(lounge.js)가 그린다.
+// 10차(F102·F103): 아기 양·거북이(느림)·고슴도치는 바닥을 걷고 앉고 잔다.
 
 import { el } from "./api.js";
 import { cellKey } from "./lounge-grid.js";
@@ -21,15 +22,20 @@ import { routeAll } from "./wander.js";
 
 const TICK_MS = 900;
 const FIRST_WAIT_MS = [1500, 6000];
-const SPEED_REM = { cat: 2.4, dog: 3, hamster: 1.6, reindeer: 2, rabbit: 2.6, parrot: 5 };
+const SPEED_REM = { cat: 2.4, dog: 3, hamster: 1.6, reindeer: 2, rabbit: 2.6, parrot: 5, lamb: 2.2, turtle: 0.9,
+  hedgehog: 1.4 };
 const DEFAULT_SPEED_REM = 2.4;
 const HOP_SPEED_REM = 6;
 const FLY_SPEED_REM = 9;
-const LABELS = { cat: "고양이", dog: "강아지", hamster: "햄스터", reindeer: "순록", rabbit: "토끼", parrot: "앵무새" };
+const LABELS = { cat: "고양이", dog: "강아지", hamster: "햄스터", reindeer: "순록", rabbit: "토끼", parrot: "앵무새",
+  lamb: "아기 양", turtle: "거북이", hedgehog: "고슴도치" };
 const STAY_MS = { short: [2500, 4000], rest: [5000, 9000], perch: [10000, 18000], nap: [14000, 26000],
   meet: [6000, 10000] };
-const REST_POSE = { cat: "sit", dog: "sit", hamster: "sit", reindeer: "stand", rabbit: "sit", parrot: "sit" };
-const PETTED_POSE = { cat: "loaf", dog: "wag", hamster: "puff", reindeer: "stand", rabbit: "sit", parrot: "sit" };
+const REST_POSE = { cat: "sit", dog: "sit", hamster: "sit", reindeer: "stand", rabbit: "sit", parrot: "sit", lamb: "sit",
+  turtle: "sit", hedgehog: "sit" };
+// 고슴도치는 쓰다듬으면 가시 공처럼 몸을 만다(sleep 그림)
+const PETTED_POSE = { cat: "loaf", dog: "wag", hamster: "puff", reindeer: "stand", rabbit: "sit", parrot: "sit",
+  lamb: "sit", turtle: "sit", hedgehog: "sleep" };
 const MEET_GAP_REM = 1.6;    // 마주 볼 때 가운데에서 각자 떨어진 거리
 const CUDDLE_GAP_REM = 0.9;  // 나란히 잘 때
 const FOLLOW_GAP_REM = 2;    // 따라간 사람 옆 이만큼
@@ -54,6 +60,9 @@ const BEHAVIORS = {
   hamster: [["walk", 4], ["sit", 2], ["puff", 1], ["nap", 1]],
   reindeer: [["walk", 3], ["stand", 3], ["nap", 1]],
   rabbit: [["walk", 4], ["sit", 2], ["nap", 1]],
+  lamb: [["walk", 4], ["sit", 2], ["nap", 1]],
+  turtle: [["walk", 2], ["sit", 3], ["nap", 2]],  // 느리고 오래 쉰다
+  hedgehog: [["walk", 4], ["sit", 2], ["nap", 1]],
   parrot: [["shoulder", 8, (ctx) => Boolean(ctx.ownerHead())], ["loop", 1, (ctx) => Boolean(ctx.ownerHead())],
     ["sit", 1]],
 };
